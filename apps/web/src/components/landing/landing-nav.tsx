@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router"
+import { Show, SignInButton, UserButton } from "@clerk/tanstack-react-start"
 
 import { BrandMark } from "@/components/landing/brand-mark"
 import { ModeToggle } from "@/components/mode-toggle"
@@ -48,7 +49,26 @@ export function LandingNav() {
         >
           <FeatureLinks className={featureLinkClass} />
         </nav>
-        <div className="justify-self-end">
+        <div className="flex items-center gap-1 justify-self-end">
+          <Show when="signed-in">
+            <UserButton
+              appearance={{
+                elements: {
+                  avatarBox: "size-7",
+                },
+              }}
+            />
+          </Show>
+          <Show when="signed-out">
+            <SignInButton mode="modal">
+              <button
+                type="button"
+                className="rounded-sm px-2 py-1 text-xs text-foreground/75 transition-colors hover:text-foreground"
+              >
+                Sign in
+              </button>
+            </SignInButton>
+          </Show>
           <ModeToggle variant="ghost" className="size-7" />
         </div>
         <nav

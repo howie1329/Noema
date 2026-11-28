@@ -6,6 +6,7 @@ import {
   Folder,
   Home,
   MessageSquare,
+  LogOut,
   PanelLeftClose,
   Plus,
   Search,
@@ -13,6 +14,8 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react"
+import { useClerk } from "@clerk/tanstack-react-start"
+import { useNavigate } from "@tanstack/react-router"
 
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -289,6 +292,13 @@ export function AppSidebar({
   onSelectItem,
   onCollapse,
 }: AppSidebarProps) {
+  const { signOut } = useClerk()
+  const navigate = useNavigate()
+
+  async function handleSignOut() {
+    await signOut({ redirectUrl: "/" })
+    await navigate({ to: "/", replace: true })
+  }
   function handleModeChange(value: string) {
     if (value === "home" || value === "chats" || value === "library") {
       onModeChange(value)
@@ -429,6 +439,18 @@ export function AppSidebar({
               <Trash2 className="size-3.5" />
             </Button>
             <ModeToggle variant="ghost" />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="size-7 text-muted-foreground"
+              aria-label="Sign out"
+              onClick={() => {
+                void handleSignOut()
+              }}
+            >
+              <LogOut className="size-3.5" />
+            </Button>
             <Button
               type="button"
               variant="ghost"

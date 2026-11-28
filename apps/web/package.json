@@ -13,6 +13,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@clerk/tanstack-react-start": "^1.7.22",
+    "@clerk/ui": "^1.46.0",
     "@convex-dev/react-query": "^0.1.0",
     "@tailwindcss/vite": "^4",
     "@tanstack/react-devtools": "latest",
