@@ -13,12 +13,16 @@ import { Button } from "@workspace/ui/components/button"
 import { ScrollArea, ScrollBar } from "@workspace/ui/components/scroll-area"
 import { cn } from "@workspace/ui/lib/utils"
 
+import type { Id } from "@convex/_generated/dataModel"
+
 import { ChatStub } from "@/components/shell/chat-stub"
 import { NoteFixture } from "@/components/shell/note-fixture"
+import { NoteView } from "@/components/shell/note-view"
 import {
   FIXTURE_ITEMS,
   type FixtureItem,
   type OpenTab,
+  type ShellMode,
 } from "@/lib/shell-fixtures"
 
 type MainAreaProps = {
@@ -26,8 +30,21 @@ type MainAreaProps = {
   onExpandSidebar: () => void
   openTabs: OpenTab[]
   focusedItem: FixtureItem
+  focusedNoteId: Id<"notes"> | null
+  noteTitleById: Record<string, string>
+  shellMode: ShellMode
+  notesEmpty: boolean
   onSelectTab: (itemId: string) => void
   onCloseTab: (itemId: string) => void
+}
+
+function tabTitle(
+  itemId: string,
+  noteTitleById: Record<string, string>,
+): string {
+  const fixture = FIXTURE_ITEMS[itemId]
+  if (fixture) return fixture.title
+  return noteTitleById[itemId] ?? "Untitled"
 }
 
 export function MainArea({
@@ -35,10 +52,14 @@ export function MainArea({
   onExpandSidebar,
   openTabs,
   focusedItem,
+  focusedNoteId,
+  noteTitleById,
+  shellMode,
+  notesEmpty,
   onSelectTab,
   onCloseTab,
 }: MainAreaProps) {
-  const focusedId = focusedItem.id
+  const focusedId = focusedNoteId ?? focusedItem.id
 
   return (
     <div className="flex h-full min-h-0 flex-col text-xs">
@@ -78,7 +99,7 @@ export function MainArea({
           <ScrollArea className="min-w-0 flex-1 whitespace-nowrap">
             <div className="flex items-center gap-1 pr-1">
               {openTabs.map((tab) => {
-                const item = FIXTURE_ITEMS[tab.itemId]
+                const title = tabTitle(tab.itemId, noteTitleById)
                 const isActive = tab.itemId === focusedId
                 const canClose = openTabs.length > 1
 
@@ -89,7 +110,7 @@ export function MainArea({
                       "group flex h-6 max-w-[8.5rem] shrink-0 items-center gap-0.5 rounded-full border px-2 text-[11px]",
                       isActive
                         ? "border-border bg-muted font-medium text-foreground"
-                        : "border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+                        : "border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground",
                     )}
                   >
                     <button
@@ -97,7 +118,7 @@ export function MainArea({
                       className="min-w-0 truncate text-left"
                       onClick={() => onSelectTab(tab.itemId)}
                     >
-                      {item.title}
+                      {title}
                     </button>
                     {canClose ? (
                       <button
@@ -106,9 +127,9 @@ export function MainArea({
                           "rounded p-0.5 hover:bg-muted",
                           isActive
                             ? "opacity-60"
-                            : "opacity-0 group-hover:opacity-60"
+                            : "opacity-0 group-hover:opacity-60",
                         )}
-                        aria-label={`Close ${item.title}`}
+                        aria-label={`Close ${title}`}
                         onClick={(event) => {
                           event.stopPropagation()
                           onCloseTab(tab.itemId)
@@ -163,7 +184,13 @@ export function MainArea({
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col bg-editor">
-        {focusedItem.kind === "chat" ? (
+        {focusedNoteId ? (
+          <NoteView noteId={focusedNoteId} />
+        ) : shellMode === "library" && notesEmpty ? (
+          <p className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+            No notes yet. Add one in the Convex dashboard to get started.
+          </p>
+        ) : focusedItem.kind === "chat" ? (
           <ChatStub item={focusedItem} />
         ) : (
           <NoteFixture item={focusedItem} />

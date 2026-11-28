@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from "react"
+import type { Id } from "@convex/_generated/dataModel"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { AppSidebar } from "@/components/shell/app-sidebar"
 import { ChatPanel } from "@/components/shell/chat-panel"
 import { MainArea } from "@/components/shell/main-area"
+import { useWorkspaceNotes } from "@/hooks/use-workspace-notes"
 import { cn } from "@workspace/ui/lib/utils"
 
 import {
@@ -16,6 +18,13 @@ function createOpenTab(itemId: string): OpenTab {
   return { id: itemId, itemId }
 }
 
+function isNoteId(
+  itemId: string,
+  noteTitleById: Record<string, string>,
+): itemId is Id<"notes"> {
+  return itemId in noteTitleById
+}
+
 export function WorkspaceShell() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [chatOpen, setChatOpen] = useState(true)
@@ -25,8 +34,34 @@ export function WorkspaceShell() {
     createOpenTab(DEFAULT_FOCUSED_ID),
   ])
 
+  const {
+    notes,
+    noteTitleById,
+    isLoading: notesLoading,
+    isEmpty: notesEmpty,
+  } = useWorkspaceNotes()
+
+  const didAutoSelectNote = useRef(false)
+
+  useEffect(() => {
+    if (didAutoSelectNote.current || notes.length === 0 || mode !== "library") {
+      return
+    }
+    if (!isNoteId(focusedId, noteTitleById)) {
+      didAutoSelectNote.current = true
+      const firstId = notes[0]._id
+      setFocusedId(firstId)
+    }
+  }, [notes, focusedId, mode, noteTitleById])
+
+  const focusedNoteId = isNoteId(focusedId, noteTitleById) ? focusedId : null
+
   const selectItem = useCallback((itemId: string) => {
     setFocusedId(itemId)
+  }, [])
+
+  const selectNote = useCallback((noteId: Id<"notes">) => {
+    setFocusedId(noteId)
   }, [])
 
   const selectTab = useCallback((itemId: string) => {
@@ -48,7 +83,7 @@ export function WorkspaceShell() {
         return next
       })
     },
-    [focusedId]
+    [focusedId],
   )
 
   useEffect(() => {
@@ -80,40 +115,53 @@ export function WorkspaceShell() {
 
   const focusedItem =
     FIXTURE_ITEMS[focusedId] ?? FIXTURE_ITEMS[DEFAULT_FOCUSED_ID]
+  const focusedNoteTitle = focusedNoteId
+    ? noteTitleById[focusedNoteId]
+    : undefined
 
   return (
     <div className="shell-unified-window flex h-dvh w-full min-w-0">
       {sidebarOpen ? (
-          <aside
-            className={cn(
-              "shell-pane-inset w-60 shrink-0 border-r border-border/60 sm:w-64"
-            )}
-          >
-            <AppSidebar
-              mode={mode}
-              onModeChange={setMode}
-              focusedId={focusedId}
-              onSelectItem={selectItem}
-              onCollapse={toggleSidebar}
-            />
-          </aside>
-        ) : null}
-        <section className="shell-pane-inset min-w-0 flex-1">
-          <MainArea
-            sidebarOpen={sidebarOpen}
-            onExpandSidebar={expandSidebar}
-            openTabs={openTabs}
-            focusedItem={focusedItem}
-            onSelectTab={selectTab}
-            onCloseTab={closeTab}
+        <aside
+          className={cn(
+            "shell-pane-inset w-60 shrink-0 border-r border-border/60 sm:w-64",
+          )}
+        >
+          <AppSidebar
+            mode={mode}
+            onModeChange={setMode}
+            focusedId={focusedId}
+            onSelectItem={selectItem}
+            onCollapse={toggleSidebar}
+            notes={notes}
+            notesLoading={notesLoading}
+            notesEmpty={notesEmpty}
+            focusedNoteId={focusedNoteId}
+            onSelectNote={selectNote}
           />
-        </section>
-        {chatOpen ? (
-          <ChatPanel
-            focusedItem={focusedItem}
-            onClose={() => setChatOpen(false)}
-          />
-        ) : null}
+        </aside>
+      ) : null}
+      <section className="shell-pane-inset min-w-0 flex-1">
+        <MainArea
+          sidebarOpen={sidebarOpen}
+          onExpandSidebar={expandSidebar}
+          openTabs={openTabs}
+          focusedItem={focusedItem}
+          focusedNoteId={focusedNoteId}
+          noteTitleById={noteTitleById}
+          shellMode={mode}
+          notesEmpty={notesEmpty}
+          onSelectTab={selectTab}
+          onCloseTab={closeTab}
+        />
+      </section>
+      {chatOpen ? (
+        <ChatPanel
+          focusedItem={focusedItem}
+          focusedNoteTitle={focusedNoteTitle}
+          onClose={() => setChatOpen(false)}
+        />
+      ) : null}
     </div>
   )
 }

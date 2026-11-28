@@ -45,6 +45,8 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { ModeToggle } from "@/components/mode-toggle"
 
+import type { Doc, Id } from "@convex/_generated/dataModel"
+
 import {
   FIXTURE_FAVORITE_IDS,
   FIXTURE_ITEMS,
@@ -61,14 +63,15 @@ type AppSidebarProps = {
   focusedId: string
   onSelectItem: (itemId: string) => void
   onCollapse: () => void
+  notes: Doc<"notes">[]
+  notesLoading: boolean
+  notesEmpty: boolean
+  focusedNoteId: Id<"notes"> | null
+  onSelectNote: (noteId: Id<"notes">) => void
 }
 
 const CHAT_ITEMS = Object.values(FIXTURE_ITEMS).filter(
   (item) => item.kind === "chat"
-)
-
-const LIBRARY_ITEMS = Object.values(FIXTURE_ITEMS).filter(
-  (item) => item.kind === "note"
 )
 
 function SidebarItemRow({
@@ -257,12 +260,45 @@ function ChatsModeContent({
   )
 }
 
-function LibraryModeContent({
-  focusedId,
-  onSelectItem,
+function LibraryNoteRow({
+  note,
+  isActive,
+  onSelect,
 }: {
-  focusedId: string
-  onSelectItem: (itemId: string) => void
+  note: Doc<"notes">
+  isActive: boolean
+  onSelect: () => void
+}) {
+  const title = note.title.trim() || "Untitled"
+
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        size="sm"
+        isActive={isActive}
+        onClick={onSelect}
+        render={<button type="button" />}
+        className="rounded-md px-2 [&_svg]:size-3.5"
+      >
+        <FileText />
+        <span className="truncate">{title}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  )
+}
+
+function LibraryModeContent({
+  notes,
+  notesLoading,
+  notesEmpty,
+  focusedNoteId,
+  onSelectNote,
+}: {
+  notes: Doc<"notes">[]
+  notesLoading: boolean
+  notesEmpty: boolean
+  focusedNoteId: Id<"notes"> | null
+  onSelectNote: (noteId: Id<"notes">) => void
 }) {
   return (
     <SidebarGroup className="py-1">
@@ -271,12 +307,22 @@ function LibraryModeContent({
       </SidebarGroupLabel>
       <SidebarGroupContent>
         <SidebarMenu className="gap-0.5">
-          {LIBRARY_ITEMS.map((item) => (
-            <SidebarItemRow
-              key={item.id}
-              item={item}
-              isActive={focusedId === item.id}
-              onSelect={() => onSelectItem(item.id)}
+          {notesLoading ? (
+            <p className="px-2 py-1.5 text-xs text-muted-foreground">
+              Loading notes…
+            </p>
+          ) : null}
+          {!notesLoading && notesEmpty ? (
+            <p className="px-2 py-1.5 text-xs text-muted-foreground">
+              No notes yet.
+            </p>
+          ) : null}
+          {notes.map((note) => (
+            <LibraryNoteRow
+              key={note._id}
+              note={note}
+              isActive={focusedNoteId === note._id}
+              onSelect={() => onSelectNote(note._id)}
             />
           ))}
         </SidebarMenu>
@@ -291,6 +337,11 @@ export function AppSidebar({
   focusedId,
   onSelectItem,
   onCollapse,
+  notes,
+  notesLoading,
+  notesEmpty,
+  focusedNoteId,
+  onSelectNote,
 }: AppSidebarProps) {
   const { signOut } = useClerk()
   const navigate = useNavigate()
@@ -421,8 +472,11 @@ export function AppSidebar({
           ) : null}
           {mode === "library" ? (
             <LibraryModeContent
-              focusedId={focusedId}
-              onSelectItem={onSelectItem}
+              notes={notes}
+              notesLoading={notesLoading}
+              notesEmpty={notesEmpty}
+              focusedNoteId={focusedNoteId}
+              onSelectNote={onSelectNote}
             />
           ) : null}
         </SidebarContent>
