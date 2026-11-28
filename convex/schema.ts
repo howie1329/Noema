@@ -11,4 +11,12 @@ export default defineSchema({
   })
     .index("by_tokenIdentifier", ["tokenIdentifier"])
     .index("by_clerkId", ["clerkId"]),
+  notes: defineTable({
+    userId: v.id("users"),
+    title: v.string(),
+    body: v.string(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_userId_and_updatedAt", ["userId", "updatedAt"]),
 })
