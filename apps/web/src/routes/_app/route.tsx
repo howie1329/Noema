@@ -2,6 +2,8 @@ import { Outlet, createFileRoute, redirect } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
 import { auth } from "@clerk/tanstack-react-start/server"
 
+import { EnsureConvexUser } from "@/components/ensure-convex-user"
+
 const ensureAuthenticated = createServerFn({ method: "GET" }).handler(
   async () => {
     const { isAuthenticated } = await auth()
@@ -26,6 +28,7 @@ export const Route = createFileRoute("/_app")({
 function AppLayout() {
   return (
     <div className="h-dvh overflow-hidden text-foreground">
+      <EnsureConvexUser />
       <Outlet />
     </div>
   )
