@@ -18,7 +18,7 @@ import type { Id } from "@convex/_generated/dataModel"
 import { ChatStub } from "@/components/shell/chat-stub"
 import { NoteFixture } from "@/components/shell/note-fixture"
 import { NotesLibraryEmpty } from "@/components/shell/notes-library-empty"
-import { NoteView } from "@/components/shell/note-view"
+import { NoteEditor } from "@/components/shell/note-editor"
 import {
   FIXTURE_ITEMS,
   type FixtureItem,
@@ -38,6 +38,8 @@ type MainAreaProps = {
   notesEmpty: boolean
   onSelectTab: (itemId: string) => void
   onCloseTab: (itemId: string) => void
+  onCreateNote: () => void
+  createNotePending: boolean
 }
 
 function tabTitle(
@@ -61,6 +63,8 @@ export function MainArea({
   notesEmpty,
   onSelectTab,
   onCloseTab,
+  onCreateNote,
+  createNotePending,
 }: MainAreaProps) {
   const focusedId = focusedNoteId ?? focusedItem.id
 
@@ -188,11 +192,16 @@ export function MainArea({
 
       <div className="flex min-h-0 flex-1 flex-col bg-editor">
         {focusedNoteId ? (
-          <NoteView noteId={focusedNoteId} />
+          <NoteEditor noteId={focusedNoteId} />
         ) : shellMode === "library" && notesLoading && !focusedNoteId ? (
           <NotesLibraryEmpty variant="main" state="loading" />
         ) : shellMode === "library" && notesEmpty && !focusedNoteId ? (
-          <NotesLibraryEmpty variant="main" state="empty" />
+          <NotesLibraryEmpty
+            variant="main"
+            state="empty"
+            onCreateNote={onCreateNote}
+            createNotePending={createNotePending}
+          />
         ) : focusedItem.kind === "chat" ? (
           <ChatStub item={focusedItem} />
         ) : (

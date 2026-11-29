@@ -20,6 +20,12 @@ import { useNavigate } from "@tanstack/react-router"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/dropdown-menu"
+import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -69,6 +75,8 @@ type AppSidebarProps = {
   notesEmpty: boolean
   focusedNoteId: Id<"notes"> | null
   onSelectNote: (noteId: Id<"notes">) => void
+  onCreateNote: () => void
+  createNotePending: boolean
 }
 
 const CHAT_ITEMS = Object.values(FIXTURE_ITEMS).filter(
@@ -339,6 +347,8 @@ export function AppSidebar({
   notesEmpty,
   focusedNoteId,
   onSelectNote,
+  onCreateNote,
+  createNotePending,
 }: AppSidebarProps) {
   const { signOut } = useClerk()
   const navigate = useNavigate()
@@ -379,15 +389,30 @@ export function AppSidebar({
                 2
               </Badge>
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="size-7 shrink-0 text-muted-foreground"
-              aria-label="New"
-            >
-              <Plus className="size-3.5" />
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-7 shrink-0 text-muted-foreground"
+                    aria-label="New"
+                  />
+                }
+              >
+                <Plus className="size-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-36">
+                <DropdownMenuItem
+                  disabled={createNotePending}
+                  onClick={() => onCreateNote()}
+                >
+                  <FileText className="size-3.5" />
+                  New Note
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button
               type="button"
               variant="ghost"

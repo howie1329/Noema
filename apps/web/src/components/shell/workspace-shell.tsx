@@ -1,13 +1,14 @@
 import { useAuth as useClerkAuth } from "@clerk/tanstack-react-start"
+import { api } from "@convex/_generated/api"
 import type { Id } from "@convex/_generated/dataModel"
-import { useConvexAuth } from "convex/react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useConvexAuth, useMutation } from "convex/react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { AppSidebar } from "@/components/shell/app-sidebar"
 import { ChatPanel } from "@/components/shell/chat-panel"
 import { MainArea } from "@/components/shell/main-area"
 import { useWorkspaceNotes } from "@/hooks/use-workspace-notes"
-import { toastConvexAuthMismatch } from "@/lib/toast-convex-error"
+import { toastConvexAuthMismatch, toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
 import {
@@ -29,6 +30,7 @@ function isNoteId(
 }
 
 const CONVEX_AUTH_TOAST_KEY = "noema-toast-convex-auth"
+const DEFAULT_NEW_NOTE_TITLE = "New Note"
 
 export function WorkspaceShell() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
@@ -48,6 +50,10 @@ export function WorkspaceShell() {
 
   const { isSignedIn, isLoaded: clerkLoaded } = useClerkAuth()
   const { isAuthenticated, isLoading: convexAuthLoading } = useConvexAuth()
+  const createNoteMutation = useMutation(api.notes.create)
+  const [isCreatingNote, setIsCreatingNote] = useState(false)
+  const [pendingNoteFocusId, setPendingNoteFocusId] =
+    useState<Id<"notes"> | null>(null)
 
   const didAutoSelectNote = useRef(false)
 
@@ -65,14 +71,50 @@ export function WorkspaceShell() {
     if (didAutoSelectNote.current || notes.length === 0 || mode !== "library") {
       return
     }
+    if (pendingNoteFocusId && focusedId === pendingNoteFocusId) {
+      return
+    }
     if (!isNoteId(focusedId, noteTitleById)) {
       didAutoSelectNote.current = true
       const firstId = notes[0]._id
       setFocusedId(firstId)
     }
-  }, [notes, focusedId, mode, noteTitleById])
+  }, [notes, focusedId, mode, noteTitleById, pendingNoteFocusId])
 
-  const focusedNoteId = isNoteId(focusedId, noteTitleById) ? focusedId : null
+  useEffect(() => {
+    if (pendingNoteFocusId && pendingNoteFocusId in noteTitleById) {
+      setPendingNoteFocusId(null)
+    }
+  }, [noteTitleById, pendingNoteFocusId])
+
+  const focusedNoteId = useMemo((): Id<"notes"> | null => {
+    if (pendingNoteFocusId && focusedId === pendingNoteFocusId) {
+      return pendingNoteFocusId
+    }
+    return isNoteId(focusedId, noteTitleById) ? focusedId : null
+  }, [focusedId, noteTitleById, pendingNoteFocusId])
+
+  const createNote = useCallback(async () => {
+    if (isCreatingNote) return
+    if (!isAuthenticated) {
+      toastConvexError("Couldn't create note", new Error("Not signed in to Convex"))
+      return
+    }
+    setIsCreatingNote(true)
+    try {
+      const noteId = await createNoteMutation({
+        title: DEFAULT_NEW_NOTE_TITLE,
+        body: "",
+      })
+      setPendingNoteFocusId(noteId)
+      setMode("library")
+      setFocusedId(noteId)
+    } catch (error) {
+      toastConvexError("Couldn't create note", error)
+    } finally {
+      setIsCreatingNote(false)
+    }
+  }, [createNoteMutation, isAuthenticated, isCreatingNote])
 
   const selectItem = useCallback((itemId: string) => {
     setFocusedId(itemId)
@@ -156,6 +198,8 @@ export function WorkspaceShell() {
             notesEmpty={notesEmpty}
             focusedNoteId={focusedNoteId}
             onSelectNote={selectNote}
+            onCreateNote={createNote}
+            createNotePending={isCreatingNote}
           />
         </aside>
       ) : null}
@@ -172,6 +216,8 @@ export function WorkspaceShell() {
           notesEmpty={notesEmpty}
           onSelectTab={selectTab}
           onCloseTab={closeTab}
+          onCreateNote={createNote}
+          createNotePending={isCreatingNote}
         />
       </section>
       {chatOpen ? (

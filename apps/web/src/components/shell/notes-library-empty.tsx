@@ -1,5 +1,6 @@
-import { FileText, Loader2 } from "lucide-react"
+import { FileText, Loader2, Plus } from "lucide-react"
 
+import { Button } from "@workspace/ui/components/button"
 import {
   Empty,
   EmptyDescription,
@@ -12,9 +13,16 @@ import { cn } from "@workspace/ui/lib/utils"
 type NotesLibraryEmptyProps = {
   variant: "sidebar" | "main"
   state: "loading" | "empty"
+  onCreateNote?: () => void
+  createNotePending?: boolean
 }
 
-export function NotesLibraryEmpty({ variant, state }: NotesLibraryEmptyProps) {
+export function NotesLibraryEmpty({
+  variant,
+  state,
+  onCreateNote,
+  createNotePending = false,
+}: NotesLibraryEmptyProps) {
   const isSidebar = variant === "sidebar"
 
   if (state === "loading") {
@@ -41,8 +49,8 @@ export function NotesLibraryEmpty({ variant, state }: NotesLibraryEmptyProps) {
 
   const title = "No notes yet"
   const description = isSidebar
-    ? "Your workspace is empty."
-    : "Your workspace doesn't have any notes yet. Creating notes in the app is coming soon."
+    ? "Use + → New Note to add one."
+    : "Create your first note with + → New Note in the sidebar, or use the button below."
 
   if (isSidebar) {
     return (
@@ -62,6 +70,18 @@ export function NotesLibraryEmpty({ variant, state }: NotesLibraryEmptyProps) {
         <EmptyTitle>{title}</EmptyTitle>
         <EmptyDescription>{description}</EmptyDescription>
       </EmptyHeader>
+      {onCreateNote ? (
+        <Button
+          type="button"
+          size="sm"
+          className="mt-2"
+          disabled={createNotePending}
+          onClick={() => onCreateNote()}
+        >
+          <Plus className="size-3.5" aria-hidden />
+          New note
+        </Button>
+      ) : null}
     </Empty>
   )
 }
