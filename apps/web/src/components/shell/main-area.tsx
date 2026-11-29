@@ -30,6 +30,7 @@ type MainAreaProps = {
   sidebarOpen: boolean
   onExpandSidebar: () => void
   openTabs: OpenTab[]
+  focusedId: string
   focusedItem: FixtureItem
   focusedNoteId: Id<"notes"> | null
   noteTitleById: Record<string, string>
@@ -51,10 +52,15 @@ function tabTitle(
   return noteTitleById[itemId] ?? "Untitled"
 }
 
+function isFixtureItemId(itemId: string): boolean {
+  return itemId in FIXTURE_ITEMS
+}
+
 export function MainArea({
   sidebarOpen,
   onExpandSidebar,
   openTabs,
+  focusedId,
   focusedItem,
   focusedNoteId,
   noteTitleById,
@@ -66,7 +72,16 @@ export function MainArea({
   onCreateNote,
   createNotePending,
 }: MainAreaProps) {
-  const focusedId = focusedNoteId ?? focusedItem.id
+  const showLibraryLoadingMain =
+    shellMode === "library" &&
+    notesLoading &&
+    !focusedNoteId &&
+    !isFixtureItemId(focusedId)
+  const showLibraryEmptyMain =
+    shellMode === "library" &&
+    notesEmpty &&
+    !focusedNoteId &&
+    !isFixtureItemId(focusedId)
 
   return (
     <div className="flex h-full min-h-0 flex-col text-xs">
@@ -193,9 +208,9 @@ export function MainArea({
       <div className="flex min-h-0 flex-1 flex-col bg-editor">
         {focusedNoteId ? (
           <NoteEditor noteId={focusedNoteId} />
-        ) : shellMode === "library" && notesLoading && !focusedNoteId ? (
+        ) : showLibraryLoadingMain ? (
           <NotesLibraryEmpty variant="main" state="loading" />
-        ) : shellMode === "library" && notesEmpty && !focusedNoteId ? (
+        ) : showLibraryEmptyMain ? (
           <NotesLibraryEmpty
             variant="main"
             state="empty"

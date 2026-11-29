@@ -25,8 +25,11 @@ function createOpenTab(itemId: string): OpenTab {
 function isNoteId(
   itemId: string,
   noteTitleById: Record<string, string>,
+  notes: { _id: Id<"notes"> }[],
 ): itemId is Id<"notes"> {
-  return itemId in noteTitleById
+  return (
+    itemId in noteTitleById || notes.some((note) => note._id === itemId)
+  )
 }
 
 const CONVEX_AUTH_TOAST_KEY = "noema-toast-convex-auth"
@@ -74,7 +77,7 @@ export function WorkspaceShell() {
     if (pendingNoteFocusId && focusedId === pendingNoteFocusId) {
       return
     }
-    if (!isNoteId(focusedId, noteTitleById)) {
+    if (!isNoteId(focusedId, noteTitleById, notes)) {
       didAutoSelectNote.current = true
       const firstId = notes[0]._id
       setFocusedId(firstId)
@@ -91,8 +94,8 @@ export function WorkspaceShell() {
     if (pendingNoteFocusId && focusedId === pendingNoteFocusId) {
       return pendingNoteFocusId
     }
-    return isNoteId(focusedId, noteTitleById) ? focusedId : null
-  }, [focusedId, noteTitleById, pendingNoteFocusId])
+    return isNoteId(focusedId, noteTitleById, notes) ? focusedId : null
+  }, [focusedId, noteTitleById, notes, pendingNoteFocusId])
 
   const createNote = useCallback(async () => {
     if (isCreatingNote) return
@@ -173,8 +176,8 @@ export function WorkspaceShell() {
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [toggleSidebar])
 
-  const focusedItem =
-    FIXTURE_ITEMS[focusedId] ?? FIXTURE_ITEMS[DEFAULT_FOCUSED_ID]
+  const focusedItem = FIXTURE_ITEMS[focusedId] ??
+    FIXTURE_ITEMS[DEFAULT_FOCUSED_ID]
   const focusedNoteTitle = focusedNoteId
     ? noteTitleById[focusedNoteId]
     : undefined
@@ -208,6 +211,7 @@ export function WorkspaceShell() {
           sidebarOpen={sidebarOpen}
           onExpandSidebar={expandSidebar}
           openTabs={openTabs}
+          focusedId={focusedId}
           focusedItem={focusedItem}
           focusedNoteId={focusedNoteId}
           noteTitleById={noteTitleById}
