@@ -16,10 +16,10 @@ import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@workspace/ui/components/dropdown-menu"
+  ShellDropdownMenuContent,
+  ShellDropdownMenuItem,
+} from "@/components/shell/shell-dropdown-menu"
 import { ScrollArea, ScrollBar } from "@workspace/ui/components/scroll-area"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -241,7 +241,7 @@ export function MainArea({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  className="size-6 text-muted-foreground"
+                  className="size-6 text-muted-foreground data-popup-open:bg-muted/60"
                   aria-label="More options"
                   disabled={!focusedNoteId || deleteNotePending}
                 />
@@ -249,8 +249,8 @@ export function MainArea({
             >
               <Ellipsis className="size-3.5" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-40">
-              <DropdownMenuItem
+            <ShellDropdownMenuContent align="end" side="bottom" sideOffset={6}>
+              <ShellDropdownMenuItem
                 variant="destructive"
                 disabled={!focusedNoteId || deleteNotePending}
                 onClick={() => {
@@ -258,10 +258,10 @@ export function MainArea({
                   onDeleteNote(focusedNoteId)
                 }}
               >
-                <Trash2 className="size-3.5" />
+                <Trash2 className="size-3.5" aria-hidden />
                 Delete note
-              </DropdownMenuItem>
-            </DropdownMenuContent>
+              </ShellDropdownMenuItem>
+            </ShellDropdownMenuContent>
           </DropdownMenu>
         </div>
       </header>

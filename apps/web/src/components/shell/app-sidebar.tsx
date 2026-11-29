@@ -5,6 +5,7 @@ import {
   FileText,
   Folder,
   Home,
+  Loader2,
   MessageSquare,
   LogOut,
   PanelLeftClose,
@@ -21,10 +22,10 @@ import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@workspace/ui/components/dropdown-menu"
+  ShellDropdownMenuContent,
+  ShellDropdownMenuItem,
+} from "@/components/shell/shell-dropdown-menu"
 import {
   Collapsible,
   CollapsibleContent,
@@ -396,22 +397,26 @@ export function AppSidebar({
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    className="size-7 shrink-0 text-muted-foreground"
+                    className="size-7 shrink-0 text-muted-foreground data-popup-open:bg-muted/60"
                     aria-label="New"
                   />
                 }
               >
                 <Plus className="size-3.5" />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-36">
-                <DropdownMenuItem
+              <ShellDropdownMenuContent align="end" side="bottom" sideOffset={6}>
+                <ShellDropdownMenuItem
                   disabled={createNotePending}
                   onClick={() => onCreateNote()}
                 >
-                  <FileText className="size-3.5" />
-                  New Note
-                </DropdownMenuItem>
-              </DropdownMenuContent>
+                  {createNotePending ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                  ) : (
+                    <FileText className="size-3.5" aria-hidden />
+                  )}
+                  {createNotePending ? "Creating…" : "New Note"}
+                </ShellDropdownMenuItem>
+              </ShellDropdownMenuContent>
             </DropdownMenu>
             <Button
               type="button"
