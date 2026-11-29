@@ -17,6 +17,21 @@ const noteDoc = v.object({
   updatedAt: v.number(),
 })
 
+async function getCurrentUserIfExists(
+  ctx: QueryCtx,
+): Promise<Doc<"users"> | null> {
+  const identity = await ctx.auth.getUserIdentity()
+  if (!identity) {
+    return null
+  }
+  return await ctx.db
+    .query("users")
+    .withIndex("by_tokenIdentifier", (q) =>
+      q.eq("tokenIdentifier", identity.tokenIdentifier),
+    )
+    .unique()
+}
+
 async function requireCurrentUser(
   ctx: QueryCtx | MutationCtx,
 ): Promise<Doc<"users">> {
@@ -36,6 +51,14 @@ async function requireCurrentUser(
   return user
 }
 
+function emptyNotesPage(cursor: string | null) {
+  return {
+    page: [] as Doc<"notes">[],
+    isDone: true,
+    continueCursor: cursor ?? "",
+  }
+}
+
 async function requireOwnedNote(
   ctx: QueryCtx | MutationCtx,
   noteId: Doc<"notes">["_id"],
@@ -52,7 +75,10 @@ export const list = query({
   args: { paginationOpts: paginationOptsValidator },
   returns: paginationResultValidator(noteDoc),
   handler: async (ctx, args) => {
-    const user = await requireCurrentUser(ctx)
+    const user = await getCurrentUserIfExists(ctx)
+    if (!user) {
+      return emptyNotesPage(args.paginationOpts.cursor)
+    }
     return await ctx.db
       .query("notes")
       .withIndex("by_userId_and_updatedAt", (q) => q.eq("userId", user._id))
@@ -65,7 +91,10 @@ export const get = query({
   args: { noteId: v.id("notes") },
   returns: v.union(noteDoc, v.null()),
   handler: async (ctx, args) => {
-    const user = await requireCurrentUser(ctx)
+    const user = await getCurrentUserIfExists(ctx)
+    if (!user) {
+      return null
+    }
     try {
       return await requireOwnedNote(ctx, args.noteId, user._id)
     } catch {

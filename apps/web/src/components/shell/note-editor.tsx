@@ -56,6 +56,7 @@ export function NoteEditor({ noteId, onSaveStatusChange }: NoteEditorProps) {
   const [body, setBody] = useState("")
   const savedSnapshot = useRef({ title: "", body: "" })
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const syncedFromServerNoteId = useRef<Id<"notes"> | null>(null)
   const titleRef = useRef(title)
   const bodyRef = useRef(body)
 
@@ -71,16 +72,35 @@ export function NoteEditor({ noteId, onSaveStatusChange }: NoteEditorProps) {
 
   useEffect(() => {
     reportSaveStatus("saved")
+    syncedFromServerNoteId.current = null
   }, [noteId, reportSaveStatus])
 
   useEffect(() => {
     if (!note || note._id !== noteId) return
+
+    const isInitialLoad = syncedFromServerNoteId.current !== noteId
+    const hasPendingDebounce = debounceTimer.current !== null
+    const isDirty =
+      titleRef.current !== savedSnapshot.current.title ||
+      bodyRef.current !== savedSnapshot.current.body
+
+    if (isInitialLoad) {
+      setTitle(note.title)
+      setBody(note.body)
+      savedSnapshot.current = { title: note.title, body: note.body }
+      syncedFromServerNoteId.current = noteId
+      reportSaveStatus("saved")
+      return
+    }
+
+    if (hasPendingDebounce || isDirty) {
+      return
+    }
+
     setTitle(note.title)
     setBody(note.body)
     savedSnapshot.current = { title: note.title, body: note.body }
-    if (!debounceTimer.current) {
-      reportSaveStatus("saved")
-    }
+    reportSaveStatus("saved")
   }, [note, noteId, reportSaveStatus])
 
   const persistDraft = useCallback(
