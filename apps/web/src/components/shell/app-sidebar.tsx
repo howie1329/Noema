@@ -43,6 +43,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { NotesLibraryEmpty } from "@/components/shell/notes-library-empty"
 import { ModeToggle } from "@/components/mode-toggle"
 
 import type { Doc, Id } from "@convex/_generated/dataModel"
@@ -308,14 +309,10 @@ function LibraryModeContent({
       <SidebarGroupContent>
         <SidebarMenu className="gap-0.5">
           {notesLoading ? (
-            <p className="px-2 py-1.5 text-xs text-muted-foreground">
-              Loading notes…
-            </p>
+            <NotesLibraryEmpty variant="sidebar" state="loading" />
           ) : null}
           {!notesLoading && notesEmpty ? (
-            <p className="px-2 py-1.5 text-xs text-muted-foreground">
-              No notes yet.
-            </p>
+            <NotesLibraryEmpty variant="sidebar" state="empty" />
           ) : null}
           {notes.map((note) => (
             <LibraryNoteRow

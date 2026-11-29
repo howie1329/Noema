@@ -18,6 +18,7 @@ import { auth } from "@clerk/tanstack-react-start/server"
 import { shadcn } from "@clerk/ui/themes"
 
 import { ThemeProvider } from "@/components/theme-provider"
+import { Toaster } from "@workspace/ui/components/sonner"
 import appCss from "@workspace/ui/globals.css?url"
 
 const fetchClerkAuth = createServerFn({ method: "GET" }).handler(async () => {
@@ -106,6 +107,7 @@ function RootComponent() {
         <RootDocument>
           <ThemeProvider defaultTheme="dark" storageKey="theme">
             <Outlet />
+            <Toaster position="bottom-right" closeButton />
           </ThemeProvider>
         </RootDocument>
       </ConvexProviderWithClerk>

@@ -1,8 +1,17 @@
 import { api } from "@convex/_generated/api"
 import type { Id } from "@convex/_generated/dataModel"
 import { useConvexAuth, useQuery } from "convex/react"
+import { FileQuestion } from "lucide-react"
 
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@workspace/ui/components/empty"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
+import { Skeleton } from "@workspace/ui/components/skeleton"
 
 type NoteViewProps = {
   noteId: Id<"notes">
@@ -15,6 +24,17 @@ function formatTimestamp(ms: number) {
   }).format(new Date(ms))
 }
 
+function NoteViewSkeleton() {
+  return (
+    <div className="mx-auto w-full max-w-[720px] space-y-4 px-5 py-5">
+      <Skeleton className="h-9 w-2/3 max-w-md" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-5/6" />
+    </div>
+  )
+}
+
 export function NoteView({ noteId }: NoteViewProps) {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
   const note = useQuery(
@@ -24,17 +44,25 @@ export function NoteView({ noteId }: NoteViewProps) {
 
   if (authLoading || (isAuthenticated && note === undefined)) {
     return (
-      <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-        Loading note…
-      </div>
+      <ScrollArea className="h-full min-h-0 flex-1">
+        <NoteViewSkeleton />
+      </ScrollArea>
     )
   }
 
   if (!note) {
     return (
-      <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-        Note not found.
-      </div>
+      <Empty className="min-h-[16rem] flex-1 border-0">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <FileQuestion className="size-5" aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>This note isn&apos;t available</EmptyTitle>
+          <EmptyDescription>
+            It may have been deleted or you may not have access.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     )
   }
 

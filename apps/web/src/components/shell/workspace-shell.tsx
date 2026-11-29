@@ -1,10 +1,13 @@
+import { useAuth as useClerkAuth } from "@clerk/tanstack-react-start"
 import type { Id } from "@convex/_generated/dataModel"
+import { useConvexAuth } from "convex/react"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { AppSidebar } from "@/components/shell/app-sidebar"
 import { ChatPanel } from "@/components/shell/chat-panel"
 import { MainArea } from "@/components/shell/main-area"
 import { useWorkspaceNotes } from "@/hooks/use-workspace-notes"
+import { toastConvexAuthMismatch } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
 import {
@@ -25,6 +28,8 @@ function isNoteId(
   return itemId in noteTitleById
 }
 
+const CONVEX_AUTH_TOAST_KEY = "noema-toast-convex-auth"
+
 export function WorkspaceShell() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [chatOpen, setChatOpen] = useState(true)
@@ -41,7 +46,20 @@ export function WorkspaceShell() {
     isEmpty: notesEmpty,
   } = useWorkspaceNotes()
 
+  const { isSignedIn, isLoaded: clerkLoaded } = useClerkAuth()
+  const { isAuthenticated, isLoading: convexAuthLoading } = useConvexAuth()
+
   const didAutoSelectNote = useRef(false)
+
+  useEffect(() => {
+    if (typeof sessionStorage === "undefined") return
+    if (sessionStorage.getItem(CONVEX_AUTH_TOAST_KEY)) return
+    if (!clerkLoaded || convexAuthLoading) return
+    if (isSignedIn && !isAuthenticated) {
+      sessionStorage.setItem(CONVEX_AUTH_TOAST_KEY, "1")
+      toastConvexAuthMismatch()
+    }
+  }, [clerkLoaded, convexAuthLoading, isSignedIn, isAuthenticated])
 
   useEffect(() => {
     if (didAutoSelectNote.current || notes.length === 0 || mode !== "library") {
@@ -150,6 +168,7 @@ export function WorkspaceShell() {
           focusedNoteId={focusedNoteId}
           noteTitleById={noteTitleById}
           shellMode={mode}
+          notesLoading={notesLoading}
           notesEmpty={notesEmpty}
           onSelectTab={selectTab}
           onCloseTab={closeTab}

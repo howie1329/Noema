@@ -17,6 +17,7 @@ import type { Id } from "@convex/_generated/dataModel"
 
 import { ChatStub } from "@/components/shell/chat-stub"
 import { NoteFixture } from "@/components/shell/note-fixture"
+import { NotesLibraryEmpty } from "@/components/shell/notes-library-empty"
 import { NoteView } from "@/components/shell/note-view"
 import {
   FIXTURE_ITEMS,
@@ -33,6 +34,7 @@ type MainAreaProps = {
   focusedNoteId: Id<"notes"> | null
   noteTitleById: Record<string, string>
   shellMode: ShellMode
+  notesLoading: boolean
   notesEmpty: boolean
   onSelectTab: (itemId: string) => void
   onCloseTab: (itemId: string) => void
@@ -55,6 +57,7 @@ export function MainArea({
   focusedNoteId,
   noteTitleById,
   shellMode,
+  notesLoading,
   notesEmpty,
   onSelectTab,
   onCloseTab,
@@ -186,10 +189,10 @@ export function MainArea({
       <div className="flex min-h-0 flex-1 flex-col bg-editor">
         {focusedNoteId ? (
           <NoteView noteId={focusedNoteId} />
-        ) : shellMode === "library" && notesEmpty ? (
-          <p className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-            No notes yet. Add one in the Convex dashboard to get started.
-          </p>
+        ) : shellMode === "library" && notesLoading && !focusedNoteId ? (
+          <NotesLibraryEmpty variant="main" state="loading" />
+        ) : shellMode === "library" && notesEmpty && !focusedNoteId ? (
+          <NotesLibraryEmpty variant="main" state="empty" />
         ) : focusedItem.kind === "chat" ? (
           <ChatStub item={focusedItem} />
         ) : (
