@@ -3,6 +3,7 @@ import { api } from "@convex/_generated/api"
 import type { Id } from "@convex/_generated/dataModel"
 import { useConvexAuth, useMutation } from "convex/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 
 import { AppSidebar } from "@/components/shell/app-sidebar"
 import { ChatPanel } from "@/components/shell/chat-panel"
@@ -54,7 +55,9 @@ export function WorkspaceShell() {
   const { isSignedIn, isLoaded: clerkLoaded } = useClerkAuth()
   const { isAuthenticated, isLoading: convexAuthLoading } = useConvexAuth()
   const createNoteMutation = useMutation(api.notes.create)
+  const removeNoteMutation = useMutation(api.notes.remove)
   const [isCreatingNote, setIsCreatingNote] = useState(false)
+  const [isDeletingNote, setIsDeletingNote] = useState(false)
   const [pendingNoteFocusId, setPendingNoteFocusId] =
     useState<Id<"notes"> | null>(null)
 
@@ -118,6 +121,55 @@ export function WorkspaceShell() {
       setIsCreatingNote(false)
     }
   }, [createNoteMutation, isAuthenticated, isCreatingNote])
+
+  const deleteNote = useCallback(
+    async (noteId: Id<"notes">) => {
+      if (isDeletingNote) return
+      if (!isAuthenticated) {
+        toastConvexError("Couldn't delete note", new Error("Not signed in to Convex"))
+        return
+      }
+      setIsDeletingNote(true)
+      try {
+        if (pendingNoteFocusId === noteId) {
+          setPendingNoteFocusId(null)
+        }
+
+        let nextFocusId: string | null = null
+        if (focusedId === noteId) {
+          const closedIndex = openTabs.findIndex((tab) => tab.itemId === noteId)
+          const remainingTabs = openTabs.filter((tab) => tab.itemId !== noteId)
+          const nextTabs =
+            remainingTabs.length > 0
+              ? remainingTabs
+              : [createOpenTab(DEFAULT_FOCUSED_ID)]
+          nextFocusId =
+            nextTabs[Math.min(closedIndex, nextTabs.length - 1)]?.itemId ??
+            DEFAULT_FOCUSED_ID
+          flushSync(() => setFocusedId(nextFocusId!))
+        }
+
+        await removeNoteMutation({ noteId })
+
+        setOpenTabs((tabs) => {
+          const next = tabs.filter((tab) => tab.itemId !== noteId)
+          return next.length > 0 ? next : [createOpenTab(DEFAULT_FOCUSED_ID)]
+        })
+      } catch (error) {
+        toastConvexError("Couldn't delete note", error)
+      } finally {
+        setIsDeletingNote(false)
+      }
+    },
+    [
+      focusedId,
+      isAuthenticated,
+      isDeletingNote,
+      openTabs,
+      pendingNoteFocusId,
+      removeNoteMutation,
+    ],
+  )
 
   const selectItem = useCallback((itemId: string) => {
     setFocusedId(itemId)
@@ -222,6 +274,8 @@ export function WorkspaceShell() {
           onCloseTab={closeTab}
           onCreateNote={createNote}
           createNotePending={isCreatingNote}
+          onDeleteNote={deleteNote}
+          deleteNotePending={isDeletingNote}
         />
       </section>
       {chatOpen ? (

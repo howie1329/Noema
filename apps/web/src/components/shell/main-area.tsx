@@ -7,12 +7,19 @@ import {
   PanelRightOpen,
   Share2,
   Star,
+  Trash2,
   X,
 } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/dropdown-menu"
 import { ScrollArea, ScrollBar } from "@workspace/ui/components/scroll-area"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -47,6 +54,8 @@ type MainAreaProps = {
   onCloseTab: (itemId: string) => void
   onCreateNote: () => void
   createNotePending: boolean
+  onDeleteNote: (noteId: Id<"notes">) => void
+  deleteNotePending: boolean
 }
 
 function tabTitle(
@@ -77,6 +86,8 @@ export function MainArea({
   onCloseTab,
   onCreateNote,
   createNotePending,
+  onDeleteNote,
+  deleteNotePending,
 }: MainAreaProps) {
   const showLibraryLoadingMain =
     shellMode === "library" &&
@@ -222,15 +233,36 @@ export function MainArea({
           >
             <Star className="size-3.5" />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="size-6 text-muted-foreground"
-            aria-label="More options"
-            disabled
-          >
-            <Ellipsis className="size-3.5" />
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={!focusedNoteId || deleteNotePending}
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  className="size-6 text-muted-foreground"
+                  aria-label="More options"
+                  disabled={!focusedNoteId || deleteNotePending}
+                />
+              }
+            >
+              <Ellipsis className="size-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-40">
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={!focusedNoteId || deleteNotePending}
+                onClick={() => {
+                  if (!focusedNoteId) return
+                  onDeleteNote(focusedNoteId)
+                }}
+              >
+                <Trash2 className="size-3.5" />
+                Delete note
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 
