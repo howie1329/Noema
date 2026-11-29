@@ -17,8 +17,11 @@ import { Textarea } from "@workspace/ui/components/textarea"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
+export type NoteSaveStatus = "saving" | "saved"
+
 type NoteEditorProps = {
   noteId: Id<"notes">
+  onSaveStatusChange?: (status: NoteSaveStatus) => void
 }
 
 const SAVE_DEBOUNCE_MS = 500
@@ -41,7 +44,7 @@ function NoteEditorSkeleton() {
   )
 }
 
-export function NoteEditor({ noteId }: NoteEditorProps) {
+export function NoteEditor({ noteId, onSaveStatusChange }: NoteEditorProps) {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
   const note = useQuery(
     api.notes.get,
@@ -59,12 +62,26 @@ export function NoteEditor({ noteId }: NoteEditorProps) {
   titleRef.current = title
   bodyRef.current = body
 
+  const reportSaveStatus = useCallback(
+    (status: NoteSaveStatus) => {
+      onSaveStatusChange?.(status)
+    },
+    [onSaveStatusChange],
+  )
+
+  useEffect(() => {
+    reportSaveStatus("saved")
+  }, [noteId, reportSaveStatus])
+
   useEffect(() => {
     if (!note || note._id !== noteId) return
     setTitle(note.title)
     setBody(note.body)
     savedSnapshot.current = { title: note.title, body: note.body }
-  }, [note, noteId])
+    if (!debounceTimer.current) {
+      reportSaveStatus("saved")
+    }
+  }, [note, noteId, reportSaveStatus])
 
   const persistDraft = useCallback(
     async (targetNoteId: Id<"notes">) => {
@@ -73,8 +90,12 @@ export function NoteEditor({ noteId }: NoteEditorProps) {
       const nextTitle = titleRef.current
       const nextBody = bodyRef.current
       const { title: savedTitle, body: savedBody } = savedSnapshot.current
-      if (nextTitle === savedTitle && nextBody === savedBody) return
+      if (nextTitle === savedTitle && nextBody === savedBody) {
+        reportSaveStatus("saved")
+        return
+      }
 
+      reportSaveStatus("saving")
       savedSnapshot.current = { title: nextTitle, body: nextBody }
 
       try {
@@ -83,12 +104,14 @@ export function NoteEditor({ noteId }: NoteEditorProps) {
           title: nextTitle,
           body: nextBody,
         })
+        reportSaveStatus("saved")
       } catch (error) {
         savedSnapshot.current = { title: savedTitle, body: savedBody }
+        reportSaveStatus("saving")
         toastConvexError("Couldn't save note", error)
       }
     },
-    [isAuthenticated, updateNote],
+    [isAuthenticated, reportSaveStatus, updateNote],
   )
 
   const flushSave = useCallback(() => {
@@ -96,6 +119,7 @@ export function NoteEditor({ noteId }: NoteEditorProps) {
   }, [noteId, persistDraft])
 
   const scheduleSave = useCallback(() => {
+    reportSaveStatus("saving")
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current)
     }
@@ -103,7 +127,7 @@ export function NoteEditor({ noteId }: NoteEditorProps) {
       debounceTimer.current = null
       void flushSave()
     }, SAVE_DEBOUNCE_MS)
-  }, [flushSave])
+  }, [flushSave, reportSaveStatus])
 
   useEffect(() => {
     const noteIdAtMount = noteId

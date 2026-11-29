@@ -1,12 +1,15 @@
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   Ellipsis,
+  Loader2,
   PanelRightOpen,
   Share2,
   Star,
   X,
 } from "lucide-react"
+import { useEffect, useState } from "react"
 
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -18,7 +21,10 @@ import type { Id } from "@convex/_generated/dataModel"
 import { ChatStub } from "@/components/shell/chat-stub"
 import { NoteFixture } from "@/components/shell/note-fixture"
 import { NotesLibraryEmpty } from "@/components/shell/notes-library-empty"
-import { NoteEditor } from "@/components/shell/note-editor"
+import {
+  NoteEditor,
+  type NoteSaveStatus,
+} from "@/components/shell/note-editor"
 import {
   FIXTURE_ITEMS,
   type FixtureItem,
@@ -82,6 +88,16 @@ export function MainArea({
     notesEmpty &&
     !focusedNoteId &&
     !isFixtureItemId(focusedId)
+
+  const [noteSaveStatus, setNoteSaveStatus] = useState<NoteSaveStatus | null>(
+    null,
+  )
+
+  useEffect(() => {
+    if (!focusedNoteId) {
+      setNoteSaveStatus(null)
+    }
+  }, [focusedNoteId])
 
   return (
     <div className="flex h-full min-h-0 flex-col text-xs">
@@ -169,12 +185,25 @@ export function MainArea({
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-0.5">
-          <Badge
-            variant="secondary"
-            className="hidden h-5 px-1.5 text-[11px] font-normal sm:inline-flex"
-          >
-            Saved
-          </Badge>
+          {focusedNoteId && noteSaveStatus ? (
+            <Badge
+              variant="secondary"
+              className="hidden h-5 gap-1 px-1.5 text-[11px] font-normal sm:inline-flex"
+              aria-live="polite"
+            >
+              {noteSaveStatus === "saving" ? (
+                <>
+                  <Loader2 className="size-3 animate-spin" aria-hidden />
+                  Saving
+                </>
+              ) : (
+                <>
+                  <Check className="size-3" aria-hidden />
+                  Saved
+                </>
+              )}
+            </Badge>
+          ) : null}
           <Button
             variant="ghost"
             size="icon-xs"
@@ -207,7 +236,10 @@ export function MainArea({
 
       <div className="flex min-h-0 flex-1 flex-col bg-editor">
         {focusedNoteId ? (
-          <NoteEditor noteId={focusedNoteId} />
+          <NoteEditor
+            noteId={focusedNoteId}
+            onSaveStatusChange={setNoteSaveStatus}
+          />
         ) : showLibraryLoadingMain ? (
           <NotesLibraryEmpty variant="main" state="loading" />
         ) : showLibraryEmptyMain ? (
