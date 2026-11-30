@@ -5,7 +5,9 @@ import {
   FileText,
   Folder,
   Home,
+  Loader2,
   MessageSquare,
+  LogOut,
   PanelLeftClose,
   Plus,
   Search,
@@ -13,9 +15,17 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react"
+import { useClerk } from "@clerk/tanstack-react-start"
+import { useNavigate } from "@tanstack/react-router"
 
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  ShellDropdownMenuContent,
+  ShellDropdownMenuItem,
+} from "@/components/shell/shell-dropdown-menu"
 import {
   Collapsible,
   CollapsibleContent,
@@ -40,7 +50,10 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { NotesLibraryEmpty } from "@/components/shell/notes-library-empty"
 import { ModeToggle } from "@/components/mode-toggle"
+
+import type { Doc, Id } from "@convex/_generated/dataModel"
 
 import {
   FIXTURE_FAVORITE_IDS,
@@ -58,14 +71,17 @@ type AppSidebarProps = {
   focusedId: string
   onSelectItem: (itemId: string) => void
   onCollapse: () => void
+  notes: Doc<"notes">[]
+  notesLoading: boolean
+  notesEmpty: boolean
+  focusedNoteId: Id<"notes"> | null
+  onSelectNote: (noteId: Id<"notes">) => void
+  onCreateNote: () => void
+  createNotePending: boolean
 }
 
 const CHAT_ITEMS = Object.values(FIXTURE_ITEMS).filter(
   (item) => item.kind === "chat"
-)
-
-const LIBRARY_ITEMS = Object.values(FIXTURE_ITEMS).filter(
-  (item) => item.kind === "note"
 )
 
 function SidebarItemRow({
@@ -254,12 +270,45 @@ function ChatsModeContent({
   )
 }
 
-function LibraryModeContent({
-  focusedId,
-  onSelectItem,
+function LibraryNoteRow({
+  note,
+  isActive,
+  onSelect,
 }: {
-  focusedId: string
-  onSelectItem: (itemId: string) => void
+  note: Doc<"notes">
+  isActive: boolean
+  onSelect: () => void
+}) {
+  const title = note.title.trim() || "Untitled"
+
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        size="sm"
+        isActive={isActive}
+        onClick={onSelect}
+        render={<button type="button" />}
+        className="rounded-md px-2 [&_svg]:size-3.5"
+      >
+        <FileText />
+        <span className="truncate">{title}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  )
+}
+
+function LibraryModeContent({
+  notes,
+  notesLoading,
+  notesEmpty,
+  focusedNoteId,
+  onSelectNote,
+}: {
+  notes: Doc<"notes">[]
+  notesLoading: boolean
+  notesEmpty: boolean
+  focusedNoteId: Id<"notes"> | null
+  onSelectNote: (noteId: Id<"notes">) => void
 }) {
   return (
     <SidebarGroup className="py-1">
@@ -268,12 +317,18 @@ function LibraryModeContent({
       </SidebarGroupLabel>
       <SidebarGroupContent>
         <SidebarMenu className="gap-0.5">
-          {LIBRARY_ITEMS.map((item) => (
-            <SidebarItemRow
-              key={item.id}
-              item={item}
-              isActive={focusedId === item.id}
-              onSelect={() => onSelectItem(item.id)}
+          {notesLoading ? (
+            <NotesLibraryEmpty variant="sidebar" state="loading" />
+          ) : null}
+          {!notesLoading && notesEmpty ? (
+            <NotesLibraryEmpty variant="sidebar" state="empty" />
+          ) : null}
+          {notes.map((note) => (
+            <LibraryNoteRow
+              key={note._id}
+              note={note}
+              isActive={focusedNoteId === note._id}
+              onSelect={() => onSelectNote(note._id)}
             />
           ))}
         </SidebarMenu>
@@ -288,7 +343,21 @@ export function AppSidebar({
   focusedId,
   onSelectItem,
   onCollapse,
+  notes,
+  notesLoading,
+  notesEmpty,
+  focusedNoteId,
+  onSelectNote,
+  onCreateNote,
+  createNotePending,
 }: AppSidebarProps) {
+  const { signOut } = useClerk()
+  const navigate = useNavigate()
+
+  async function handleSignOut() {
+    await signOut({ redirectUrl: "/" })
+    await navigate({ to: "/", replace: true })
+  }
   function handleModeChange(value: string) {
     if (value === "home" || value === "chats" || value === "library") {
       onModeChange(value)
@@ -321,15 +390,34 @@ export function AppSidebar({
                 2
               </Badge>
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="size-7 shrink-0 text-muted-foreground"
-              aria-label="New"
-            >
-              <Plus className="size-3.5" />
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-7 shrink-0 text-muted-foreground data-popup-open:bg-muted/60"
+                    aria-label="New"
+                  />
+                }
+              >
+                <Plus className="size-3.5" />
+              </DropdownMenuTrigger>
+              <ShellDropdownMenuContent align="end" side="bottom" sideOffset={6}>
+                <ShellDropdownMenuItem
+                  disabled={createNotePending}
+                  onClick={() => onCreateNote()}
+                >
+                  {createNotePending ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                  ) : (
+                    <FileText className="size-3.5" aria-hidden />
+                  )}
+                  {createNotePending ? "Creating…" : "New Note"}
+                </ShellDropdownMenuItem>
+              </ShellDropdownMenuContent>
+            </DropdownMenu>
             <Button
               type="button"
               variant="ghost"
@@ -411,8 +499,11 @@ export function AppSidebar({
           ) : null}
           {mode === "library" ? (
             <LibraryModeContent
-              focusedId={focusedId}
-              onSelectItem={onSelectItem}
+              notes={notes}
+              notesLoading={notesLoading}
+              notesEmpty={notesEmpty}
+              focusedNoteId={focusedNoteId}
+              onSelectNote={onSelectNote}
             />
           ) : null}
         </SidebarContent>
@@ -429,6 +520,18 @@ export function AppSidebar({
               <Trash2 className="size-3.5" />
             </Button>
             <ModeToggle variant="ghost" />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="size-7 text-muted-foreground"
+              aria-label="Sign out"
+              onClick={() => {
+                void handleSignOut()
+              }}
+            >
+              <LogOut className="size-3.5" />
+            </Button>
             <Button
               type="button"
               variant="ghost"

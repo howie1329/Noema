@@ -13,14 +13,23 @@ import {
 
 type ChatPanelProps = {
   focusedItem: FixtureItem
+  focusedNoteTitle?: string
   className?: string
   onClose?: () => void
 }
 
-export function ChatPanel({ focusedItem, className, onClose }: ChatPanelProps) {
+export function ChatPanel({
+  focusedItem,
+  focusedNoteTitle,
+  className,
+  onClose,
+}: ChatPanelProps) {
   const messages = getFixtureChatMessages(focusedItem.title)
-  const scopeLabel =
-    focusedItem.kind === "note" ? `Scoped to ${focusedItem.title}` : "Noema"
+  const scopeLabel = focusedNoteTitle
+    ? `Scoped to ${focusedNoteTitle}`
+    : focusedItem.kind === "note"
+      ? `Scoped to ${focusedItem.title}`
+      : "Noema"
 
   return (
     <aside

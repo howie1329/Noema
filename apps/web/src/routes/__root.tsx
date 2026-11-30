@@ -1,9 +1,51 @@
-import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router"
+import {
+  ClerkProvider,
+  useAuth,
+} from "@clerk/tanstack-react-start"
+import type { QueryClient } from "@tanstack/react-query"
+import {
+  HeadContent,
+  Outlet,
+  Scripts,
+  createRootRouteWithContext,
+  useRouteContext,
+} from "@tanstack/react-router"
+import { createServerFn } from "@tanstack/react-start"
+import { ConvexQueryClient } from "@convex-dev/react-query"
+import { ConvexProviderWithClerk } from "convex/react-clerk"
+import type { ConvexReactClient } from "convex/react"
+import { auth } from "@clerk/tanstack-react-start/server"
+import { shadcn } from "@clerk/ui/themes"
 
 import { ThemeProvider } from "@/components/theme-provider"
+import { Toaster } from "@workspace/ui/components/sonner"
 import appCss from "@workspace/ui/globals.css?url"
 
-export const Route = createRootRoute({
+const fetchClerkAuth = createServerFn({ method: "GET" }).handler(async () => {
+  const { userId, getToken, isAuthenticated } = await auth()
+  let token: string | null = null
+  if (isAuthenticated) {
+    try {
+      token = (await getToken({ template: "convex" })) ?? null
+    } catch {
+      token = (await getToken()) ?? null
+    }
+  }
+  return { userId, token, isAuthenticated }
+})
+
+export const Route = createRootRouteWithContext<{
+  queryClient: QueryClient
+  convexClient: ConvexReactClient
+  convexQueryClient: ConvexQueryClient
+}>()({
+  beforeLoad: async (ctx) => {
+    const authState = await fetchClerkAuth()
+    if (authState.token) {
+      ctx.context.convexQueryClient.serverHttpClient?.setAuth(authState.token)
+    }
+    return authState
+  },
   head: () => ({
     meta: [
       {
@@ -53,8 +95,25 @@ export const Route = createRootRoute({
       <p>The requested page could not be found.</p>
     </main>
   ),
-  shellComponent: RootDocument,
+  component: RootComponent,
 })
+
+function RootComponent() {
+  const context = useRouteContext({ from: Route.id })
+
+  return (
+    <ClerkProvider appearance={{ theme: shadcn }}>
+      <ConvexProviderWithClerk client={context.convexClient} useAuth={useAuth}>
+        <RootDocument>
+          <ThemeProvider defaultTheme="dark" storageKey="theme">
+            <Outlet />
+            <Toaster position="bottom-right" closeButton />
+          </ThemeProvider>
+        </RootDocument>
+      </ConvexProviderWithClerk>
+    </ClerkProvider>
+  )
+}
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
@@ -63,9 +122,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        <ThemeProvider defaultTheme="dark" storageKey="theme">
-          {children}
-        </ThemeProvider>
+        {children}
         <Scripts />
       </body>
     </html>
