@@ -258,7 +258,7 @@ export function WorkspaceShell() {
           />
         </aside>
       ) : null}
-      <section className="shell-pane-inset min-w-0 flex-1">
+      <section className="shell-pane-inset flex min-h-0 min-w-0 flex-1 flex-col">
         <MainArea
           sidebarOpen={sidebarOpen}
           onExpandSidebar={expandSidebar}

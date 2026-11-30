@@ -272,6 +272,20 @@
       "skillPath": "skills/convex-verify/SKILL.md",
       "computedHash": "5bb7da26480ce5a94475c81b9ec85e6935757c959873ab62dc9a0a67f13d1b2a",
       "installMode": "copy"
+    },
+    "create-pr": {
+      "source": "ueberdosis/tiptap",
+      "commit": "018ab5478ccc7f3120486d0f94f3268732f5311b",
+      "sourceType": "github",
+      "skillPath": ".agents/skills/create-pr/SKILL.md",
+      "computedHash": "6f54ce873aa778980d4904b7af0a1b6e94a3a0e27b5c3aa50cb903e373ed1752"
+    },
+    "tiptap": {
+      "source": "ueberdosis/tiptap",
+      "commit": "018ab5478ccc7f3120486d0f94f3268732f5311b",
+      "sourceType": "github",
+      "skillPath": ".agents/skills/tiptap/SKILL.md",
+      "computedHash": "75e80435dd1ff884dc0c7d20f06d593da95b10f836638631e7dc77b926905da3"
     }
   }
 }

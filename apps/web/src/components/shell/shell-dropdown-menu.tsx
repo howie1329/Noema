@@ -11,11 +11,11 @@ import { cn } from "@workspace/ui/lib/utils"
 
 export { DropdownMenu, DropdownMenuPortal, DropdownMenuTrigger }
 
-const shellMenuContentClassName =
-  "min-w-[9.5rem] rounded-lg p-1 text-xs shadow-md"
+export const shellMenuContentClassName =
+  "min-w-[9.5rem] rounded-lg border border-border/70 bg-popover p-1 text-xs text-popover-foreground shadow-lg ring-1 ring-foreground/5 dark:ring-foreground/10"
 
-const shellMenuItemClassName =
-  "gap-2 rounded-md px-2 py-1.5 text-xs font-normal [&_svg:not([class*='size-'])]:size-3.5"
+export const shellMenuItemClassName =
+  "gap-2 rounded-md px-2 py-1.5 text-xs font-normal text-popover-foreground [&_svg:not([class*='size-'])]:size-3.5"
 
 type ShellDropdownMenuContentProps = ComponentProps<typeof DropdownMenuContent>
 

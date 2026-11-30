@@ -1,5 +1,10 @@
 import { api } from "@convex/_generated/api"
-import type { Id } from "@convex/_generated/dataModel"
+import type { Doc, Id } from "@convex/_generated/dataModel"
+import Placeholder from "@tiptap/extension-placeholder"
+import { Markdown } from "@tiptap/markdown"
+import type { Editor } from "@tiptap/react"
+import { EditorContent, useEditor } from "@tiptap/react"
+import StarterKit from "@tiptap/starter-kit"
 import { useConvexAuth, useMutation, useQuery } from "convex/react"
 import { FileQuestion } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -13,14 +18,18 @@ import {
 } from "@workspace/ui/components/empty"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { Skeleton } from "@workspace/ui/components/skeleton"
-import { Textarea } from "@workspace/ui/components/textarea"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
+
+import { SlashCommand } from "@/components/shell/editor/slash-command-extension"
+
+import "./note-editor.css"
 
 export type NoteSaveStatus = "saving" | "saved"
 
 type NoteEditorProps = {
   noteId: Id<"notes">
+  className?: string
   onSaveStatusChange?: (status: NoteSaveStatus) => void
 }
 
@@ -35,7 +44,7 @@ function formatTimestamp(ms: number) {
 
 function NoteEditorSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-[720px] space-y-4 px-5 py-5">
+    <div className="note-editor-article mx-auto w-full max-w-[720px] space-y-4 px-5 py-5">
       <Skeleton className="h-9 w-2/3 max-w-md" />
       <Skeleton className="h-4 w-full" />
       <Skeleton className="h-4 w-full" />
@@ -44,24 +53,31 @@ function NoteEditorSkeleton() {
   )
 }
 
-export function NoteEditor({ noteId, onSaveStatusChange }: NoteEditorProps) {
-  const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
-  const note = useQuery(
-    api.notes.get,
-    isAuthenticated ? { noteId } : "skip",
-  )
+type NoteEditorContentProps = {
+  note: Doc<"notes">
+  noteId: Id<"notes">
+  onSaveStatusChange?: (status: NoteSaveStatus) => void
+}
+
+function NoteEditorContent({
+  note,
+  noteId,
+  onSaveStatusChange,
+}: NoteEditorContentProps) {
+  const { isAuthenticated } = useConvexAuth()
   const updateNote = useMutation(api.notes.update)
 
-  const [title, setTitle] = useState("")
-  const [body, setBody] = useState("")
-  const savedSnapshot = useRef({ title: "", body: "" })
+  const [title, setTitle] = useState(note.title)
+  const savedSnapshot = useRef({ title: note.title, body: note.body })
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const syncedFromServerNoteId = useRef<Id<"notes"> | null>(null)
   const titleRef = useRef(title)
-  const bodyRef = useRef(body)
+  const editorRef = useRef<Editor | null>(null)
+  const latestBodyMarkdownRef = useRef(note.body)
 
   titleRef.current = title
-  bodyRef.current = body
+
+  const scheduleSaveRef = useRef<(() => void) | null>(null)
 
   const reportSaveStatus = useCallback(
     (status: NoteSaveStatus) => {
@@ -70,46 +86,58 @@ export function NoteEditor({ noteId, onSaveStatusChange }: NoteEditorProps) {
     [onSaveStatusChange],
   )
 
-  useEffect(() => {
-    reportSaveStatus("saved")
-    syncedFromServerNoteId.current = null
-  }, [noteId, reportSaveStatus])
+  const editor = useEditor(
+    {
+      immediatelyRender: false,
+      extensions: [
+        StarterKit,
+        Markdown,
+        SlashCommand,
+        Placeholder.configure({
+          placeholder: "Start writing… (type / for blocks)",
+          emptyEditorClass: "is-editor-empty",
+        }),
+      ],
+      content: note.body,
+      contentType: "markdown",
+      editorProps: {
+        attributes: {
+          class: cn("note-tiptap-editor prose-noema mt-6 w-full"),
+          "aria-label": "Note body",
+        },
+      },
+    },
+    [noteId],
+  )
 
-  useEffect(() => {
-    if (!note || note._id !== noteId) return
+  editorRef.current = editor
 
-    const isInitialLoad = syncedFromServerNoteId.current !== noteId
-    const hasPendingDebounce = debounceTimer.current !== null
-    const isDirty =
-      titleRef.current !== savedSnapshot.current.title ||
-      bodyRef.current !== savedSnapshot.current.body
-
-    if (isInitialLoad) {
-      setTitle(note.title)
-      setBody(note.body)
-      savedSnapshot.current = { title: note.title, body: note.body }
-      syncedFromServerNoteId.current = noteId
-      reportSaveStatus("saved")
-      return
+  const readBodyMarkdown = useCallback((): string => {
+    const editor = editorRef.current
+    if (editor && !editor.isDestroyed) {
+      const markdown = editor.getMarkdown()
+      latestBodyMarkdownRef.current = markdown
+      return markdown
     }
-
-    if (hasPendingDebounce || isDirty) {
-      return
-    }
-
-    setTitle(note.title)
-    setBody(note.body)
-    savedSnapshot.current = { title: note.title, body: note.body }
-    reportSaveStatus("saved")
-  }, [note, noteId, reportSaveStatus])
+    return latestBodyMarkdownRef.current
+  }, [])
 
   const persistDraft = useCallback(
     async (targetNoteId: Id<"notes">) => {
       if (!isAuthenticated) return
+      if (syncedFromServerNoteId.current !== targetNoteId) return
 
       const nextTitle = titleRef.current
-      const nextBody = bodyRef.current
+      const nextBody = readBodyMarkdown()
       const { title: savedTitle, body: savedBody } = savedSnapshot.current
+
+      if (
+        nextBody.trim() === "" &&
+        savedBody.trim() !== "" &&
+        latestBodyMarkdownRef.current.trim() !== ""
+      ) {
+        return
+      }
       if (nextTitle === savedTitle && nextBody === savedBody) {
         reportSaveStatus("saved")
         return
@@ -131,7 +159,7 @@ export function NoteEditor({ noteId, onSaveStatusChange }: NoteEditorProps) {
         toastConvexError("Couldn't save note", error)
       }
     },
-    [isAuthenticated, reportSaveStatus, updateNote],
+    [isAuthenticated, readBodyMarkdown, reportSaveStatus, updateNote],
   )
 
   const flushSave = useCallback(() => {
@@ -149,6 +177,39 @@ export function NoteEditor({ noteId, onSaveStatusChange }: NoteEditorProps) {
     }, SAVE_DEBOUNCE_MS)
   }, [flushSave, reportSaveStatus])
 
+  scheduleSaveRef.current = scheduleSave
+
+  useEffect(() => {
+    reportSaveStatus("saved")
+    syncedFromServerNoteId.current = null
+  }, [noteId, reportSaveStatus])
+
+  useEffect(() => {
+    if (!editor || note._id !== noteId) return
+    if (syncedFromServerNoteId.current === noteId) return
+
+    editor.commands.setContent(note.body, { contentType: "markdown" })
+    setTitle(note.title)
+    savedSnapshot.current = { title: note.title, body: note.body }
+    latestBodyMarkdownRef.current = note.body
+    syncedFromServerNoteId.current = noteId
+    reportSaveStatus("saved")
+  }, [editor, note, noteId, reportSaveStatus])
+
+  useEffect(() => {
+    if (!editor) return
+
+    const onEditorUpdate = () => {
+      latestBodyMarkdownRef.current = editor.getMarkdown()
+      scheduleSaveRef.current?.()
+    }
+
+    editor.on("update", onEditorUpdate)
+    return () => {
+      editor.off("update", onEditorUpdate)
+    }
+  }, [editor])
+
   useEffect(() => {
     const noteIdAtMount = noteId
     return () => {
@@ -156,13 +217,64 @@ export function NoteEditor({ noteId, onSaveStatusChange }: NoteEditorProps) {
         clearTimeout(debounceTimer.current)
         debounceTimer.current = null
       }
+      if (syncedFromServerNoteId.current !== noteIdAtMount) {
+        return
+      }
+      readBodyMarkdown()
       void persistDraft(noteIdAtMount)
     }
-  }, [noteId, persistDraft])
+  }, [noteId, persistDraft, readBodyMarkdown])
+
+  if (!editor) {
+    return (
+      <div className="note-editor-article mx-auto flex min-h-full w-full max-w-[720px] flex-col px-5 py-5">
+        <Skeleton className="mt-6 min-h-[50vh] w-full flex-1" />
+      </div>
+    )
+  }
+
+  return (
+    <article className="note-editor-article mx-auto flex min-h-full w-full max-w-[720px] flex-col px-5 py-5">
+      <input
+        type="text"
+        value={title}
+        onChange={(event) => {
+          setTitle(event.target.value)
+          scheduleSave()
+        }}
+        onBlur={() => void flushSave()}
+        placeholder="Untitled"
+        className={cn(
+          "prose-noema-heading shrink-0 w-full border-0 bg-transparent p-0 text-[1.875rem] leading-[1.2] text-foreground outline-none",
+          "placeholder:text-muted-foreground/60",
+        )}
+        aria-label="Note title"
+      />
+      <EditorContent editor={editor} className="note-editor-surface" />
+      <p className="mt-auto shrink-0 pt-8 text-[11px] text-muted-foreground">
+        Created {formatTimestamp(note._creationTime)} · Updated{" "}
+        {formatTimestamp(note.updatedAt)}
+      </p>
+    </article>
+  )
+}
+
+export function NoteEditor({
+  noteId,
+  className,
+  onSaveStatusChange,
+}: NoteEditorProps) {
+  const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
+  const note = useQuery(
+    api.notes.get,
+    isAuthenticated ? { noteId } : "skip",
+  )
+
+  const scrollClassName = cn("note-editor-scroll h-full min-h-0 flex-1", className)
 
   if (authLoading || (isAuthenticated && note === undefined)) {
     return (
-      <ScrollArea className="h-full min-h-0 flex-1">
+      <ScrollArea className={scrollClassName}>
         <NoteEditorSkeleton />
       </ScrollArea>
     )
@@ -185,39 +297,13 @@ export function NoteEditor({ noteId, onSaveStatusChange }: NoteEditorProps) {
   }
 
   return (
-    <ScrollArea className="h-full min-h-0 flex-1">
-      <article className="mx-auto flex w-full max-w-[720px] flex-col px-5 py-5">
-        <input
-          type="text"
-          value={title}
-          onChange={(event) => {
-            setTitle(event.target.value)
-            scheduleSave()
-          }}
-          onBlur={() => void flushSave()}
-          placeholder="Untitled"
-          className={cn(
-            "prose-noema-heading w-full border-0 bg-transparent p-0 text-[1.875rem] leading-[1.2] text-foreground outline-none",
-            "placeholder:text-muted-foreground/60",
-          )}
-          aria-label="Note title"
-        />
-        <Textarea
-          value={body}
-          onChange={(event) => {
-            setBody(event.target.value)
-            scheduleSave()
-          }}
-          onBlur={() => void flushSave()}
-          placeholder="Start writing…"
-          className="prose-noema mt-6 min-h-[12rem] resize-none border-0 bg-transparent p-0 text-sm leading-relaxed shadow-none focus-visible:ring-0"
-          aria-label="Note body"
-        />
-        <p className="mt-8 text-[11px] text-muted-foreground">
-          Created {formatTimestamp(note._creationTime)} · Updated{" "}
-          {formatTimestamp(note.updatedAt)}
-        </p>
-      </article>
+    <ScrollArea className={scrollClassName}>
+      <NoteEditorContent
+        key={noteId}
+        noteId={noteId}
+        note={note}
+        onSaveStatusChange={onSaveStatusChange}
+      />
     </ScrollArea>
   )
 }

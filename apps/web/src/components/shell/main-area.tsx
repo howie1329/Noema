@@ -269,6 +269,7 @@ export function MainArea({
       <div className="flex min-h-0 flex-1 flex-col bg-editor">
         {focusedNoteId ? (
           <NoteEditor
+            className="min-h-0 flex-1"
             noteId={focusedNoteId}
             onSaveStatusChange={setNoteSaveStatus}
           />
