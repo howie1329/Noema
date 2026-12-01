@@ -7,16 +7,32 @@ import {
   normalizeNoteType,
 } from "@convex/lib/note_properties"
 import { useMutation } from "convex/react"
-import { ChevronRight, X } from "lucide-react"
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { ChevronRight, Plus, X } from "lucide-react"
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react"
 
 import { Badge } from "@workspace/ui/components/badge"
+import { Button } from "@workspace/ui/components/button"
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@workspace/ui/components/collapsible"
-import { Input } from "@workspace/ui/components/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+  InputGroupText,
+} from "@workspace/ui/components/input-group"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
+import { Separator } from "@workspace/ui/components/separator"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -30,6 +46,9 @@ const STATUS_LABELS: Record<NoteStatus, string> = {
   archived: "Archived",
 }
 
+/** Operate chrome: h-8, rounded-md, text-xs — matches DESIGN.md shell density. */
+const CONTROL = "h-8 rounded-md text-xs shadow-none"
+
 function formatTimestamp(ms: number) {
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
@@ -39,14 +58,21 @@ function formatTimestamp(ms: number) {
 
 function PropertyRow({
   label,
+  htmlFor,
   children,
 }: {
   label: string
+  htmlFor?: string
   children: ReactNode
 }) {
   return (
-    <div className="grid grid-cols-[6.5rem_1fr] items-start gap-x-3 gap-y-1 text-xs">
-      <span className="pt-2 text-muted-foreground">{label}</span>
+    <div className="grid grid-cols-[6.5rem_1fr] items-start gap-x-3 gap-y-1 font-sans text-xs">
+      <label
+        htmlFor={htmlFor}
+        className="pt-2 text-muted-foreground"
+      >
+        {label}
+      </label>
       <div className="min-w-0">{children}</div>
     </div>
   )
@@ -63,6 +89,9 @@ export function NotePropertiesPanel({ note, noteId }: NotePropertiesPanelProps) 
   const [tagInput, setTagInput] = useState("")
   const typeFocusedRef = useRef(false)
   const savingRef = useRef(false)
+  const typeId = useId()
+  const tagId = useId()
+  const statusId = useId()
 
   const hasAnyProperty = Boolean(
     note.type || note.status || (note.tags && note.tags.length > 0),
@@ -112,7 +141,8 @@ export function NotePropertiesPanel({ note, noteId }: NotePropertiesPanelProps) 
   }, [note.type, runPropertyUpdate, typeDraft])
 
   const saveStatus = useCallback(
-    async (value: string) => {
+    async (value: string | null) => {
+      if (!value) return
       const nextStatus =
         value === STATUS_NONE ? null : (value as NoteStatus)
       if ((nextStatus ?? undefined) === (note.status ?? undefined)) {
@@ -153,7 +183,7 @@ export function NotePropertiesPanel({ note, noteId }: NotePropertiesPanelProps) 
     <Collapsible
       key={noteId}
       defaultOpen={hasAnyProperty}
-      className="mt-3 shrink-0"
+      className="mt-3 shrink-0 font-sans"
     >
       <CollapsibleTrigger
         className={cn(
@@ -166,94 +196,119 @@ export function NotePropertiesPanel({ note, noteId }: NotePropertiesPanelProps) 
         Properties
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="mt-2 space-y-2 rounded-md border bg-muted/20 px-3 py-2.5">
-          <PropertyRow label="Type">
-            <Input
-              value={typeDraft}
-              onChange={(event) => setTypeDraft(event.target.value)}
-              onFocus={() => {
-                typeFocusedRef.current = true
-              }}
-              onBlur={() => {
-                typeFocusedRef.current = false
-                void saveType()
-              }}
-              placeholder="schema/edges"
-              className="h-8 rounded-lg text-xs"
-              aria-label="Note type"
-            />
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Optional. Leading @ is optional.
-            </p>
+        <div className="mt-2 flex flex-col gap-2.5 rounded-md border border-border/80 bg-muted/20 px-3 py-2.5">
+          <PropertyRow label="Type" htmlFor={typeId}>
+            <InputGroup className={cn(CONTROL, "font-mono")}>
+              <InputGroupAddon>
+                <InputGroupText className="text-xs text-muted-foreground">
+                  @
+                </InputGroupText>
+              </InputGroupAddon>
+              <InputGroupInput
+                id={typeId}
+                value={typeDraft}
+                onChange={(event) => setTypeDraft(event.target.value)}
+                onFocus={() => {
+                  typeFocusedRef.current = true
+                }}
+                onBlur={() => {
+                  typeFocusedRef.current = false
+                  void saveType()
+                }}
+                placeholder="type/name"
+                spellCheck={false}
+              />
+            </InputGroup>
           </PropertyRow>
 
-          <PropertyRow label="Status">
-            <select
+          <PropertyRow label="Status" htmlFor={statusId}>
+            <Select
               value={selectValue}
-              onChange={(event) => void saveStatus(event.target.value)}
-              className={cn(
-                "h-8 w-full rounded-lg border border-transparent bg-input/50 px-2.5 text-xs text-foreground",
-                "outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30",
-              )}
-              aria-label="Note status"
+              onValueChange={(value: string | null) => void saveStatus(value)}
             >
-              <option value={STATUS_NONE}>None</option>
-              {NOTE_STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {STATUS_LABELS[status]}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                id={statusId}
+                size="sm"
+                className={cn(CONTROL, "w-full")}
+              >
+                <SelectValue placeholder="None" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value={STATUS_NONE}>None</SelectItem>
+                  {NOTE_STATUSES.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {STATUS_LABELS[status]}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </PropertyRow>
 
-          <PropertyRow label="Tags">
-            <div className="space-y-2">
+          <PropertyRow label="Tags" htmlFor={tagId}>
+            <div className="flex flex-col gap-1.5">
               {note.tags && note.tags.length > 0 ? (
                 <div className="flex flex-wrap gap-1">
                   {note.tags.map((tag) => (
                     <Badge
                       key={tag}
                       variant="outline"
-                      className="h-6 gap-0.5 py-0 pl-2 pr-1 text-xs font-normal"
+                      className="h-5 gap-0.5 py-0 pl-1.5 pr-0.5 text-xs font-normal"
                     >
                       {tag}
-                      <button
+                      <Button
                         type="button"
-                        className="rounded-sm p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        variant="ghost"
+                        size="icon-xs"
+                        className="size-5 text-muted-foreground hover:text-foreground"
                         aria-label={`Remove tag ${tag}`}
                         onClick={() => void removeTag(tag)}
                       >
-                        <X className="size-3" aria-hidden />
-                      </button>
+                        <X />
+                      </Button>
                     </Badge>
                   ))}
                 </div>
               ) : null}
-              <Input
-                value={tagInput}
-                onChange={(event) => setTagInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault()
-                    void addTagFromInput()
-                  }
-                }}
-                onBlur={() => void addTagFromInput()}
-                placeholder="Add tag"
-                className="h-8 rounded-lg text-xs"
-                aria-label="Add tag"
-              />
+              <InputGroup className={CONTROL}>
+                <InputGroupInput
+                  id={tagId}
+                  value={tagInput}
+                  onChange={(event) => setTagInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault()
+                      void addTagFromInput()
+                    }
+                  }}
+                  onBlur={() => void addTagFromInput()}
+                  placeholder="Add tag"
+                />
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    type="button"
+                    size="icon-xs"
+                    aria-label="Add tag"
+                    onClick={() => void addTagFromInput()}
+                  >
+                    <Plus />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              </InputGroup>
             </div>
           </PropertyRow>
 
+          <Separator className="bg-border/80" />
+
           <PropertyRow label="Created">
-            <span className="block pt-2 text-xs text-foreground">
+            <span className="block pt-2 text-foreground">
               {formatTimestamp(note._creationTime)}
             </span>
           </PropertyRow>
 
           <PropertyRow label="Updated">
-            <span className="block pt-2 text-xs text-foreground">
+            <span className="block pt-2 text-foreground">
               {formatTimestamp(note.updatedAt)}
             </span>
           </PropertyRow>
