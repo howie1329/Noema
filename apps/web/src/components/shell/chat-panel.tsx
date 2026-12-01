@@ -31,7 +31,7 @@ import {
   useNoteChats,
 } from "@/hooks/use-workspace-chats"
 import { docsToUiMessages, textFromParts } from "@/lib/chat-messages"
-import { FIXTURE_CHAT_SUGGESTIONS } from "@/lib/shell-fixtures"
+import { CHAT_SUGGESTIONS } from "@/lib/shell-fixtures"
 import { toastConvexError } from "@/lib/toast-convex-error"
 
 const AGENT_URL = import.meta.env.VITE_AGENT_URL ?? "http://localhost:3001"
@@ -348,7 +348,7 @@ function LiveChatPanel({
         onInputChange={setInput}
         onSubmit={onSubmit}
         busy={busy}
-        suggestions={FIXTURE_CHAT_SUGGESTIONS}
+        suggestions={CHAT_SUGGESTIONS}
         onSuggestion={(label) => {
           setInput(label)
         }}

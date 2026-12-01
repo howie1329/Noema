@@ -21,32 +21,34 @@ import {
 import { ScrollArea, ScrollBar } from "@workspace/ui/components/scroll-area"
 import { cn } from "@workspace/ui/lib/utils"
 
-import type { Id } from "@convex/_generated/dataModel"
+import type { Doc, Id } from "@convex/_generated/dataModel"
 
+import { ChatProjectControl } from "@/components/shell/chat-project-control"
 import { ChatView } from "@/components/shell/chat-view"
-import { NoteFixture } from "@/components/shell/note-fixture"
+import { ProjectHome } from "@/components/shell/project-home"
 import { NotesLibraryEmpty } from "@/components/shell/notes-library-empty"
+import { WorkspaceMainEmpty } from "@/components/shell/workspace-main-empty"
 import {
   NoteEditor,
   type NoteSaveStatus,
 } from "@/components/shell/note-editor"
-import {
-  FIXTURE_ITEMS,
-  type FixtureItem,
-  type OpenTab,
-  type ShellMode,
-} from "@/lib/shell-fixtures"
+import type { OpenTab, ShellMode } from "@/lib/shell-fixtures"
 
 type MainAreaProps = {
   sidebarOpen: boolean
   onExpandSidebar: () => void
   openTabs: OpenTab[]
-  focusedId: string
-  focusedItem: FixtureItem
+  focusedId: string | null
+  isAuthenticated: boolean
   focusedNoteId: Id<"notes"> | null
   focusedChatId: Id<"chats"> | null
+  focusedProjectId: Id<"projects"> | null
+  focusedProject: Doc<"projects"> | null
   noteTitleById: Record<string, string>
   chatTitleById: Record<string, string>
+  projectNameById: Record<string, string>
+  activeProjects: Doc<"projects">[]
+  chatsById: Record<Id<"chats">, Doc<"chats">>
   shellMode: ShellMode
   notesLoading: boolean
   notesEmpty: boolean
@@ -63,21 +65,23 @@ type MainAreaProps = {
   chatPanelOpenDisabled?: boolean
   showBackToNote?: boolean
   onBackToNote?: () => void
+  onSelectNote: (noteId: Id<"notes">) => void
+  onSelectChat: (chatId: Id<"chats">) => void
+  onCreateNoteInProject: (projectId: Id<"projects">) => void
+  onCreateChatInProject: (projectId: Id<"projects">) => void
+  createChatPending: boolean
 }
 
 function tabTitle(
   itemId: string,
   noteTitleById: Record<string, string>,
   chatTitleById: Record<string, string>,
+  projectNameById: Record<string, string>,
 ): string {
-  if (itemId in FIXTURE_ITEMS) return FIXTURE_ITEMS[itemId].title
+  if (itemId in projectNameById) return projectNameById[itemId] ?? "Project"
   if (itemId in noteTitleById) return noteTitleById[itemId] ?? "Untitled"
   if (itemId in chatTitleById) return chatTitleById[itemId] ?? "Untitled chat"
   return "Untitled"
-}
-
-function isFixtureItemId(itemId: string): boolean {
-  return itemId in FIXTURE_ITEMS
 }
 
 function isNoteTabItem(
@@ -92,11 +96,16 @@ export function MainArea({
   onExpandSidebar,
   openTabs,
   focusedId,
-  focusedItem,
+  isAuthenticated,
   focusedNoteId,
   focusedChatId,
+  focusedProjectId,
+  focusedProject,
   noteTitleById,
   chatTitleById,
+  projectNameById,
+  activeProjects,
+  chatsById,
   shellMode,
   notesLoading,
   notesEmpty,
@@ -113,7 +122,13 @@ export function MainArea({
   chatPanelOpenDisabled = false,
   showBackToNote = false,
   onBackToNote,
+  onSelectNote,
+  onSelectChat,
+  onCreateNoteInProject,
+  onCreateChatInProject,
+  createChatPending,
 }: MainAreaProps) {
+  const focusedChat = focusedChatId ? chatsById[focusedChatId] : undefined
   const canDeleteNote = Boolean(focusedNoteId) && !deleteNotePending
   const canDeleteChat = Boolean(focusedChatId) && !deleteChatPending
   const moreMenuEnabled = canDeleteNote || canDeleteChat
@@ -121,12 +136,12 @@ export function MainArea({
     shellMode === "library" &&
     notesLoading &&
     !focusedNoteId &&
-    !isFixtureItemId(focusedId)
+    !focusedId
   const showLibraryEmptyMain =
     shellMode === "library" &&
     notesEmpty &&
     !focusedNoteId &&
-    !isFixtureItemId(focusedId)
+    !focusedId
 
   const [noteSaveStatus, setNoteSaveStatus] = useState<NoteSaveStatus | null>(
     null,
@@ -180,9 +195,10 @@ export function MainArea({
                   tab.itemId,
                   noteTitleById,
                   chatTitleById,
+                  projectNameById,
                 )
                 const isActive = tab.itemId === focusedId
-                const canClose = openTabs.length > 1
+                const canClose = true
                 const isNoteTab = isNoteTabItem(tab.itemId, noteTitleById)
                 const tabIsSaving =
                   isActive &&
@@ -240,7 +256,16 @@ export function MainArea({
           </ScrollArea>
         </div>
 
-        <div className="flex shrink-0 items-center justify-end gap-0.5">
+        <div className="flex shrink-0 items-center justify-end gap-2">
+          {focusedChatId && focusedChat ? (
+            <div className="hidden w-[10rem] sm:block">
+              <ChatProjectControl
+                chat={focusedChat}
+                projects={activeProjects}
+                className="h-7 text-[11px]"
+              />
+            </div>
+          ) : null}
           {showBackToNote && onBackToNote ? (
             <Button
               type="button"
@@ -347,13 +372,29 @@ export function MainArea({
             onCreateNote={onCreateNote}
             createNotePending={createNotePending}
           />
+        ) : focusedProjectId && focusedProject ? (
+          <ProjectHome
+            className="min-h-0 flex-1"
+            projectId={focusedProjectId}
+            project={focusedProject}
+            onSelectNote={onSelectNote}
+            onSelectChat={onSelectChat}
+            onCreateNote={onCreateNoteInProject}
+            onCreateChat={onCreateChatInProject}
+            createNotePending={createNotePending}
+            createChatPending={createChatPending}
+          />
         ) : focusedChatId ? (
           <ChatView
             className="min-h-0 flex-1"
             chatId={focusedChatId}
           />
         ) : (
-          <NoteFixture item={focusedItem} />
+          <WorkspaceMainEmpty
+            isAuthenticated={isAuthenticated}
+            onCreateNote={onCreateNote}
+            createNotePending={createNotePending}
+          />
         )}
       </div>
     </div>

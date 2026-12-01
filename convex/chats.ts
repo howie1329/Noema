@@ -4,13 +4,17 @@ import {
 } from "convex/server"
 import { v } from "convex/values"
 
-import type { Doc } from "./_generated/dataModel"
+import type { Doc, Id } from "./_generated/dataModel"
 import type { MutationCtx, QueryCtx } from "./_generated/server"
 import { mutation, query } from "./_generated/server"
 import {
   getCurrentUserIfExists,
   requireCurrentUser,
 } from "./lib/auth"
+import {
+  ProjectAssignError,
+  requireAssignableProject,
+} from "./lib/project_assign"
 
 const DEFAULT_MODEL_ID = "openai/gpt-4.1-mini"
 
@@ -22,8 +26,11 @@ const chatDoc = v.object({
   pinned: v.boolean(),
   modelId: v.string(),
   noteId: v.optional(v.id("notes")),
+  projectId: v.optional(v.id("projects")),
   updatedAt: v.number(),
 })
+
+const optionalProjectIdArg = v.optional(v.union(v.id("projects"), v.null()))
 
 function emptyChatsPage(cursor: string | null) {
   return {
@@ -55,6 +62,25 @@ async function requireOwnedNote(
     throw new Error("Note not found")
   }
   return note
+}
+
+async function resolveProjectIdForWrite(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  projectId: Id<"projects"> | null | undefined,
+): Promise<Id<"projects"> | undefined> {
+  if (projectId === undefined || projectId === null) {
+    return undefined
+  }
+  try {
+    await requireAssignableProject(ctx, projectId, userId)
+    return projectId
+  } catch (error) {
+    if (error instanceof ProjectAssignError) {
+      throw new Error(error.message)
+    }
+    throw error
+  }
 }
 
 async function deleteMessagesForChat(
@@ -116,6 +142,29 @@ export const listByNote = query({
   },
 })
 
+export const listByProject = query({
+  args: {
+    projectId: v.id("projects"),
+    limit: v.optional(v.number()),
+  },
+  returns: v.array(chatDoc),
+  handler: async (ctx, args) => {
+    const user = await getCurrentUserIfExists(ctx)
+    if (!user) {
+      return []
+    }
+    const limit = Math.min(Math.max(args.limit ?? 8, 1), 100)
+    return await ctx.db
+      .query("chats")
+      .withIndex("by_projectId_and_updatedAt", (q) =>
+        q.eq("projectId", args.projectId),
+      )
+      .order("desc")
+      .filter((q) => q.eq(q.field("userId"), user._id))
+      .take(limit)
+  },
+})
+
 export const get = query({
   args: { chatId: v.id("chats") },
   returns: v.union(chatDoc, v.null()),
@@ -137,22 +186,36 @@ export const create = mutation({
     title: v.optional(v.string()),
     modelId: v.optional(v.string()),
     noteId: v.optional(v.id("notes")),
+    projectId: v.optional(v.id("projects")),
   },
   returns: v.id("chats"),
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
+    let note: Doc<"notes"> | undefined
     if (args.noteId !== undefined) {
-      await requireOwnedNote(ctx, args.noteId, user._id)
+      note = await requireOwnedNote(ctx, args.noteId, user._id)
     }
+
+    let projectId: Id<"projects"> | undefined
+    if (args.projectId !== undefined) {
+      projectId = await resolveProjectIdForWrite(ctx, user._id, args.projectId)
+    } else if (note?.projectId !== undefined) {
+      projectId = note.projectId
+    }
+
     const now = Date.now()
-    return await ctx.db.insert("chats", {
+    const doc: Omit<Doc<"chats">, "_id" | "_creationTime"> = {
       userId: user._id,
       title: args.title ?? "New chat",
       pinned: false,
       modelId: args.modelId ?? DEFAULT_MODEL_ID,
       noteId: args.noteId,
       updatedAt: now,
-    })
+    }
+    if (projectId !== undefined) {
+      doc.projectId = projectId
+    }
+    return await ctx.db.insert("chats", doc)
   },
 })
 
@@ -162,18 +225,32 @@ export const update = mutation({
     title: v.optional(v.string()),
     pinned: v.optional(v.boolean()),
     modelId: v.optional(v.string()),
+    projectId: optionalProjectIdArg,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
-    await requireOwnedChat(ctx, args.chatId, user._id)
+    const existing = await requireOwnedChat(ctx, args.chatId, user._id)
+    const now = Date.now()
+
+    if (args.projectId !== undefined && args.projectId !== null) {
+      await resolveProjectIdForWrite(ctx, user._id, args.projectId)
+      await ctx.db.patch(args.chatId, {
+        projectId: args.projectId,
+        updatedAt: now,
+      })
+    } else if (args.projectId === null) {
+      const next: Doc<"chats"> = { ...existing, updatedAt: now }
+      delete (next as { projectId?: Id<"projects"> }).projectId
+      await ctx.db.replace(args.chatId, next)
+    }
 
     const patch: {
       title?: string
       pinned?: boolean
       modelId?: string
-      updatedAt: number
-    } = { updatedAt: Date.now() }
+      updatedAt?: number
+    } = {}
     if (args.title !== undefined) {
       patch.title = args.title
     }
@@ -183,8 +260,15 @@ export const update = mutation({
     if (args.modelId !== undefined) {
       patch.modelId = args.modelId
     }
+    if (
+      args.title !== undefined ||
+      args.pinned !== undefined ||
+      args.modelId !== undefined
+    ) {
+      patch.updatedAt = now
+      await ctx.db.patch(args.chatId, patch)
+    }
 
-    await ctx.db.patch(args.chatId, patch)
     return null
   },
 })

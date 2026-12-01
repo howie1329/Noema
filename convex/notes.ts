@@ -4,7 +4,7 @@ import {
 } from "convex/server"
 import { v } from "convex/values"
 
-import type { Doc } from "./_generated/dataModel"
+import type { Doc, Id } from "./_generated/dataModel"
 import type { MutationCtx, QueryCtx } from "./_generated/server"
 import { mutation, query } from "./_generated/server"
 import {
@@ -15,6 +15,11 @@ import {
   buildNoteFields,
   noteStatus,
 } from "./lib/note_properties"
+import {
+  ProjectAssignError,
+  requireAssignableProject,
+} from "./lib/project_assign"
+import { syncChatsProjectForNote } from "./lib/sync_note_project_chats"
 
 const noteDoc = v.object({
   _id: v.id("notes"),
@@ -25,11 +30,13 @@ const noteDoc = v.object({
   type: v.optional(v.string()),
   status: v.optional(noteStatus),
   tags: v.optional(v.array(v.string())),
+  projectId: v.optional(v.id("projects")),
   updatedAt: v.number(),
 })
 
 const optionalNoteTypeArg = v.optional(v.union(v.string(), v.null()))
 const optionalNoteStatusArg = v.optional(v.union(noteStatus, v.null()))
+const optionalProjectIdArg = v.optional(v.union(v.id("projects"), v.null()))
 
 function emptyNotesPage(cursor: string | null) {
   return {
@@ -51,6 +58,25 @@ async function requireOwnedNote(
   return note
 }
 
+async function resolveProjectIdForWrite(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  projectId: Id<"projects"> | null | undefined,
+): Promise<Id<"projects"> | undefined> {
+  if (projectId === undefined || projectId === null) {
+    return undefined
+  }
+  try {
+    await requireAssignableProject(ctx, projectId, userId)
+    return projectId
+  } catch (error) {
+    if (error instanceof ProjectAssignError) {
+      throw new Error(error.message)
+    }
+    throw error
+  }
+}
+
 export const list = query({
   args: { paginationOpts: paginationOptsValidator },
   returns: paginationResultValidator(noteDoc),
@@ -64,6 +90,50 @@ export const list = query({
       .withIndex("by_userId_and_updatedAt", (q) => q.eq("userId", user._id))
       .order("desc")
       .paginate(args.paginationOpts)
+  },
+})
+
+export const listLoose = query({
+  args: {
+    limit: v.optional(v.number()),
+  },
+  returns: v.array(noteDoc),
+  handler: async (ctx, args) => {
+    const user = await getCurrentUserIfExists(ctx)
+    if (!user) {
+      return []
+    }
+    const limit = Math.min(Math.max(args.limit ?? 50, 1), 100)
+    const notes = await ctx.db
+      .query("notes")
+      .withIndex("by_userId_and_updatedAt", (q) => q.eq("userId", user._id))
+      .order("desc")
+      .take(limit * 3)
+    const loose = notes.filter((n) => n.projectId === undefined)
+    return loose.slice(0, limit)
+  },
+})
+
+export const listByProject = query({
+  args: {
+    projectId: v.id("projects"),
+    limit: v.optional(v.number()),
+  },
+  returns: v.array(noteDoc),
+  handler: async (ctx, args) => {
+    const user = await getCurrentUserIfExists(ctx)
+    if (!user) {
+      return []
+    }
+    const limit = Math.min(Math.max(args.limit ?? 8, 1), 100)
+    return await ctx.db
+      .query("notes")
+      .withIndex("by_projectId_and_updatedAt", (q) =>
+        q.eq("projectId", args.projectId),
+      )
+      .order("desc")
+      .filter((q) => q.eq(q.field("userId"), user._id))
+      .take(limit)
   },
 })
 
@@ -90,26 +160,36 @@ export const create = mutation({
     type: v.optional(v.string()),
     status: v.optional(noteStatus),
     tags: v.optional(v.array(v.string())),
+    projectId: v.optional(v.id("projects")),
   },
   returns: v.id("notes"),
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
     const now = Date.now()
     const body = args.body ?? ""
+    const patch: Parameters<typeof buildNoteFields>[1] = {
+      title: args.title,
+      body,
+      type: args.type,
+      status: args.status,
+      tags: args.tags,
+      updatedAt: now,
+    }
+    if (args.projectId !== undefined) {
+      const resolved = await resolveProjectIdForWrite(
+        ctx,
+        user._id,
+        args.projectId,
+      )
+      patch.projectId = resolved ?? null
+    }
     const fields = buildNoteFields(
       {
         userId: user._id,
         title: args.title,
         body,
       },
-      {
-        title: args.title,
-        body,
-        type: args.type,
-        status: args.status,
-        tags: args.tags,
-        updatedAt: now,
-      },
+      patch,
     )
     return await ctx.db.insert("notes", fields)
   },
@@ -123,21 +203,38 @@ export const update = mutation({
     type: optionalNoteTypeArg,
     status: optionalNoteStatusArg,
     tags: v.optional(v.array(v.string())),
+    projectId: optionalProjectIdArg,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
     const existing = await requireOwnedNote(ctx, args.noteId, user._id)
     const now = Date.now()
+
+    let projectPatch: Id<"projects"> | null | undefined = args.projectId
+    if (args.projectId !== undefined && args.projectId !== null) {
+      await resolveProjectIdForWrite(ctx, user._id, args.projectId)
+    }
+
     const fields = buildNoteFields(existing, {
       title: args.title,
       body: args.body,
       type: args.type,
       status: args.status,
       tags: args.tags,
+      projectId: projectPatch,
       updatedAt: now,
     })
     await ctx.db.replace(args.noteId, fields)
+
+    if (args.projectId !== undefined) {
+      await syncChatsProjectForNote(
+        ctx,
+        args.noteId,
+        user._id,
+        fields.projectId,
+      )
+    }
     return null
   },
 })

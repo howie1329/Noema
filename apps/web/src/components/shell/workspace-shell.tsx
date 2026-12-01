@@ -11,9 +11,12 @@ import { MainArea } from "@/components/shell/main-area"
 import {
   ChatsQueryHost,
   NotesQueryHost,
+  ProjectsQueryHost,
 } from "@/components/shell/workspace-data-hosts"
 import type { WorkspaceChatsValue } from "@/hooks/use-workspace-chats"
 import type { WorkspaceNotesValue } from "@/hooks/use-workspace-notes"
+import type { WorkspaceProjectsValue } from "@/hooks/use-workspace-projects"
+import { isProjectId } from "@/lib/shell-focus"
 import {
   panelChatIdForNote,
   sidebarActiveChatId,
@@ -22,12 +25,7 @@ import {
 import { toastConvexAuthMismatch, toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
-import {
-  DEFAULT_FOCUSED_ID,
-  FIXTURE_ITEMS,
-  type OpenTab,
-  type ShellMode,
-} from "@/lib/shell-fixtures"
+import type { OpenTab, ShellMode } from "@/lib/shell-fixtures"
 
 function createOpenTab(itemId: string): OpenTab {
   return { id: itemId, itemId }
@@ -57,13 +55,6 @@ const CONVEX_AUTH_TOAST_KEY = "noema-toast-convex-auth"
 const DEFAULT_NEW_NOTE_TITLE = "New Note"
 const DEFAULT_NEW_CHAT_TITLE = "New chat"
 
-function isFixtureOnlyFocus(
-  focusedId: string,
-  noteTitleById: Record<string, string>,
-): boolean {
-  return focusedId in FIXTURE_ITEMS && !(focusedId in noteTitleById)
-}
-
 export function WorkspaceShell() {
   const [notesRetryKey, setNotesRetryKey] = useState(0)
   const [chatsRetryKey, setChatsRetryKey] = useState(0)
@@ -73,14 +64,19 @@ export function WorkspaceShell() {
       {(notesData) => (
         <ChatsQueryHost key={chatsRetryKey}>
           {(chatsData) => (
-            <WorkspaceShellBody
-              notesData={notesData}
-              chatsData={chatsData}
-              notesRetryKey={notesRetryKey}
-              chatsRetryKey={chatsRetryKey}
-              onRetryNotes={() => setNotesRetryKey((key) => key + 1)}
-              onRetryChats={() => setChatsRetryKey((key) => key + 1)}
-            />
+            <ProjectsQueryHost>
+              {(projectsData) => (
+                <WorkspaceShellBody
+                  notesData={notesData}
+                  chatsData={chatsData}
+                  projectsData={projectsData}
+                  notesRetryKey={notesRetryKey}
+                  chatsRetryKey={chatsRetryKey}
+                  onRetryNotes={() => setNotesRetryKey((key) => key + 1)}
+                  onRetryChats={() => setChatsRetryKey((key) => key + 1)}
+                />
+              )}
+            </ProjectsQueryHost>
           )}
         </ChatsQueryHost>
       )}
@@ -91,6 +87,7 @@ export function WorkspaceShell() {
 type WorkspaceShellBodyProps = {
   notesData: WorkspaceNotesValue
   chatsData: WorkspaceChatsValue
+  projectsData: WorkspaceProjectsValue
   notesRetryKey: number
   chatsRetryKey: number
   onRetryNotes: () => void
@@ -100,6 +97,7 @@ type WorkspaceShellBodyProps = {
 function WorkspaceShellBody({
   notesData,
   chatsData,
+  projectsData,
   notesRetryKey,
   chatsRetryKey,
   onRetryNotes,
@@ -107,6 +105,7 @@ function WorkspaceShellBody({
 }: WorkspaceShellBodyProps) {
   const {
     notes,
+    notesById,
     noteTitleById,
     isLoading: notesLoading,
     isEmpty: notesEmpty,
@@ -118,14 +117,19 @@ function WorkspaceShellBody({
     isLoading: chatsLoading,
     isEmpty: chatsEmpty,
   } = chatsData
+  const {
+    projects,
+    archivedProjects,
+    projectsById,
+    projectNameById,
+    isLoading: projectsLoading,
+  } = projectsData
 
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [chatOpen, setChatOpen] = useState(false)
   const [mode, setMode] = useState<ShellMode>("home")
-  const [focusedId, setFocusedId] = useState(DEFAULT_FOCUSED_ID)
-  const [openTabs, setOpenTabs] = useState<OpenTab[]>(() => [
-    createOpenTab(DEFAULT_FOCUSED_ID),
-  ])
+  const [focusedId, setFocusedId] = useState<string | null>(null)
+  const [openTabs, setOpenTabs] = useState<OpenTab[]>([])
 
   const { isSignedIn, isLoaded: clerkLoaded } = useClerkAuth()
   const { isAuthenticated, isLoading: convexAuthLoading } = useConvexAuth()
@@ -133,10 +137,14 @@ function WorkspaceShellBody({
   const removeNoteMutation = useMutation(api.notes.remove)
   const createChatMutation = useMutation(api.chats.create)
   const removeChatMutation = useMutation(api.chats.remove)
+  const createProjectMutation = useMutation(api.projects.create)
   const [isCreatingNote, setIsCreatingNote] = useState(false)
   const [isDeletingNote, setIsDeletingNote] = useState(false)
   const [isCreatingChat, setIsCreatingChat] = useState(false)
   const [isDeletingChat, setIsDeletingChat] = useState(false)
+  const [isCreatingProject, setIsCreatingProject] = useState(false)
+  const [pendingProjectFocusId, setPendingProjectFocusId] =
+    useState<Id<"projects"> | null>(null)
   const [pendingNoteFocusId, setPendingNoteFocusId] =
     useState<Id<"notes"> | null>(null)
   const [pendingChatFocusId, setPendingChatFocusId] =
@@ -169,24 +177,18 @@ function WorkspaceShellBody({
     if (didAutoSelectNote.current || notes.length === 0 || mode !== "library") {
       return
     }
+    if (openTabs.length === 0) {
+      return
+    }
     if (pendingNoteFocusId && focusedId === pendingNoteFocusId) {
       return
     }
-    if (!isNoteId(focusedId, noteTitleById, notes)) {
+    if (!focusedId || !isNoteId(focusedId, noteTitleById, notes)) {
       didAutoSelectNote.current = true
       const firstId = notes[0]._id
       setFocusedId(firstId)
     }
-  }, [notes, focusedId, mode, noteTitleById, pendingNoteFocusId])
-
-  useEffect(() => {
-    if (notesLoading || notes.length === 0) return
-    if (!isFixtureOnlyFocus(focusedId, noteTitleById)) return
-    const sorted = [...notes].sort((a, b) => b.updatedAt - a.updatedAt)
-    const firstId = sorted[0]?._id
-    if (!firstId) return
-    setFocusedId(firstId)
-  }, [focusedId, noteTitleById, notes, notesLoading])
+  }, [notes, focusedId, mode, noteTitleById, openTabs.length, pendingNoteFocusId])
 
   useEffect(() => {
     if (pendingNoteFocusId && pendingNoteFocusId in noteTitleById) {
@@ -201,13 +203,40 @@ function WorkspaceShellBody({
   }, [chatTitleById, pendingChatFocusId])
 
   const focusedNoteId = useMemo((): Id<"notes"> | null => {
+    if (!focusedId) return null
     if (pendingNoteFocusId && focusedId === pendingNoteFocusId) {
       return pendingNoteFocusId
     }
     return isNoteId(focusedId, noteTitleById, notes) ? focusedId : null
   }, [focusedId, noteTitleById, notes, pendingNoteFocusId])
 
+  const allProjects = useMemo(
+    () => [...projects, ...archivedProjects],
+    [archivedProjects, projects],
+  )
+
+  const focusedProjectId = useMemo((): Id<"projects"> | null => {
+    if (!focusedId) return null
+    if (pendingProjectFocusId && focusedId === pendingProjectFocusId) {
+      return pendingProjectFocusId
+    }
+    return isProjectId(focusedId, projectNameById, allProjects)
+      ? focusedId
+      : null
+  }, [allProjects, focusedId, pendingProjectFocusId, projectNameById])
+
+  useEffect(() => {
+    if (pendingProjectFocusId && pendingProjectFocusId in projectNameById) {
+      setPendingProjectFocusId(null)
+    }
+  }, [pendingProjectFocusId, projectNameById])
+
+  const focusedProject = focusedProjectId
+    ? (projectsById[focusedProjectId] ?? null)
+    : null
+
   const focusedChatId = useMemo((): Id<"chats"> | null => {
+    if (!focusedId) return null
     if (pendingChatFocusId && focusedId === pendingChatFocusId) {
       return pendingChatFocusId
     }
@@ -286,7 +315,7 @@ function WorkspaceShellBody({
   }, [createNoteMutation, isAuthenticated, isCreatingNote])
 
   const createChat = useCallback(
-    async (options?: { noteId?: Id<"notes"> }) => {
+    async (options?: { noteId?: Id<"notes">; projectId?: Id<"projects"> }) => {
       if (isCreatingChat) return
       if (!isAuthenticated) {
         toastConvexError(
@@ -297,9 +326,17 @@ function WorkspaceShellBody({
       }
       setIsCreatingChat(true)
       try {
+        let projectId = options?.projectId
+        if (options?.noteId && projectId === undefined) {
+          const note = notesById[options.noteId]
+          if (note?.projectId) {
+            projectId = note.projectId
+          }
+        }
         const chatId = await createChatMutation({
           title: DEFAULT_NEW_CHAT_TITLE,
           noteId: options?.noteId,
+          ...(projectId !== undefined ? { projectId } : {}),
         })
         if (options?.noteId) {
           setPanelChatId(chatId)
@@ -317,7 +354,70 @@ function WorkspaceShellBody({
         setIsCreatingChat(false)
       }
     },
-    [clearExpandState, createChatMutation, isAuthenticated, isCreatingChat],
+    [
+      clearExpandState,
+      createChatMutation,
+      isAuthenticated,
+      isCreatingChat,
+      notesById,
+    ],
+  )
+
+  const createProject = useCallback(async () => {
+    if (isCreatingProject) return
+    if (!isAuthenticated) {
+      toastConvexError(
+        "Couldn't create project",
+        new Error("Not signed in to Convex"),
+      )
+      return
+    }
+    const name =
+      typeof window !== "undefined"
+        ? window.prompt("Project name")
+        : null
+    if (!name?.trim()) return
+    setIsCreatingProject(true)
+    try {
+      const projectId = await createProjectMutation({ name })
+      setPendingProjectFocusId(projectId)
+      setMode("home")
+      setFocusedId(projectId)
+    } catch (error) {
+      toastConvexError("Couldn't create project", error)
+    } finally {
+      setIsCreatingProject(false)
+    }
+  }, [createProjectMutation, isAuthenticated, isCreatingProject])
+
+  const createNoteInProject = useCallback(
+    async (projectId: Id<"projects">) => {
+      if (isCreatingNote) return
+      if (!isAuthenticated) return
+      setIsCreatingNote(true)
+      try {
+        const noteId = await createNoteMutation({
+          title: DEFAULT_NEW_NOTE_TITLE,
+          body: "",
+          projectId,
+        })
+        setPendingNoteFocusId(noteId)
+        setMode("library")
+        setFocusedId(noteId)
+      } catch (error) {
+        toastConvexError("Couldn't create note", error)
+      } finally {
+        setIsCreatingNote(false)
+      }
+    },
+    [createNoteMutation, isAuthenticated, isCreatingNote],
+  )
+
+  const createChatInProject = useCallback(
+    async (projectId: Id<"projects">) => {
+      await createChat({ projectId })
+    },
+    [createChat],
   )
 
   const createNoteChat = useCallback(async () => {
@@ -341,22 +441,17 @@ function WorkspaceShellBody({
         if (focusedId === noteId) {
           const closedIndex = openTabs.findIndex((tab) => tab.itemId === noteId)
           const remainingTabs = openTabs.filter((tab) => tab.itemId !== noteId)
-          const nextTabs =
-            remainingTabs.length > 0
-              ? remainingTabs
-              : [createOpenTab(DEFAULT_FOCUSED_ID)]
           const nextFocusId =
-            nextTabs[Math.min(closedIndex, nextTabs.length - 1)]?.itemId ??
-            DEFAULT_FOCUSED_ID
+            remainingTabs.length > 0
+              ? (remainingTabs[Math.min(closedIndex, remainingTabs.length - 1)]
+                  ?.itemId ?? null)
+              : null
           flushSync(() => setFocusedId(nextFocusId))
         }
 
         await removeNoteMutation({ noteId })
 
-        setOpenTabs((tabs) => {
-          const next = tabs.filter((tab) => tab.itemId !== noteId)
-          return next.length > 0 ? next : [createOpenTab(DEFAULT_FOCUSED_ID)]
-        })
+        setOpenTabs((tabs) => tabs.filter((tab) => tab.itemId !== noteId))
       } catch (error) {
         toastConvexError("Couldn't delete note", error)
       } finally {
@@ -394,22 +489,17 @@ function WorkspaceShellBody({
           clearExpandState()
           const closedIndex = openTabs.findIndex((tab) => tab.itemId === chatId)
           const remainingTabs = openTabs.filter((tab) => tab.itemId !== chatId)
-          const nextTabs =
-            remainingTabs.length > 0
-              ? remainingTabs
-              : [createOpenTab(DEFAULT_FOCUSED_ID)]
           const nextFocusId =
-            nextTabs[Math.min(closedIndex, nextTabs.length - 1)]?.itemId ??
-            DEFAULT_FOCUSED_ID
+            remainingTabs.length > 0
+              ? (remainingTabs[Math.min(closedIndex, remainingTabs.length - 1)]
+                  ?.itemId ?? null)
+              : null
           flushSync(() => setFocusedId(nextFocusId))
         }
 
         await removeChatMutation({ chatId })
 
-        setOpenTabs((tabs) => {
-          const next = tabs.filter((tab) => tab.itemId !== chatId)
-          return next.length > 0 ? next : [createOpenTab(DEFAULT_FOCUSED_ID)]
-        })
+        setOpenTabs((tabs) => tabs.filter((tab) => tab.itemId !== chatId))
       } catch (error) {
         toastConvexError("Couldn't delete chat", error)
       } finally {
@@ -431,6 +521,14 @@ function WorkspaceShellBody({
   const selectNote = useCallback((noteId: Id<"notes">) => {
     setFocusedId(noteId)
   }, [])
+
+  const selectProject = useCallback((projectId: Id<"projects">) => {
+    clearExpandState()
+    setMode("home")
+    setFocusedId(projectId)
+    setPanelChatId(null)
+    setChatOpen(false)
+  }, [clearExpandState])
 
   const selectChat = useCallback(
     (chatId: Id<"chats">) => {
@@ -481,10 +579,22 @@ function WorkspaceShellBody({
         selectChat(itemId)
         return
       }
+      if (isProjectId(itemId, projectNameById, allProjects)) {
+        selectProject(itemId)
+        return
+      }
       clearExpandState()
       setFocusedId(itemId)
     },
-    [chatTitleById, chats, clearExpandState, selectChat],
+    [
+      allProjects,
+      chatTitleById,
+      chats,
+      clearExpandState,
+      projectNameById,
+      selectChat,
+      selectProject,
+    ],
   )
 
   const closeTab = useCallback(
@@ -493,13 +603,13 @@ function WorkspaceShellBody({
         clearExpandState()
       }
       setOpenTabs((tabs) => {
-        if (tabs.length <= 1) return tabs
+        const closedIndex = tabs.findIndex((tab) => tab.itemId === itemId)
         const next = tabs.filter((tab) => tab.itemId !== itemId)
         if (focusedId === itemId) {
-          const closedIndex = tabs.findIndex((tab) => tab.itemId === itemId)
           const nextFocus =
-            next[Math.min(closedIndex, next.length - 1)]?.itemId ??
-            DEFAULT_FOCUSED_ID
+            next.length > 0
+              ? (next[Math.min(closedIndex, next.length - 1)]?.itemId ?? null)
+              : null
           setFocusedId(nextFocus)
         }
         return next
@@ -509,6 +619,7 @@ function WorkspaceShellBody({
   )
 
   useEffect(() => {
+    if (!focusedId) return
     setOpenTabs((tabs) => {
       if (tabs.some((tab) => tab.itemId === focusedId)) return tabs
       return [...tabs, createOpenTab(focusedId)]
@@ -535,8 +646,6 @@ function WorkspaceShellBody({
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [toggleSidebar])
 
-  const focusedItem = FIXTURE_ITEMS[focusedId] ??
-    FIXTURE_ITEMS[DEFAULT_FOCUSED_ID]
   const focusedNoteTitle = focusedNoteId
     ? noteTitleById[focusedNoteId]
     : undefined
@@ -578,6 +687,13 @@ function WorkspaceShellBody({
             onRetryChats={onRetryChats}
             onOpenAskNoema={openAskNoema}
             askNoemaDisabled={!isAuthenticated}
+            projects={projects}
+            archivedProjects={archivedProjects}
+            projectsLoading={projectsLoading}
+            focusedProjectId={focusedProjectId}
+            onSelectProject={selectProject}
+            onCreateProject={createProject}
+            createProjectPending={isCreatingProject}
           />
         </aside>
       ) : null}
@@ -587,11 +703,16 @@ function WorkspaceShellBody({
           onExpandSidebar={expandSidebar}
           openTabs={openTabs}
           focusedId={focusedId}
-          focusedItem={focusedItem}
+          isAuthenticated={isAuthenticated}
           focusedNoteId={focusedNoteId}
           focusedChatId={focusedChatId}
+          focusedProjectId={focusedProjectId}
+          focusedProject={focusedProject}
           noteTitleById={noteTitleById}
           chatTitleById={chatTitleById}
+          projectNameById={projectNameById}
+          activeProjects={projects}
+          chatsById={chatsById}
           shellMode={mode}
           notesLoading={notesLoading}
           notesEmpty={notesEmpty}
@@ -612,6 +733,11 @@ function WorkspaceShellBody({
               focusedId === expandedChatId,
           )}
           onBackToNote={collapseExpandedChat}
+          onSelectNote={selectNote}
+          onSelectChat={selectChat}
+          onCreateNoteInProject={createNoteInProject}
+          onCreateChatInProject={createChatInProject}
+          createChatPending={isCreatingChat}
         />
       </section>
       {chatOpen ? (

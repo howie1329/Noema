@@ -12,6 +12,7 @@ import {
   loadChat,
   loadMessages,
   loadNote,
+  loadProject,
   patchChatMessage,
   upsertChatMessage,
   type MessageDoc,
@@ -24,6 +25,20 @@ const NOTE_BODY_MAX = 8_000
 function truncateNoteBody(body: string): string {
   if (body.length <= NOTE_BODY_MAX) return body
   return `${body.slice(0, NOTE_BODY_MAX)}\n\n[…truncated]`
+}
+
+function buildProjectContextInstructions(project: {
+  name: string
+  instructions?: string
+}): string {
+  const lines = [
+    `Project: "${project.name.trim() || "Untitled"}".`,
+    "Follow the project instructions when they apply.",
+  ]
+  if (project.instructions?.trim()) {
+    lines.push("", "Project instructions:", project.instructions.trim())
+  }
+  return lines.join("\n")
 }
 
 function buildNoteContextInstructions(note: {
@@ -163,6 +178,15 @@ export async function handleChatPost(args: {
     const note = await loadNote(client, chat.noteId)
     if (note) {
       instructions = buildNoteContextInstructions(note)
+    }
+  }
+  if (chat.projectId) {
+    const project = await loadProject(client, chat.projectId)
+    if (project) {
+      const projectBlock = buildProjectContextInstructions(project)
+      instructions = instructions
+        ? `${instructions}\n\n---\n\n${projectBlock}`
+        : projectBlock
     }
   }
 

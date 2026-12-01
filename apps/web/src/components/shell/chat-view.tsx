@@ -38,7 +38,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { useChatMessages } from "@/hooks/use-workspace-chats"
 import { docsToUiMessages, textFromParts } from "@/lib/chat-messages"
 import { CONTENT_COLUMN_CLASS } from "@/lib/content-layout"
-import { FIXTURE_CHAT_SUGGESTIONS } from "@/lib/shell-fixtures"
+import { CHAT_SUGGESTIONS } from "@/lib/shell-fixtures"
 import { toastConvexError } from "@/lib/toast-convex-error"
 
 const AGENT_URL = import.meta.env.VITE_AGENT_URL ?? "http://localhost:3001"
@@ -215,7 +215,7 @@ function SuggestionRow({
 }) {
   return (
     <div className="flex flex-wrap gap-1">
-      {FIXTURE_CHAT_SUGGESTIONS.map((label) => (
+      {CHAT_SUGGESTIONS.map((label) => (
         <button
           key={label}
           type="button"

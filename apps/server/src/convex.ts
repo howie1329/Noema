@@ -8,6 +8,16 @@ export type ChatDoc = {
   pinned: boolean
   modelId: string
   noteId?: string
+  projectId?: string
+  updatedAt: number
+}
+
+export type ProjectDoc = {
+  _id: string
+  userId: string
+  name: string
+  instructions?: string
+  archived: boolean
   updatedAt: number
 }
 
@@ -42,6 +52,12 @@ const getNote = makeFunctionReference<
   { noteId: string },
   NoteDoc | null
 >("notes:get")
+
+const getProject = makeFunctionReference<
+  "query",
+  { projectId: string },
+  ProjectDoc | null
+>("projects:get")
 
 const listMessages = makeFunctionReference<
   "query",
@@ -102,6 +118,13 @@ export async function loadNote(
   noteId: string,
 ): Promise<NoteDoc | null> {
   return await client.query(getNote, { noteId })
+}
+
+export async function loadProject(
+  client: ConvexHttpClient,
+  projectId: string,
+): Promise<ProjectDoc | null> {
+  return await client.query(getProject, { projectId })
 }
 
 export async function loadMessages(

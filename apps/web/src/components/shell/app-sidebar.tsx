@@ -1,7 +1,9 @@
 import {
   Bell,
   BookOpen,
+  ChevronRight,
   FileText,
+  FolderKanban,
   Home,
   Loader2,
   MessageSquare,
@@ -37,6 +39,11 @@ import {
   SidebarMenuItem,
   SidebarProvider,
 } from "@workspace/ui/components/sidebar"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@workspace/ui/components/collapsible"
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
 
 import { ModeToggle } from "@/components/mode-toggle"
@@ -46,7 +53,7 @@ import { recentChats, recentNotes } from "@/lib/sidebar-recent"
 
 import type { Doc, Id } from "@convex/_generated/dataModel"
 
-import { FIXTURE_WORKSPACE_NAME, type ShellMode } from "@/lib/shell-fixtures"
+import { WORKSPACE_NAME, type ShellMode } from "@/lib/shell-fixtures"
 
 type AppSidebarProps = {
   mode: ShellMode
@@ -74,6 +81,13 @@ type AppSidebarProps = {
   onRetryChats: () => void
   onOpenAskNoema: () => void
   askNoemaDisabled?: boolean
+  projects: Doc<"projects">[]
+  archivedProjects: Doc<"projects">[]
+  projectsLoading: boolean
+  focusedProjectId: Id<"projects"> | null
+  onSelectProject: (projectId: Id<"projects">) => void
+  onCreateProject: () => void
+  createProjectPending: boolean
 }
 
 type ListChromeState = "signed-out" | "loading" | "empty" | "ready"
@@ -91,9 +105,41 @@ function listChromeState(
   return "ready"
 }
 
+function ProjectSidebarRow({
+  project,
+  isActive,
+  onSelect,
+}: {
+  project: Doc<"projects">
+  isActive: boolean
+  onSelect: () => void
+}) {
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        size="sm"
+        isActive={isActive}
+        onClick={onSelect}
+        render={<button type="button" />}
+        className="rounded-md px-2 [&_svg]:size-3.5"
+      >
+        <FolderKanban />
+        <span className="truncate">{project.name}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  )
+}
+
 function HomeModeContent({
   convexAuthLoading,
   isAuthenticated,
+  projects,
+  archivedProjects,
+  projectsLoading,
+  focusedProjectId,
+  onSelectProject,
+  onCreateProject,
+  createProjectPending,
   notes,
   notesLoading,
   notesEmpty,
@@ -109,6 +155,13 @@ function HomeModeContent({
   onRetryNotes,
   onRetryChats,
 }: {
+  projects: Doc<"projects">[]
+  archivedProjects: Doc<"projects">[]
+  projectsLoading: boolean
+  focusedProjectId: Id<"projects"> | null
+  onSelectProject: (projectId: Id<"projects">) => void
+  onCreateProject: () => void
+  createProjectPending: boolean
   convexAuthLoading: boolean
   isAuthenticated: boolean
   notes: Doc<"notes">[]
@@ -140,9 +193,79 @@ function HomeModeContent({
   )
   const recentNoteRows = recentNotes(notes)
   const recentChatRows = recentChats(chats)
+  const projectsState = listChromeState(
+    convexAuthLoading,
+    isAuthenticated,
+    projectsLoading,
+    projects.length === 0,
+  )
 
   return (
     <>
+      <SidebarGroup className="py-1">
+        <div className="flex items-center justify-between gap-1 px-2">
+          <SidebarGroupLabel className="h-6 px-0 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            Projects
+          </SidebarGroupLabel>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="size-6 text-muted-foreground"
+            disabled={createProjectPending || !isAuthenticated}
+            aria-label="New project"
+            onClick={() => onCreateProject()}
+          >
+            {createProjectPending ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Plus className="size-3.5" />
+            )}
+          </Button>
+        </div>
+        <SidebarGroupContent>
+          <SidebarMenu className="gap-0.5">
+            {projectsState !== "ready" ? (
+              <SidebarListStatus
+                state={projectsState}
+                kind="home-notes"
+                onRetry={() => undefined}
+              />
+            ) : (
+              projects.map((project) => (
+                <ProjectSidebarRow
+                  key={project._id}
+                  project={project}
+                  isActive={focusedProjectId === project._id}
+                  onSelect={() => onSelectProject(project._id)}
+                />
+              ))
+            )}
+          </SidebarMenu>
+        </SidebarGroupContent>
+      </SidebarGroup>
+
+      {archivedProjects.length > 0 ? (
+        <Collapsible defaultOpen={false} className="px-1 py-1">
+          <CollapsibleTrigger className="flex w-full items-center gap-1 px-2 text-xs font-medium text-muted-foreground hover:text-foreground [&[data-panel-open]_svg]:rotate-90">
+            <ChevronRight className="size-3.5 transition-transform" />
+            Archived
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <SidebarMenu className="mt-1 gap-0.5">
+              {archivedProjects.map((project) => (
+                <ProjectSidebarRow
+                  key={project._id}
+                  project={project}
+                  isActive={focusedProjectId === project._id}
+                  onSelect={() => onSelectProject(project._id)}
+                />
+              ))}
+            </SidebarMenu>
+          </CollapsibleContent>
+        </Collapsible>
+      ) : null}
+
       <SidebarGroup className="py-1">
         <SidebarGroupLabel className="h-6 px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
           Recent notes
@@ -418,6 +541,13 @@ export function AppSidebar({
   onRetryChats,
   onOpenAskNoema,
   askNoemaDisabled = false,
+  projects,
+  archivedProjects,
+  projectsLoading,
+  focusedProjectId,
+  onSelectProject,
+  onCreateProject,
+  createProjectPending,
 }: AppSidebarProps) {
   const { signOut } = useClerk()
   const navigate = useNavigate()
@@ -441,7 +571,7 @@ export function AppSidebar({
         <SidebarHeader className="gap-2 border-b px-2 py-2">
           <div className="flex items-center gap-0.5">
             <span className="min-w-0 flex-1 truncate px-1 text-xs font-medium tracking-tight">
-              {FIXTURE_WORKSPACE_NAME}
+              {WORKSPACE_NAME}
             </span>
             <Button
               type="button"
@@ -571,6 +701,13 @@ export function AppSidebar({
             <HomeModeContent
               convexAuthLoading={convexAuthLoading}
               isAuthenticated={isAuthenticated}
+              projects={projects}
+              archivedProjects={archivedProjects}
+              projectsLoading={projectsLoading}
+              focusedProjectId={focusedProjectId}
+              onSelectProject={onSelectProject}
+              onCreateProject={onCreateProject}
+              createProjectPending={createProjectPending}
               notes={notes}
               notesLoading={notesLoading}
               notesEmpty={notesEmpty}

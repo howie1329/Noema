@@ -48,7 +48,7 @@ export function normalizeNoteTags(input: string[]): string[] {
 
 export type NoteExistingFields = Pick<
   Doc<"notes">,
-  "userId" | "title" | "body" | "type" | "status" | "tags"
+  "userId" | "title" | "body" | "type" | "status" | "tags" | "projectId"
 >
 
 export type NoteFieldPatch = {
@@ -57,6 +57,7 @@ export type NoteFieldPatch = {
   type?: string | null
   status?: NoteStatus | null
   tags?: string[]
+  projectId?: Id<"projects"> | null
   updatedAt: number
 }
 
@@ -68,6 +69,7 @@ export type NoteWriteFields = {
   type?: string
   status?: NoteStatus
   tags?: string[]
+  projectId?: Id<"projects">
 }
 
 function applyOptionalStringField(
@@ -109,6 +111,23 @@ function applyOptionalStatusField(
   result.status = patchValue
 }
 
+function applyOptionalProjectIdField(
+  result: NoteWriteFields,
+  existing: Id<"projects"> | undefined,
+  patchValue: Id<"projects"> | null | undefined,
+): void {
+  if (patchValue === undefined) {
+    if (existing !== undefined) {
+      result.projectId = existing
+    }
+    return
+  }
+  if (patchValue === null) {
+    return
+  }
+  result.projectId = patchValue
+}
+
 function applyOptionalTagsField(
   result: NoteWriteFields,
   existing: string[] | undefined,
@@ -142,6 +161,7 @@ export function buildNoteFields(
   )
   applyOptionalStatusField(result, existing.status, patch.status)
   applyOptionalTagsField(result, existing.tags, patch.tags)
+  applyOptionalProjectIdField(result, existing.projectId, patch.projectId)
 
   return result
 }

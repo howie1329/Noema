@@ -33,6 +33,8 @@ import {
   SelectValue,
 } from "@workspace/ui/components/select"
 import { Separator } from "@workspace/ui/components/separator"
+import { ProjectSelect } from "@/components/shell/project-select"
+import { useWorkspaceProjects } from "@/hooks/use-workspace-projects"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -85,6 +87,7 @@ type NotePropertiesPanelProps = {
 
 export function NotePropertiesPanel({ note, noteId }: NotePropertiesPanelProps) {
   const updateNote = useMutation(api.notes.update)
+  const { projects } = useWorkspaceProjects()
   const [typeDraft, setTypeDraft] = useState(note.type ?? "")
   const [tagInput, setTagInput] = useState("")
   const typeFocusedRef = useRef(false)
@@ -93,8 +96,13 @@ export function NotePropertiesPanel({ note, noteId }: NotePropertiesPanelProps) 
   const tagId = useId()
   const statusId = useId()
 
+  const projectId = useId()
+
   const hasAnyProperty = Boolean(
-    note.type || note.status || (note.tags && note.tags.length > 0),
+    note.projectId ||
+      note.type ||
+      note.status ||
+      (note.tags && note.tags.length > 0),
   )
 
   useEffect(() => {
@@ -111,7 +119,7 @@ export function NotePropertiesPanel({ note, noteId }: NotePropertiesPanelProps) 
     async (
       args: Pick<
         Parameters<typeof updateNote>[0],
-        "type" | "status" | "tags"
+        "type" | "status" | "tags" | "projectId"
       >,
     ) => {
       if (savingRef.current) return
@@ -197,6 +205,20 @@ export function NotePropertiesPanel({ note, noteId }: NotePropertiesPanelProps) 
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="mt-2 flex flex-col gap-2.5 rounded-md border border-border/80 bg-muted/20 px-3 py-2.5">
+          <PropertyRow label="Project" htmlFor={projectId}>
+            <ProjectSelect
+              id={projectId}
+              value={note.projectId}
+              projects={projects}
+              className={CONTROL}
+              onValueChange={(next) => {
+                const current = note.projectId
+                if ((next ?? undefined) === (current ?? undefined)) return
+                void runPropertyUpdate({ projectId: next })
+              }}
+            />
+          </PropertyRow>
+
           <PropertyRow label="Type" htmlFor={typeId}>
             <InputGroup className={cn(CONTROL, "font-mono")}>
               <InputGroupAddon>
