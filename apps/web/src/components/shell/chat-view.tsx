@@ -1,0 +1,350 @@
+import { useAuth } from "@clerk/tanstack-react-start"
+import type { Id } from "@convex/_generated/dataModel"
+import { useChat } from "@ai-sdk/react"
+import { DefaultChatTransport, type UIMessage } from "ai"
+import { ArrowUp, AtSign, Plus, Sparkles } from "lucide-react"
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react"
+
+import { Bubble, BubbleContent } from "@workspace/ui/components/bubble"
+import { Button } from "@workspace/ui/components/button"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupTextarea,
+} from "@workspace/ui/components/input-group"
+import {
+  Message,
+  MessageAvatar,
+  MessageContent,
+  MessageHeader,
+} from "@workspace/ui/components/message"
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from "@workspace/ui/components/message-scroller"
+import { cn } from "@workspace/ui/lib/utils"
+
+import { useChatMessages } from "@/hooks/use-workspace-chats"
+import { docsToUiMessages, textFromParts } from "@/lib/chat-messages"
+import { FIXTURE_CHAT_SUGGESTIONS } from "@/lib/shell-fixtures"
+import { toastConvexError } from "@/lib/toast-convex-error"
+
+const AGENT_URL = import.meta.env.VITE_AGENT_URL ?? "http://localhost:3001"
+
+type ChatViewProps = {
+  chatId: Id<"chats">
+  className?: string
+}
+
+export function ChatView({ chatId, className }: ChatViewProps) {
+  const { getToken } = useAuth()
+  const { messages: storedMessages, isLoading: messagesLoading } =
+    useChatMessages(chatId)
+  const [input, setInput] = useState("")
+  const hydratedChatId = useRef<string | null>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+
+  const initialMessages = useMemo(
+    () => docsToUiMessages(storedMessages),
+    [storedMessages],
+  )
+
+  const transport = useMemo(
+    () =>
+      new DefaultChatTransport({
+        api: `${AGENT_URL}/chat`,
+        prepareSendMessagesRequest: async ({ messages, id }) => {
+          const token = await getToken({ template: "convex" })
+          if (!token) {
+            throw new Error("Not signed in")
+          }
+          return {
+            body: {
+              chatId: id,
+              message: messages[messages.length - 1],
+            },
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        },
+      }),
+    [getToken],
+  )
+
+  const { messages, sendMessage, status, setMessages, error } = useChat({
+    id: chatId,
+    messages: initialMessages,
+    transport,
+  })
+
+  useEffect(() => {
+    if (messagesLoading) return
+    if (hydratedChatId.current === chatId) return
+    hydratedChatId.current = chatId
+    setMessages(initialMessages)
+  }, [chatId, initialMessages, messagesLoading, setMessages])
+
+  useEffect(() => {
+    if (error) {
+      toastConvexError("Chat failed", error)
+    }
+  }, [error])
+
+  const busy = status === "submitted" || status === "streaming"
+  const showEmpty = !messagesLoading && messages.length === 0
+  const showThread = !messagesLoading && messages.length > 0
+
+  const onSubmit = async (event: FormEvent) => {
+    event.preventDefault()
+    const text = input.trim()
+    if (!text || busy) return
+    setInput("")
+    await sendMessage({ text })
+  }
+
+  return (
+    <MessageScrollerProvider autoScroll>
+      <div className={cn("flex h-full min-h-0 flex-col", className)}>
+        <div className="flex min-h-0 flex-1 flex-col">
+          {messagesLoading && messages.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center px-5">
+              <p className="text-xs text-muted-foreground">Loading…</p>
+            </div>
+          ) : null}
+
+          {showEmpty ? (
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-5 pb-[10vh]">
+              <div className="w-full max-w-[34rem] space-y-6">
+                <div className="space-y-3 text-center">
+                  <span
+                    className="mx-auto flex size-8 items-center justify-center rounded-full bg-violet-100 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300"
+                    aria-hidden
+                  >
+                    <Sparkles className="size-3.5" />
+                  </span>
+                  <h1 className="prose-noema-heading text-[1.875rem] leading-[1.2] text-foreground">
+                    What are you working on?
+                  </h1>
+                  <p className="mx-auto max-w-sm text-sm leading-relaxed text-muted-foreground text-pretty">
+                    Ask Noema anything. Answers can use your notes once context
+                    is wired.
+                  </p>
+                </div>
+
+                <div className="space-y-2.5">
+                  <SuggestionRow
+                    busy={busy}
+                    onSelect={setInput}
+                  />
+                  <ChatPromptForm
+                    formRef={formRef}
+                    input={input}
+                    onInputChange={setInput}
+                    onSubmit={onSubmit}
+                    busy={busy}
+                    variant="hero"
+                  />
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {showThread ? (
+            <>
+              <div className="min-h-0 flex-1">
+                <MessageScroller>
+                  <MessageScrollerViewport>
+                    <MessageScrollerContent
+                      aria-busy={busy}
+                      className="mx-auto w-full max-w-[720px] gap-5 px-5 py-5"
+                    >
+                      {messages.map((message) => (
+                        <MessageScrollerItem
+                          key={message.id}
+                          messageId={message.id}
+                          scrollAnchor={message.role === "user"}
+                        >
+                          <ChatMessage message={message} />
+                        </MessageScrollerItem>
+                      ))}
+                    </MessageScrollerContent>
+                  </MessageScrollerViewport>
+                  <MessageScrollerButton />
+                </MessageScroller>
+              </div>
+              <div className="shrink-0 border-t border-border/40 px-5 pt-3 pb-4">
+                <div className="mx-auto w-full max-w-[720px] space-y-2">
+                  <SuggestionRow busy={busy} onSelect={setInput} />
+                  <ChatPromptForm
+                    formRef={formRef}
+                    input={input}
+                    onInputChange={setInput}
+                    onSubmit={onSubmit}
+                    busy={busy}
+                    variant="compact"
+                  />
+                </div>
+              </div>
+            </>
+          ) : null}
+        </div>
+      </div>
+    </MessageScrollerProvider>
+  )
+}
+
+function SuggestionRow({
+  busy,
+  onSelect,
+}: {
+  busy: boolean
+  onSelect: (label: string) => void
+}) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {FIXTURE_CHAT_SUGGESTIONS.map((label) => (
+        <button
+          key={label}
+          type="button"
+          disabled={busy}
+          onClick={() => onSelect(label)}
+          className="rounded-full border border-border/60 bg-background/50 px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground disabled:opacity-50"
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+type ChatPromptFormProps = {
+  formRef: React.RefObject<HTMLFormElement | null>
+  input: string
+  onInputChange: (value: string) => void
+  onSubmit: (event: FormEvent) => void
+  busy: boolean
+  variant: "hero" | "compact"
+}
+
+function ChatPromptForm({
+  formRef,
+  input,
+  onInputChange,
+  onSubmit,
+  busy,
+  variant,
+}: ChatPromptFormProps) {
+  const canSend = input.trim().length > 0 && !busy
+  const isHero = variant === "hero"
+
+  return (
+    <form ref={formRef} onSubmit={onSubmit}>
+      <InputGroup
+        className={cn(
+          "border-border/50 bg-card shadow-sm",
+          "has-[[data-slot=input-group-control]:focus-visible]:border-border",
+          "has-[[data-slot=input-group-control]:focus-visible]:ring-1",
+          "has-[[data-slot=input-group-control]:focus-visible]:ring-ring/20",
+          isHero ? "rounded-xl has-[textarea]:rounded-xl" : "rounded-xl",
+        )}
+      >
+        <InputGroupTextarea
+          value={input}
+          onChange={(event) => onInputChange(event.target.value)}
+          placeholder="Ask Noema…"
+          aria-label="Message"
+          disabled={busy}
+          className={cn(
+            "px-3.5 text-sm",
+            isHero ? "min-h-[5.5rem] pt-3.5 pb-2" : "min-h-12 py-2.5",
+          )}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault()
+              formRef.current?.requestSubmit()
+            }
+          }}
+        />
+        <InputGroupAddon
+          align="block-end"
+          className="gap-0.5 px-2.5 pt-0.5 pb-2.5"
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="size-7 text-muted-foreground"
+            disabled
+            aria-label="Mention a note"
+          >
+            <AtSign className="size-3.5" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="size-7 text-muted-foreground"
+            disabled
+            aria-label="Attach"
+          >
+            <Plus className="size-3.5" />
+          </Button>
+          <InputGroupButton
+            type="submit"
+            size="icon-sm"
+            variant="default"
+            className="ml-auto size-7 shrink-0 rounded-full"
+            disabled={!canSend}
+            aria-label="Send"
+          >
+            <ArrowUp className="size-3.5" />
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
+    </form>
+  )
+}
+
+function ChatMessage({ message }: { message: UIMessage }) {
+  const text = textFromParts(message.parts)
+
+  if (message.role === "user") {
+    return (
+      <Message align="end">
+        <MessageContent>
+          <Bubble align="end" variant="muted">
+            <BubbleContent>{text}</BubbleContent>
+          </Bubble>
+        </MessageContent>
+      </Message>
+    )
+  }
+
+  return (
+    <Message>
+      <MessageAvatar className="size-7 bg-violet-100 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300">
+        <Sparkles className="size-3.5" aria-hidden />
+      </MessageAvatar>
+      <MessageContent>
+        <MessageHeader>Noema</MessageHeader>
+        <Bubble variant="ghost">
+          <BubbleContent className="whitespace-pre-wrap text-foreground/90">
+            {text || "…"}
+          </BubbleContent>
+        </Bubble>
+      </MessageContent>
+    </Message>
+  )
+}

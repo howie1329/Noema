@@ -1,9 +1,8 @@
 import { useAuth } from "@clerk/tanstack-react-start"
-import { api } from "@convex/_generated/api"
 import type { Id } from "@convex/_generated/dataModel"
 import { useChat } from "@ai-sdk/react"
 import { DefaultChatTransport, type UIMessage } from "ai"
-import { useConvexAuth, useMutation } from "convex/react"
+import { useConvexAuth } from "convex/react"
 import { ArrowUp, Mic, Plus, Sparkles, X } from "lucide-react"
 import {
   useEffect,
@@ -18,10 +17,7 @@ import { Button } from "@workspace/ui/components/button"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { cn } from "@workspace/ui/lib/utils"
 
-import {
-  useChatMessages,
-  useWorkspaceChats,
-} from "@/hooks/use-workspace-chats"
+import { useChatMessages } from "@/hooks/use-workspace-chats"
 import { docsToUiMessages, textFromParts } from "@/lib/chat-messages"
 import {
   FIXTURE_CHAT_SUGGESTIONS,
@@ -35,6 +31,8 @@ const AGENT_URL = import.meta.env.VITE_AGENT_URL ?? "http://localhost:3001"
 type ChatPanelProps = {
   focusedItem: FixtureItem
   focusedNoteTitle?: string
+  activeChatId?: Id<"chats"> | null
+  chatTitle?: string
   className?: string
   onClose?: () => void
 }
@@ -192,7 +190,7 @@ function FixtureChatPanel({
             </div>
           ))}
           <p className="text-[11px] text-muted-foreground">
-            Sign in to use live chat. Fixture preview only for now.
+            Use + → New Chat in the sidebar to start a conversation.
           </p>
         </div>
       </ScrollArea>
@@ -211,45 +209,20 @@ function FixtureChatPanel({
 export function ChatPanel({
   focusedItem,
   focusedNoteTitle,
+  activeChatId = null,
+  chatTitle,
   className,
   onClose,
 }: ChatPanelProps) {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
-  const { chats, isLoading: chatsLoading } = useWorkspaceChats()
-  const createChat = useMutation(api.chats.create)
-  const [activeChatId, setActiveChatId] = useState<Id<"chats"> | null>(null)
-  const createAttempted = useRef(false)
 
   const scopeLabel = focusedNoteTitle
     ? `Scoped to ${focusedNoteTitle}`
-    : focusedItem.kind === "note"
-      ? `Scoped to ${focusedItem.title}`
-      : "Noema"
-
-  useEffect(() => {
-    if (!isAuthenticated || chatsLoading) return
-    if (activeChatId && chats.some((chat) => chat._id === activeChatId)) {
-      return
-    }
-    if (chats.length > 0) {
-      setActiveChatId(chats[0]._id)
-      return
-    }
-    if (createAttempted.current || activeChatId) return
-    createAttempted.current = true
-    let cancelled = false
-    void createChat({ title: "Ask Noema" })
-      .then((chatId) => {
-        if (!cancelled) setActiveChatId(chatId)
-      })
-      .catch((error) => {
-        createAttempted.current = false
-        toastConvexError("Couldn't start chat", error)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [activeChatId, chats, chatsLoading, createChat, isAuthenticated])
+    : chatTitle
+      ? chatTitle
+      : focusedItem.kind === "note"
+        ? `Scoped to ${focusedItem.title}`
+        : "Noema"
 
   if (authLoading) {
     return (

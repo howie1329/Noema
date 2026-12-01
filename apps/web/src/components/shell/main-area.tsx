@@ -26,6 +26,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import type { Id } from "@convex/_generated/dataModel"
 
 import { ChatStub } from "@/components/shell/chat-stub"
+import { ChatView } from "@/components/shell/chat-view"
 import { NoteFixture } from "@/components/shell/note-fixture"
 import { NotesLibraryEmpty } from "@/components/shell/notes-library-empty"
 import {
@@ -46,7 +47,9 @@ type MainAreaProps = {
   focusedId: string
   focusedItem: FixtureItem
   focusedNoteId: Id<"notes"> | null
+  focusedChatId: Id<"chats"> | null
   noteTitleById: Record<string, string>
+  chatTitleById: Record<string, string>
   shellMode: ShellMode
   notesLoading: boolean
   notesEmpty: boolean
@@ -56,15 +59,20 @@ type MainAreaProps = {
   createNotePending: boolean
   onDeleteNote: (noteId: Id<"notes">) => void
   deleteNotePending: boolean
+  onDeleteChat: (chatId: Id<"chats">) => void
+  deleteChatPending: boolean
 }
 
 function tabTitle(
   itemId: string,
   noteTitleById: Record<string, string>,
+  chatTitleById: Record<string, string>,
 ): string {
   const fixture = FIXTURE_ITEMS[itemId]
   if (fixture) return fixture.title
-  return noteTitleById[itemId] ?? "Untitled"
+  if (itemId in noteTitleById) return noteTitleById[itemId] ?? "Untitled"
+  if (itemId in chatTitleById) return chatTitleById[itemId] ?? "Untitled chat"
+  return "Untitled"
 }
 
 function isFixtureItemId(itemId: string): boolean {
@@ -78,7 +86,9 @@ export function MainArea({
   focusedId,
   focusedItem,
   focusedNoteId,
+  focusedChatId,
   noteTitleById,
+  chatTitleById,
   shellMode,
   notesLoading,
   notesEmpty,
@@ -88,7 +98,12 @@ export function MainArea({
   createNotePending,
   onDeleteNote,
   deleteNotePending,
+  onDeleteChat,
+  deleteChatPending,
 }: MainAreaProps) {
+  const canDeleteNote = Boolean(focusedNoteId) && !deleteNotePending
+  const canDeleteChat = Boolean(focusedChatId) && !deleteChatPending
+  const moreMenuEnabled = canDeleteNote || canDeleteChat
   const showLibraryLoadingMain =
     shellMode === "library" &&
     notesLoading &&
@@ -148,7 +163,11 @@ export function MainArea({
           <ScrollArea className="min-w-0 flex-1 whitespace-nowrap">
             <div className="flex items-center gap-1 pr-1">
               {openTabs.map((tab) => {
-                const title = tabTitle(tab.itemId, noteTitleById)
+                const title = tabTitle(
+                  tab.itemId,
+                  noteTitleById,
+                  chatTitleById,
+                )
                 const isActive = tab.itemId === focusedId
                 const canClose = openTabs.length > 1
 
@@ -235,7 +254,7 @@ export function MainArea({
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger
-              disabled={!focusedNoteId || deleteNotePending}
+              disabled={!moreMenuEnabled}
               render={
                 <Button
                   type="button"
@@ -243,24 +262,38 @@ export function MainArea({
                   size="icon-xs"
                   className="size-6 text-muted-foreground data-popup-open:bg-muted/60"
                   aria-label="More options"
-                  disabled={!focusedNoteId || deleteNotePending}
+                  disabled={!moreMenuEnabled}
                 />
               }
             >
               <Ellipsis className="size-3.5" />
             </DropdownMenuTrigger>
             <ShellDropdownMenuContent align="end" side="bottom" sideOffset={6}>
-              <ShellDropdownMenuItem
-                variant="destructive"
-                disabled={!focusedNoteId || deleteNotePending}
-                onClick={() => {
-                  if (!focusedNoteId) return
-                  onDeleteNote(focusedNoteId)
-                }}
-              >
-                <Trash2 className="size-3.5" aria-hidden />
-                Delete note
-              </ShellDropdownMenuItem>
+              {focusedChatId ? (
+                <ShellDropdownMenuItem
+                  variant="destructive"
+                  disabled={!canDeleteChat}
+                  onClick={() => {
+                    if (!focusedChatId) return
+                    onDeleteChat(focusedChatId)
+                  }}
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                  Delete chat
+                </ShellDropdownMenuItem>
+              ) : (
+                <ShellDropdownMenuItem
+                  variant="destructive"
+                  disabled={!canDeleteNote}
+                  onClick={() => {
+                    if (!focusedNoteId) return
+                    onDeleteNote(focusedNoteId)
+                  }}
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                  Delete note
+                </ShellDropdownMenuItem>
+              )}
             </ShellDropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -282,8 +315,16 @@ export function MainArea({
             onCreateNote={onCreateNote}
             createNotePending={createNotePending}
           />
+        ) : focusedChatId ? (
+          <ChatView
+            className="min-h-0 flex-1"
+            chatId={focusedChatId}
+          />
         ) : focusedItem.kind === "chat" ? (
-          <ChatStub item={focusedItem} />
+          <ChatStub
+            title={focusedItem.title}
+            preview={focusedItem.preview}
+          />
         ) : (
           <NoteFixture item={focusedItem} />
         )}

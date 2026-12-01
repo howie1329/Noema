@@ -28,9 +28,18 @@ export function useWorkspaceChats() {
     return map
   }, [chats])
 
+  const chatTitleById = useMemo(() => {
+    const map: Record<string, string> = {}
+    for (const chat of chats) {
+      map[chat._id] = chat.title.trim() || "Untitled chat"
+    }
+    return map
+  }, [chats])
+
   return {
     chats,
     chatsById,
+    chatTitleById,
     isLoading,
     isEmpty: isAuthenticated && !isLoading && chats.length === 0,
   }

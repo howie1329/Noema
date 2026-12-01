@@ -78,11 +78,14 @@ type AppSidebarProps = {
   onSelectNote: (noteId: Id<"notes">) => void
   onCreateNote: () => void
   createNotePending: boolean
+  chats: Doc<"chats">[]
+  chatsLoading: boolean
+  chatsEmpty: boolean
+  focusedChatId: Id<"chats"> | null
+  onSelectChat: (chatId: Id<"chats">) => void
+  onCreateChat: () => void
+  createChatPending: boolean
 }
-
-const CHAT_ITEMS = Object.values(FIXTURE_ITEMS).filter(
-  (item) => item.kind === "chat"
-)
 
 function SidebarItemRow({
   item,
@@ -230,11 +233,17 @@ function HomeModeContent({
 }
 
 function ChatsModeContent({
-  focusedId,
-  onSelectItem,
+  chats,
+  chatsLoading,
+  chatsEmpty,
+  focusedChatId,
+  onSelectChat,
 }: {
-  focusedId: string
-  onSelectItem: (itemId: string) => void
+  chats: Doc<"chats">[]
+  chatsLoading: boolean
+  chatsEmpty: boolean
+  focusedChatId: Id<"chats"> | null
+  onSelectChat: (chatId: Id<"chats">) => void
 }) {
   return (
     <SidebarGroup className="py-1">
@@ -243,23 +252,28 @@ function ChatsModeContent({
       </SidebarGroupLabel>
       <SidebarGroupContent>
         <SidebarMenu className="gap-0.5">
-          {CHAT_ITEMS.map((item) => (
-            <SidebarMenuItem key={item.id}>
+          {chatsLoading ? (
+            <p className="px-2 py-1.5 text-xs text-muted-foreground">Loading…</p>
+          ) : null}
+          {!chatsLoading && chatsEmpty ? (
+            <p className="px-2 py-1.5 text-xs text-muted-foreground">
+              No chats yet. Use + → New Chat.
+            </p>
+          ) : null}
+          {chats.map((chat) => (
+            <SidebarMenuItem key={chat._id}>
               <SidebarMenuButton
                 size="sm"
-                isActive={focusedId === item.id}
-                onClick={() => onSelectItem(item.id)}
+                isActive={focusedChatId === chat._id}
+                onClick={() => onSelectChat(chat._id)}
                 render={<button type="button" />}
                 className="h-auto min-h-7 items-start rounded-md px-2 py-1.5 [&_svg]:mt-0.5 [&_svg]:size-3.5"
               >
                 <MessageSquare />
                 <span className="flex min-w-0 flex-col items-start gap-0 overflow-hidden text-left">
-                  <span className="w-full truncate text-xs">{item.title}</span>
-                  {item.preview ? (
-                    <span className="w-full truncate text-xs font-normal text-muted-foreground">
-                      {item.preview}
-                    </span>
-                  ) : null}
+                  <span className="w-full truncate text-xs">
+                    {chat.title.trim() || "Untitled chat"}
+                  </span>
                 </span>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -350,6 +364,13 @@ export function AppSidebar({
   onSelectNote,
   onCreateNote,
   createNotePending,
+  chats,
+  chatsLoading,
+  chatsEmpty,
+  focusedChatId,
+  onSelectChat,
+  onCreateChat,
+  createChatPending,
 }: AppSidebarProps) {
   const { signOut } = useClerk()
   const navigate = useNavigate()
@@ -415,6 +436,17 @@ export function AppSidebar({
                     <FileText className="size-3.5" aria-hidden />
                   )}
                   {createNotePending ? "Creating…" : "New Note"}
+                </ShellDropdownMenuItem>
+                <ShellDropdownMenuItem
+                  disabled={createChatPending}
+                  onClick={() => onCreateChat()}
+                >
+                  {createChatPending ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                  ) : (
+                    <MessageSquare className="size-3.5" aria-hidden />
+                  )}
+                  {createChatPending ? "Creating…" : "New Chat"}
                 </ShellDropdownMenuItem>
               </ShellDropdownMenuContent>
             </DropdownMenu>
@@ -493,8 +525,11 @@ export function AppSidebar({
           ) : null}
           {mode === "chats" ? (
             <ChatsModeContent
-              focusedId={focusedId}
-              onSelectItem={onSelectItem}
+              chats={chats}
+              chatsLoading={chatsLoading}
+              chatsEmpty={chatsEmpty}
+              focusedChatId={focusedChatId}
+              onSelectChat={onSelectChat}
             />
           ) : null}
           {mode === "library" ? (
