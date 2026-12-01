@@ -34,6 +34,18 @@ _Avoid_: H1, filename, subject line
 The in-app surface where a person reads and changes a note’s document title and note body.
 _Avoid_: Viewer, textarea, document pane
 
+**Ghost block**:
+An in-note AI proposed edit shown as a reviewable diff or suggestion with Accept, Reject, or Explain; not part of committed note body until accepted.
+_Avoid_: Autocomplete, ghost text (reserved for optional inline autocomplete), silent apply
+
+**Provisional property**:
+A model-suggested note property (for example type or tags) shown in a muted review state until the person accepts it; unused for context, search, memory, or edges until accepted.
+_Avoid_: Draft field, soft tag (unless distinguishing UI copy)
+
+**Proposal aggressiveness**:
+A global setting that only controls how much Noema auto-proposes on save (volume); it does not allow silent commit.
+_Avoid_: Autopilot, auto-apply level
+
 ## App shell
 
 **Home** (glossary):

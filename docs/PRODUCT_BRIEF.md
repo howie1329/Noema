@@ -1,6 +1,6 @@
 # Noema — Product Brief
 
-Last updated: Nov 20, 2026
+Last updated: Dec 1, 2026
 
 Supersedes the Google Doc *Project: Second Brain* (rewritten Nov 12, 2026; auto-linking added later). The product is now named **Noema** (no-EE-muh) and will live in a fresh repo, not Cortex. This file reflects decisions made after that doc was written.
 
@@ -60,11 +60,17 @@ Locked:
 - **Hosting and costs:** Vercel for the frontend, Railway for the agent server (about $5/month minimum), plus Convex, Clerk, and AI Gateway (usage-based). Expected to be mostly free tiers plus Railway and model usage, comfortably within budget.
 - **Later, not v1:** a real job queue, observability and tracing (for example, Braintrust), and run cancellation and stream resume polish.
 
+## AI proposal / review model
+
+Source of truth for propose-vs-commit behavior: [`docs/superpowers/specs/2026-12-01-ai-proposal-review-model-design.md`](superpowers/specs/2026-12-01-ai-proposal-review-model-design.md).
+
+**Core rule:** propose freely (per a global aggressiveness setting that controls **volume only**); **commit only on accept**. On-save AI may auto-propose properties and light structure; it never auto-commits. Provisional properties stay muted until accepted and are **unused** (chat context, search, memory, edges) until then. Auto-linking edges stay review-only. Bad proposals: dismiss, undo a proposal pass, and/or version history.
+
 ## Killer AI feature
 
 **In-note edit review.** Build this widget first.
 
-The agent proposes edits as inline diffs in the note. You can **Accept**, **Reject**, or **Explain**. Nothing is applied silently. "Continue writing" is only on request. AI ghost text is off by default, with a setting to turn it on.
+The agent proposes edits as inline diffs / ghost blocks in the note. You can **Accept**, **Reject**, or **Explain**. Nothing is applied silently. Triggers include **`@ Noema` in the note body**, selection **Ask AI**, and **chat-originated** note edits — one shared review surface. "Continue writing" is only on request. AI ghost text autocomplete is off by default, with a setting to turn it on.
 
 This was originally listed under 0.9 as "if time allows." That priority has changed: it is the first AI feature to ship, and the portfolio/interview piece that is easiest to show in a real editor.
 
@@ -203,7 +209,7 @@ Chat knows where you opened it. There are three entry points but one system: con
 ### v1 AI chat tools
 
 - **Web:** `web_search` via Exa (Tavily as fallback); `read_page` via Firecrawl; `deep_research` via Parallel.
-- **Workspace:** `search_workspace`, `read_note`, `read_chat`, `create_note`, `update_note` (undoable), and `create_artifact`.
+- **Workspace:** `search_workspace`, `read_note`, `read_chat`, `create_note`, `update_note` (proposed as in-note ghost review before commit; not a silent apply), and `create_artifact`.
 - **Projects:** `list_projects`, `read_project`, `move_chat`, `create_project_from_chat`, and `log_decision` (optional).
 - **Memory:** `searchMemories`, `saveMemory`, `updateMemory`, and `forgetMemory`. Auto extraction still runs in the background.
 - **Composio:** Gmail, Drive, and Notion tools, loaded only when attached to a chat. Read-only for v1.
@@ -225,7 +231,7 @@ A document-style, Markdown-flavored editor. Live-preview Markdown, not a block e
 
 ### AI in writing
 
-Covered in [Killer AI feature](#killer-ai-feature): select text and ask, with accept / reject / explain suggestions; continue writing only on request; ghost text off by default; turn a chat or artifact into a note; note chat in a side panel.
+Covered in [AI proposal / review model](#ai-proposal--review-model) and [Killer AI feature](#killer-ai-feature): `@ Noema` in the note body, select text and ask, or ask from chat — body changes land as accept / reject / explain ghost blocks; continue writing only on request; ghost autocomplete off by default; turn a chat or artifact into a note; note chat in a side panel.
 
 ### Quick capture
 
