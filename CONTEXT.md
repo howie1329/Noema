@@ -66,6 +66,40 @@ _Avoid_: Zap, recipe, macro (unless UI copy), cron config page
 The accepted schedule/workflow card: when it runs, what tools/sources it may use, and the output plan; runs follow this until the automation note is re-proposed and re-accepted.
 _Avoid_: Live script, autopilot job
 
+## Projects
+
+**Project**:
+A user-owned container for one effort, with a display name, optional instructions, and an archived flag.
+_Avoid_: Folder, workspace (when meaning project), team
+
+**Loose note**:
+A note with no project assignment.
+_Avoid_: Unfiled, inbox note (unless UI copy)
+
+**Loose chat**:
+A chat with no project assignment.
+_Avoid_: Home chat (home chat is an entry point, not a stored type)
+
+**Project home**:
+The main-pane surface for one project: a compact metadata strip (name, instructions), recent notes and chats in that project, and actions to create or attach work.
+_Avoid_: Dashboard, project settings page
+
+**Project tab**:
+A shell tab whose top pane is project home for a specific project.
+_Avoid_: Project page, folder tab
+
+**Project chat**:
+A chat assigned to a project with no note scope (`projectId` set, no `noteId`).
+_Avoid_: Lens, thread
+
+**Note-scoped project chat**:
+A chat assigned to both a note and that note’s project (`noteId` and `projectId` set).
+_Avoid_: Side panel (the rail is chrome, not the chat type)
+
+**Archived project**:
+A project marked archived; it appears in the sidebar’s archived section, not the main project list, and should not receive new assignments by default.
+_Avoid_: Deleted, trashed project
+
 ## App shell
 
 **Home** (glossary):
