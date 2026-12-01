@@ -1,6 +1,6 @@
 # Agent server
 
-Hono app on Node. Owns AI / model and external API calls (per product brief).
+Hono app on Node. Owns AI / model and external API calls (per product brief). Loads chat (and related note / **project**) from Convex as the signed-in user.
 
 ## Run
 
@@ -16,6 +16,15 @@ Listens on **http://localhost:3001**.
 | --- | --- |
 | `GET /health` | Liveness |
 | `POST /chat` | Streaming chat run (Clerk Bearer + Convex persistence) |
+
+## Chat context
+
+For `POST /chat`, after loading the chat document the server may set model `instructions`:
+
+1. **Note** — if `chat.noteId` is set, load the note and prepend title + truncated body.
+2. **Project** — if `chat.projectId` is set, load the project and append name + optional project instructions.
+
+Both can apply (note block first, then project). See `src/chat.ts` and `src/convex.ts` (`loadNote`, `loadProject`).
 
 ## Env
 
