@@ -18,7 +18,7 @@ import {
 } from "@workspace/ui/components/empty"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { Skeleton } from "@workspace/ui/components/skeleton"
-import { CONTENT_COLUMN_CLASS } from "@/lib/content-layout"
+import { NOTE_EDITOR_COLUMN_CLASS } from "@/lib/content-layout"
 import { countWords, formatEditedAgo } from "@/lib/note-meta"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
@@ -49,7 +49,7 @@ function NoteEditorSkeleton() {
     <div
       className={cn(
         "note-editor-article space-y-4 pb-5 pt-7",
-        CONTENT_COLUMN_CLASS,
+        NOTE_EDITOR_COLUMN_CLASS,
       )}
     >
       <Skeleton className="h-9 w-2/3 max-w-md" />
@@ -139,7 +139,7 @@ function NoteEditorContent({
         Markdown,
         SlashCommand,
         Placeholder.configure({
-          placeholder: "Start writing… (type / for blocks)",
+          placeholder: "Start writing…",
           emptyEditorClass: "is-editor-empty",
         }),
       ],
@@ -147,7 +147,7 @@ function NoteEditorContent({
       contentType: "markdown",
       editorProps: {
         attributes: {
-          class: cn("note-tiptap-editor prose-noema mt-6 w-full"),
+          class: cn("note-tiptap-editor prose-noema w-full"),
           "aria-label": "Note body",
         },
       },
@@ -282,15 +282,27 @@ function NoteEditorContent({
   )
   const wordLabel = wordCount === 1 ? "1 word" : `${wordCount} words`
 
+  const handleEditorSurfaceMouseDown = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if (event.target !== event.currentTarget) return
+      if (event.button !== 0) return
+      event.preventDefault()
+      const instance = editorRef.current
+      if (!instance || instance.isDestroyed) return
+      instance.chain().focus("end").run()
+    },
+    [],
+  )
+
   if (!editor) {
     return (
       <div
         className={cn(
           "note-editor-article flex min-h-full flex-col pb-5 pt-7",
-          CONTENT_COLUMN_CLASS,
+          NOTE_EDITOR_COLUMN_CLASS,
         )}
       >
-        <Skeleton className="mt-6 min-h-[50vh] w-full flex-1" />
+        <Skeleton className="mt-5 min-h-[50vh] w-full flex-1" />
       </div>
     )
   }
@@ -299,7 +311,7 @@ function NoteEditorContent({
     <article
       className={cn(
         "note-editor-article flex min-h-full flex-col pb-5 pt-7",
-        CONTENT_COLUMN_CLASS,
+        NOTE_EDITOR_COLUMN_CLASS,
       )}
     >
       <input
@@ -314,11 +326,12 @@ function NoteEditorContent({
         className={cn(
           "prose-noema-heading shrink-0 w-full border-0 bg-transparent p-0 text-[1.875rem] leading-[1.2] text-foreground outline-none",
           "placeholder:text-muted-foreground/60",
+          "rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         )}
         aria-label="Note title"
       />
       <p
-        className="mt-2 text-[11px] leading-relaxed text-muted-foreground"
+        className="mt-2.5 font-sans text-xs leading-relaxed text-muted-foreground"
         aria-live="polite"
       >
         <span>
@@ -338,8 +351,13 @@ function NoteEditorContent({
           </span>
         ) : null}
       </p>
-      <EditorContent editor={editor} className="note-editor-surface" />
-      <footer className="mt-auto shrink-0 border-t border-border/30 pt-6 pb-2 text-[11px] text-muted-foreground">
+      <div
+        className="note-editor-surface mt-5"
+        onMouseDown={handleEditorSurfaceMouseDown}
+      >
+        <EditorContent editor={editor} className="note-editor-content" />
+      </div>
+      <footer className="mt-auto shrink-0 pt-8 pb-2 font-sans text-xs text-muted-foreground">
         Created {formatTimestamp(note._creationTime)} · Updated{" "}
         {formatTimestamp(note.updatedAt)}
       </footer>
