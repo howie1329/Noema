@@ -6,6 +6,7 @@ import { useConvexAuth } from "convex/react"
 import {
   ArrowUp,
   Loader2,
+  Maximize2,
   MessageSquare,
   Mic,
   Plus,
@@ -46,6 +47,7 @@ type ChatPanelProps = {
   onCreateNoteChat: () => void
   createNoteChatPending: boolean
   onClearPanelChat: () => void
+  onExpand?: () => void
 }
 
 export function ChatPanel({
@@ -59,6 +61,7 @@ export function ChatPanel({
   onCreateNoteChat,
   createNoteChatPending,
   onClearPanelChat,
+  onExpand,
 }: ChatPanelProps) {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
 
@@ -111,6 +114,13 @@ export function ChatPanel({
         className={className}
         onClose={onClose}
         onBack={focusedNoteId ? onClearPanelChat : undefined}
+        onExpand={
+          panelChat &&
+          focusedNoteId &&
+          panelChat.noteId === focusedNoteId
+            ? onExpand
+            : undefined
+        }
       />
     )
   }
@@ -233,12 +243,14 @@ function LiveChatPanel({
   className,
   onClose,
   onBack,
+  onExpand,
 }: {
   chatId: Id<"chats">
   scopeLabel: string
   className?: string
   onClose?: () => void
   onBack?: () => void
+  onExpand?: () => void
 }) {
   const { getToken } = useAuth()
   const { messages: storedMessages, isLoading: messagesLoading } =
@@ -314,6 +326,7 @@ function LiveChatPanel({
         scopeLabel={scopeLabel}
         onClose={onClose}
         onBack={onBack}
+        onExpand={onExpand}
       />
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-3 px-2.5 py-3">
@@ -348,16 +361,30 @@ function ChatHeader({
   scopeLabel,
   onClose,
   onBack,
+  onExpand,
 }: {
   scopeLabel: string
   onClose?: () => void
   onBack?: () => void
+  onExpand?: () => void
 }) {
   return (
     <>
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-border/40 px-2.5">
         <Sparkles className="size-3.5 shrink-0 text-violet-600 dark:text-violet-400" />
         <span className="min-w-0 flex-1 truncate font-medium">Ask Noema</span>
+        {onExpand ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="size-6 text-muted-foreground"
+            onClick={onExpand}
+            aria-label="Expand chat"
+          >
+            <Maximize2 className="size-3" />
+          </Button>
+        ) : null}
         {onBack ? (
           <Button
             type="button"

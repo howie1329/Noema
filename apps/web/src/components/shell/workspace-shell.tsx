@@ -183,11 +183,9 @@ export function WorkspaceShell() {
   }, [focusedChatId, returnNoteId])
 
   const panelChatExpansionRef = useRef({
-    expandPanelChat,
     collapseExpandedChat,
     isChatExpanded,
   })
-  panelChatExpansionRef.current.expandPanelChat = expandPanelChat
   panelChatExpansionRef.current.collapseExpandedChat = collapseExpandedChat
   panelChatExpansionRef.current.isChatExpanded = isChatExpanded
 
@@ -554,6 +552,7 @@ export function WorkspaceShell() {
           onCreateNoteChat={createNoteChat}
           createNoteChatPending={isCreatingChat}
           onClearPanelChat={clearPanelChat}
+          onExpand={expandPanelChat}
         />
       ) : null}
     </div>
