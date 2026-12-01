@@ -38,8 +38,8 @@ const AGENT_URL = import.meta.env.VITE_AGENT_URL ?? "http://localhost:3001"
 type ChatPanelProps = {
   focusedNoteId: Id<"notes"> | null
   focusedNoteTitle?: string
-  panelChatId: Id<"chats"> | null
-  panelChatTitle?: string
+  effectivePanelChatId: Id<"chats"> | null
+  panelChat?: Doc<"chats">
   className?: string
   onClose?: () => void
   onSelectChatInPanel: (chatId: Id<"chats">) => void
@@ -51,8 +51,8 @@ type ChatPanelProps = {
 export function ChatPanel({
   focusedNoteId,
   focusedNoteTitle,
-  panelChatId,
-  panelChatTitle,
+  effectivePanelChatId,
+  panelChat,
   className,
   onClose,
   onSelectChatInPanel,
@@ -62,11 +62,17 @@ export function ChatPanel({
 }: ChatPanelProps) {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
 
-  const scopeLabel = focusedNoteTitle
-    ? `Scoped to ${focusedNoteTitle}`
-    : panelChatTitle
-      ? panelChatTitle
-      : "Workspace"
+  const scopeLabel =
+    panelChat &&
+    focusedNoteId &&
+    panelChat.noteId === focusedNoteId &&
+    focusedNoteTitle
+      ? `Scoped to ${focusedNoteTitle}`
+      : panelChat
+        ? panelChat.title.trim() || "Untitled chat"
+        : focusedNoteTitle
+          ? `Scoped to ${focusedNoteTitle}`
+          : "Workspace"
 
   const panelShell = (children: React.ReactNode) => (
     <aside
@@ -97,10 +103,10 @@ export function ChatPanel({
     )
   }
 
-  if (panelChatId) {
+  if (effectivePanelChatId) {
     return (
       <LiveChatPanel
-        chatId={panelChatId}
+        chatId={effectivePanelChatId}
         scopeLabel={scopeLabel}
         className={className}
         onClose={onClose}

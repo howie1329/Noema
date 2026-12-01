@@ -16,6 +16,7 @@ import {
   upsertChatMessage,
   type MessageDoc,
 } from "./convex.js"
+import { getDefaultModelId, isKnownModelId } from "./models.js"
 
 const NOTE_BODY_MAX = 8_000
 
@@ -24,7 +25,7 @@ function truncateNoteBody(body: string): string {
   return `${body.slice(0, NOTE_BODY_MAX)}\n\n[…truncated]`
 }
 
-function buildNoteContextMessage(note: {
+function buildNoteContextInstructions(note: {
   title: string
   body: string
 }): string {
@@ -37,7 +38,6 @@ function buildNoteContextMessage(note: {
     truncateNoteBody(note.body),
   ].join("\n")
 }
-import { getDefaultModelId, isKnownModelId } from "./models.js"
 
 type ChatRequestBody = {
   id?: unknown
@@ -119,7 +119,9 @@ export async function handleChatPost(args: {
         : getDefaultModelId()
 
   const previous = await loadMessages(client, chatId)
-  const withoutDup = previous.filter((row) => row.uiId !== incomingMessage.id)
+  const withoutDup = previous.filter(
+    (row) => row.uiId !== incomingMessage.id && row.role !== "system",
+  )
 
   await upsertChatMessage(client, {
     chatId,
@@ -145,25 +147,20 @@ export async function handleChatPost(args: {
     incomingMessage,
   ]
 
-  let noteContext: string | null = null
+  let instructions: string | undefined
   if (chat.noteId) {
     const note = await loadNote(client, chat.noteId)
     if (note) {
-      noteContext = buildNoteContextMessage(note)
+      instructions = buildNoteContextInstructions(note)
     }
   }
 
   const modelMessages = await convertToModelMessages(uiMessages)
-  if (noteContext) {
-    modelMessages.unshift({
-      role: "system",
-      content: noteContext,
-    })
-  }
 
   const result = streamText({
     model: modelId,
     messages: modelMessages,
+    ...(instructions ? { instructions } : {}),
   })
 
   // Ensure persistence completes even if the browser disconnects.
