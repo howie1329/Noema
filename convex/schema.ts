@@ -1,6 +1,18 @@
 import { defineSchema, defineTable } from "convex/server"
 import { v } from "convex/values"
 
+const messageRole = v.union(
+  v.literal("system"),
+  v.literal("user"),
+  v.literal("assistant"),
+)
+
+const messageStatus = v.union(
+  v.literal("streaming"),
+  v.literal("done"),
+  v.literal("error"),
+)
+
 export default defineSchema({
   users: defineTable({
     tokenIdentifier: v.string(),
@@ -19,4 +31,31 @@ export default defineSchema({
   })
     .index("by_userId", ["userId"])
     .index("by_userId_and_updatedAt", ["userId", "updatedAt"]),
+  chats: defineTable({
+    userId: v.id("users"),
+    title: v.string(),
+    pinned: v.boolean(),
+    modelId: v.string(),
+    noteId: v.optional(v.id("notes")),
+    updatedAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_userId_and_updatedAt", ["userId", "updatedAt"])
+    .index("by_noteId_and_updatedAt", ["noteId", "updatedAt"]),
+  messages: defineTable({
+    chatId: v.id("chats"),
+    userId: v.id("users"),
+    /** AI SDK `UIMessage.id` — stable across stream and reload. */
+    uiId: v.string(),
+    role: messageRole,
+    /** Opaque `UIMessage.parts` for AI SDK round-trip. */
+    parts: v.array(v.any()),
+    metadata: v.optional(v.any()),
+    status: messageStatus,
+    modelId: v.optional(v.string()),
+    errorText: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_chatId", ["chatId"])
+    .index("by_chatId_and_uiId", ["chatId", "uiId"]),
 })

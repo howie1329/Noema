@@ -18,10 +18,7 @@ export function useWorkspaceNotes() {
     authLoading || (isAuthenticated && listResult === undefined)
 
   const notesById = useMemo(() => {
-    const map: Record<Id<"notes">, Doc<"notes">> = {} as Record<
-      Id<"notes">,
-      Doc<"notes">
-    >
+    const map: Record<Id<"notes">, Doc<"notes">> = {}
     for (const note of notes) {
       map[note._id] = note
     }

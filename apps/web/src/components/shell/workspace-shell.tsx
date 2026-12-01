@@ -8,7 +8,13 @@ import { flushSync } from "react-dom"
 import { AppSidebar } from "@/components/shell/app-sidebar"
 import { ChatPanel } from "@/components/shell/chat-panel"
 import { MainArea } from "@/components/shell/main-area"
+import { useWorkspaceChats } from "@/hooks/use-workspace-chats"
 import { useWorkspaceNotes } from "@/hooks/use-workspace-notes"
+import {
+  panelChatIdForNote,
+  sidebarActiveChatId,
+  stagingNoteIdForChat,
+} from "@/lib/panel-chat"
 import { toastConvexAuthMismatch, toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -33,12 +39,23 @@ function isNoteId(
   )
 }
 
+function isChatId(
+  itemId: string,
+  chatTitleById: Record<string, string>,
+  chats: { _id: Id<"chats"> }[],
+): itemId is Id<"chats"> {
+  return (
+    itemId in chatTitleById || chats.some((chat) => chat._id === itemId)
+  )
+}
+
 const CONVEX_AUTH_TOAST_KEY = "noema-toast-convex-auth"
 const DEFAULT_NEW_NOTE_TITLE = "New Note"
+const DEFAULT_NEW_CHAT_TITLE = "New chat"
 
 export function WorkspaceShell() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [chatOpen, setChatOpen] = useState(true)
+  const [chatOpen, setChatOpen] = useState(false)
   const [mode, setMode] = useState<ShellMode>("home")
   const [focusedId, setFocusedId] = useState(DEFAULT_FOCUSED_ID)
   const [openTabs, setOpenTabs] = useState<OpenTab[]>(() => [
@@ -51,15 +68,39 @@ export function WorkspaceShell() {
     isLoading: notesLoading,
     isEmpty: notesEmpty,
   } = useWorkspaceNotes()
+  const {
+    chats,
+    chatsById,
+    chatTitleById,
+    isLoading: chatsLoading,
+    isEmpty: chatsEmpty,
+  } = useWorkspaceChats()
 
   const { isSignedIn, isLoaded: clerkLoaded } = useClerkAuth()
   const { isAuthenticated, isLoading: convexAuthLoading } = useConvexAuth()
   const createNoteMutation = useMutation(api.notes.create)
   const removeNoteMutation = useMutation(api.notes.remove)
+  const createChatMutation = useMutation(api.chats.create)
+  const removeChatMutation = useMutation(api.chats.remove)
   const [isCreatingNote, setIsCreatingNote] = useState(false)
   const [isDeletingNote, setIsDeletingNote] = useState(false)
+  const [isCreatingChat, setIsCreatingChat] = useState(false)
+  const [isDeletingChat, setIsDeletingChat] = useState(false)
   const [pendingNoteFocusId, setPendingNoteFocusId] =
     useState<Id<"notes"> | null>(null)
+  const [pendingChatFocusId, setPendingChatFocusId] =
+    useState<Id<"chats"> | null>(null)
+  /** Right Ask Noema rail only; main pane chat uses `focusedChatId`. */
+  const [panelChatId, setPanelChatId] = useState<Id<"chats"> | null>(null)
+  const [returnNoteId, setReturnNoteId] = useState<Id<"notes"> | null>(null)
+  const [expandedChatId, setExpandedChatId] = useState<Id<"chats"> | null>(
+    null,
+  )
+
+  const clearExpandState = useCallback(() => {
+    setReturnNoteId(null)
+    setExpandedChatId(null)
+  }, [])
 
   const didAutoSelectNote = useRef(false)
 
@@ -93,12 +134,74 @@ export function WorkspaceShell() {
     }
   }, [noteTitleById, pendingNoteFocusId])
 
+  useEffect(() => {
+    if (pendingChatFocusId && pendingChatFocusId in chatTitleById) {
+      setPendingChatFocusId(null)
+    }
+  }, [chatTitleById, pendingChatFocusId])
+
   const focusedNoteId = useMemo((): Id<"notes"> | null => {
     if (pendingNoteFocusId && focusedId === pendingNoteFocusId) {
       return pendingNoteFocusId
     }
     return isNoteId(focusedId, noteTitleById, notes) ? focusedId : null
   }, [focusedId, noteTitleById, notes, pendingNoteFocusId])
+
+  const focusedChatId = useMemo((): Id<"chats"> | null => {
+    if (pendingChatFocusId && focusedId === pendingChatFocusId) {
+      return pendingChatFocusId
+    }
+    return isChatId(focusedId, chatTitleById, chats) ? focusedId : null
+  }, [chatTitleById, chats, focusedId, pendingChatFocusId])
+
+  const effectivePanelChatId = useMemo(
+    () => panelChatIdForNote(focusedNoteId, panelChatId, chatsById),
+    [chatsById, focusedNoteId, panelChatId],
+  )
+
+  const activeChatId = useMemo(
+    () => sidebarActiveChatId(effectivePanelChatId, focusedChatId),
+    [effectivePanelChatId, focusedChatId],
+  )
+
+  const expandPanelChat = useCallback(() => {
+    if (!effectivePanelChatId) return
+    const chat = chatsById[effectivePanelChatId]
+    const noteId = stagingNoteIdForChat(chat, noteTitleById)
+    if (!noteId) return
+    setReturnNoteId(noteId)
+    setExpandedChatId(effectivePanelChatId)
+    setFocusedId(effectivePanelChatId)
+    setPanelChatId(null)
+    setChatOpen(false)
+  }, [chatsById, effectivePanelChatId, noteTitleById])
+
+  const collapseExpandedChat = useCallback(() => {
+    if (!returnNoteId || !expandedChatId) return
+    if (focusedId !== expandedChatId) return
+    const chatId = expandedChatId
+    setOpenTabs((tabs) => {
+      const next = tabs.filter((tab) => tab.itemId !== chatId)
+      return next.length > 0 ? next : [createOpenTab(returnNoteId)]
+    })
+    setFocusedId(returnNoteId)
+    setPanelChatId(chatId)
+    setChatOpen(true)
+    clearExpandState()
+  }, [clearExpandState, expandedChatId, focusedId, returnNoteId])
+
+  useEffect(() => {
+    if (!expandedChatId) return
+    if (focusedId === expandedChatId) return
+    clearExpandState()
+  }, [clearExpandState, expandedChatId, focusedId])
+
+  useEffect(() => {
+    const next = panelChatIdForNote(focusedNoteId, panelChatId, chatsById)
+    if (next !== panelChatId) {
+      setPanelChatId(next)
+    }
+  }, [chatsById, focusedNoteId, panelChatId])
 
   const createNote = useCallback(async () => {
     if (isCreatingNote) return
@@ -122,6 +225,46 @@ export function WorkspaceShell() {
     }
   }, [createNoteMutation, isAuthenticated, isCreatingNote])
 
+  const createChat = useCallback(
+    async (options?: { noteId?: Id<"notes"> }) => {
+      if (isCreatingChat) return
+      if (!isAuthenticated) {
+        toastConvexError(
+          "Couldn't create chat",
+          new Error("Not signed in to Convex"),
+        )
+        return
+      }
+      setIsCreatingChat(true)
+      try {
+        const chatId = await createChatMutation({
+          title: DEFAULT_NEW_CHAT_TITLE,
+          noteId: options?.noteId,
+        })
+        if (options?.noteId) {
+          setPanelChatId(chatId)
+          setChatOpen(true)
+        } else {
+          clearExpandState()
+          setPendingChatFocusId(chatId)
+          setMode("chats")
+          setFocusedId(chatId)
+          setChatOpen(false)
+        }
+      } catch (error) {
+        toastConvexError("Couldn't create chat", error)
+      } finally {
+        setIsCreatingChat(false)
+      }
+    },
+    [clearExpandState, createChatMutation, isAuthenticated, isCreatingChat],
+  )
+
+  const createNoteChat = useCallback(async () => {
+    if (!focusedNoteId) return
+    await createChat({ noteId: focusedNoteId })
+  }, [createChat, focusedNoteId])
+
   const deleteNote = useCallback(
     async (noteId: Id<"notes">) => {
       if (isDeletingNote) return
@@ -135,7 +278,6 @@ export function WorkspaceShell() {
           setPendingNoteFocusId(null)
         }
 
-        let nextFocusId: string | null = null
         if (focusedId === noteId) {
           const closedIndex = openTabs.findIndex((tab) => tab.itemId === noteId)
           const remainingTabs = openTabs.filter((tab) => tab.itemId !== noteId)
@@ -143,10 +285,10 @@ export function WorkspaceShell() {
             remainingTabs.length > 0
               ? remainingTabs
               : [createOpenTab(DEFAULT_FOCUSED_ID)]
-          nextFocusId =
+          const nextFocusId =
             nextTabs[Math.min(closedIndex, nextTabs.length - 1)]?.itemId ??
             DEFAULT_FOCUSED_ID
-          flushSync(() => setFocusedId(nextFocusId!))
+          flushSync(() => setFocusedId(nextFocusId))
         }
 
         await removeNoteMutation({ noteId })
@@ -171,6 +313,61 @@ export function WorkspaceShell() {
     ],
   )
 
+  const deleteChat = useCallback(
+    async (chatId: Id<"chats">) => {
+      if (isDeletingChat) return
+      if (!isAuthenticated) {
+        toastConvexError("Couldn't delete chat", new Error("Not signed in to Convex"))
+        return
+      }
+      setIsDeletingChat(true)
+      try {
+        if (pendingChatFocusId === chatId) {
+          setPendingChatFocusId(null)
+        }
+        if (panelChatId === chatId) {
+          setPanelChatId(null)
+          clearExpandState()
+        }
+
+        if (focusedId === chatId) {
+          clearExpandState()
+          const closedIndex = openTabs.findIndex((tab) => tab.itemId === chatId)
+          const remainingTabs = openTabs.filter((tab) => tab.itemId !== chatId)
+          const nextTabs =
+            remainingTabs.length > 0
+              ? remainingTabs
+              : [createOpenTab(DEFAULT_FOCUSED_ID)]
+          const nextFocusId =
+            nextTabs[Math.min(closedIndex, nextTabs.length - 1)]?.itemId ??
+            DEFAULT_FOCUSED_ID
+          flushSync(() => setFocusedId(nextFocusId))
+        }
+
+        await removeChatMutation({ chatId })
+
+        setOpenTabs((tabs) => {
+          const next = tabs.filter((tab) => tab.itemId !== chatId)
+          return next.length > 0 ? next : [createOpenTab(DEFAULT_FOCUSED_ID)]
+        })
+      } catch (error) {
+        toastConvexError("Couldn't delete chat", error)
+      } finally {
+        setIsDeletingChat(false)
+      }
+    },
+    [
+      focusedId,
+      isAuthenticated,
+      isDeletingChat,
+      openTabs,
+      panelChatId,
+      clearExpandState,
+      pendingChatFocusId,
+      removeChatMutation,
+    ],
+  )
+
   const selectItem = useCallback((itemId: string) => {
     setFocusedId(itemId)
   }, [])
@@ -179,12 +376,66 @@ export function WorkspaceShell() {
     setFocusedId(noteId)
   }, [])
 
-  const selectTab = useCallback((itemId: string) => {
-    setFocusedId(itemId)
+  const selectChat = useCallback(
+    (chatId: Id<"chats">) => {
+      const chat = chatsById[chatId]
+      const noteId = stagingNoteIdForChat(chat, noteTitleById)
+      if (noteId) {
+        clearExpandState()
+        setOpenTabs((tabs) => tabs.filter((tab) => tab.itemId !== chatId))
+        setFocusedId(noteId)
+        setPanelChatId(chatId)
+        setChatOpen(true)
+        return
+      }
+      clearExpandState()
+      setFocusedId(chatId)
+      setPanelChatId(null)
+      setChatOpen(false)
+    },
+    [chatsById, clearExpandState, noteTitleById],
+  )
+
+  const selectChatInPanel = useCallback((chatId: Id<"chats">) => {
+    setPanelChatId(chatId)
+    setChatOpen(true)
   }, [])
+
+  const clearPanelChat = useCallback(() => {
+    setPanelChatId(null)
+  }, [])
+
+  const openAskNoema = useCallback(() => {
+    if (!isAuthenticated) {
+      toastConvexError(
+        "Couldn't open Ask Noema",
+        new Error("Not signed in to Convex"),
+      )
+      return
+    }
+    setChatOpen(true)
+    setPanelChatId((current) =>
+      panelChatIdForNote(focusedNoteId, current, chatsById),
+    )
+  }, [chatsById, focusedNoteId, isAuthenticated])
+
+  const selectTab = useCallback(
+    (itemId: string) => {
+      if (isChatId(itemId, chatTitleById, chats)) {
+        selectChat(itemId)
+        return
+      }
+      clearExpandState()
+      setFocusedId(itemId)
+    },
+    [chatTitleById, chats, clearExpandState, selectChat],
+  )
 
   const closeTab = useCallback(
     (itemId: string) => {
+      if (itemId === expandedChatId) {
+        clearExpandState()
+      }
       setOpenTabs((tabs) => {
         if (tabs.length <= 1) return tabs
         const next = tabs.filter((tab) => tab.itemId !== itemId)
@@ -198,7 +449,7 @@ export function WorkspaceShell() {
         return next
       })
     },
-    [focusedId],
+    [clearExpandState, expandedChatId, focusedId],
   )
 
   useEffect(() => {
@@ -233,6 +484,9 @@ export function WorkspaceShell() {
   const focusedNoteTitle = focusedNoteId
     ? noteTitleById[focusedNoteId]
     : undefined
+  const effectivePanelChat = effectivePanelChatId
+    ? chatsById[effectivePanelChatId]
+    : undefined
 
   return (
     <div className="shell-unified-window flex h-dvh w-full min-w-0">
@@ -255,6 +509,15 @@ export function WorkspaceShell() {
             onSelectNote={selectNote}
             onCreateNote={createNote}
             createNotePending={isCreatingNote}
+            chats={chats}
+            chatsLoading={chatsLoading}
+            chatsEmpty={chatsEmpty}
+            focusedChatId={activeChatId}
+            onSelectChat={selectChat}
+            onCreateChat={() => createChat()}
+            createChatPending={isCreatingChat}
+            onOpenAskNoema={openAskNoema}
+            askNoemaDisabled={!isAuthenticated}
           />
         </aside>
       ) : null}
@@ -266,7 +529,9 @@ export function WorkspaceShell() {
           focusedId={focusedId}
           focusedItem={focusedItem}
           focusedNoteId={focusedNoteId}
+          focusedChatId={focusedChatId}
           noteTitleById={noteTitleById}
+          chatTitleById={chatTitleById}
           shellMode={mode}
           notesLoading={notesLoading}
           notesEmpty={notesEmpty}
@@ -276,13 +541,31 @@ export function WorkspaceShell() {
           createNotePending={isCreatingNote}
           onDeleteNote={deleteNote}
           deleteNotePending={isDeletingNote}
+          onDeleteChat={deleteChat}
+          deleteChatPending={isDeletingChat}
+          chatPanelOpen={chatOpen}
+          onOpenChatPanel={openAskNoema}
+          chatPanelOpenDisabled={!isAuthenticated}
+          showBackToNote={Boolean(
+            returnNoteId &&
+              expandedChatId &&
+              focusedId === expandedChatId,
+          )}
+          onBackToNote={collapseExpandedChat}
         />
       </section>
       {chatOpen ? (
         <ChatPanel
-          focusedItem={focusedItem}
+          focusedNoteId={focusedNoteId}
           focusedNoteTitle={focusedNoteTitle}
+          effectivePanelChatId={effectivePanelChatId}
+          panelChat={effectivePanelChat}
           onClose={() => setChatOpen(false)}
+          onSelectChatInPanel={selectChatInPanel}
+          onCreateNoteChat={createNoteChat}
+          createNoteChatPending={isCreatingChat}
+          onClearPanelChat={clearPanelChat}
+          onExpand={expandPanelChat}
         />
       ) : null}
     </div>

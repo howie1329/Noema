@@ -1,0 +1,188 @@
+import { v } from "convex/values"
+
+import type { Doc } from "./_generated/dataModel"
+import type { MutationCtx, QueryCtx } from "./_generated/server"
+import { mutation, query } from "./_generated/server"
+import {
+  getCurrentUserIfExists,
+  requireCurrentUser,
+} from "./lib/auth"
+
+const messageRole = v.union(
+  v.literal("system"),
+  v.literal("user"),
+  v.literal("assistant"),
+)
+
+const messageStatus = v.union(
+  v.literal("streaming"),
+  v.literal("done"),
+  v.literal("error"),
+)
+
+const messageDoc = v.object({
+  _id: v.id("messages"),
+  _creationTime: v.number(),
+  chatId: v.id("chats"),
+  userId: v.id("users"),
+  uiId: v.string(),
+  role: messageRole,
+  parts: v.array(v.any()),
+  metadata: v.optional(v.any()),
+  status: messageStatus,
+  modelId: v.optional(v.string()),
+  errorText: v.optional(v.string()),
+  updatedAt: v.number(),
+})
+
+async function requireOwnedChat(
+  ctx: QueryCtx | MutationCtx,
+  chatId: Doc<"chats">["_id"],
+  userId: Doc<"users">["_id"],
+): Promise<Doc<"chats">> {
+  const chat = await ctx.db.get("chats", chatId)
+  if (!chat || chat.userId !== userId) {
+    throw new Error("Chat not found")
+  }
+  return chat
+}
+
+export const listByChat = query({
+  args: {
+    chatId: v.id("chats"),
+    limit: v.optional(v.number()),
+  },
+  returns: v.array(messageDoc),
+  handler: async (ctx, args) => {
+    const user = await getCurrentUserIfExists(ctx)
+    if (!user) {
+      return []
+    }
+    try {
+      await requireOwnedChat(ctx, args.chatId, user._id)
+    } catch {
+      return []
+    }
+    const limit = Math.min(Math.max(args.limit ?? 200, 1), 500)
+    const rows = await ctx.db
+      .query("messages")
+      .withIndex("by_chatId", (q) => q.eq("chatId", args.chatId))
+      .order("asc")
+      .take(limit)
+    return rows
+  },
+})
+
+export const upsert = mutation({
+  args: {
+    chatId: v.id("chats"),
+    uiId: v.string(),
+    role: messageRole,
+    parts: v.array(v.any()),
+    metadata: v.optional(v.any()),
+    status: messageStatus,
+    modelId: v.optional(v.string()),
+    errorText: v.optional(v.string()),
+  },
+  returns: v.id("messages"),
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    await requireOwnedChat(ctx, args.chatId, user._id)
+    const now = Date.now()
+
+    const existing = await ctx.db
+      .query("messages")
+      .withIndex("by_chatId_and_uiId", (q) =>
+        q.eq("chatId", args.chatId).eq("uiId", args.uiId),
+      )
+      .unique()
+
+    if (existing) {
+      if (existing.userId !== user._id) {
+        throw new Error("Message not found")
+      }
+      await ctx.db.patch(existing._id, {
+        role: args.role,
+        parts: args.parts,
+        metadata: args.metadata,
+        status: args.status,
+        modelId: args.modelId,
+        errorText: args.errorText,
+        updatedAt: now,
+      })
+      await ctx.db.patch(args.chatId, { updatedAt: now })
+      return existing._id
+    }
+
+    const messageId = await ctx.db.insert("messages", {
+      chatId: args.chatId,
+      userId: user._id,
+      uiId: args.uiId,
+      role: args.role,
+      parts: args.parts,
+      metadata: args.metadata,
+      status: args.status,
+      modelId: args.modelId,
+      errorText: args.errorText,
+      updatedAt: now,
+    })
+    await ctx.db.patch(args.chatId, { updatedAt: now })
+    return messageId
+  },
+})
+
+export const updateByUiId = mutation({
+  args: {
+    chatId: v.id("chats"),
+    uiId: v.string(),
+    parts: v.optional(v.array(v.any())),
+    metadata: v.optional(v.any()),
+    status: v.optional(messageStatus),
+    modelId: v.optional(v.string()),
+    errorText: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    await requireOwnedChat(ctx, args.chatId, user._id)
+
+    const existing = await ctx.db
+      .query("messages")
+      .withIndex("by_chatId_and_uiId", (q) =>
+        q.eq("chatId", args.chatId).eq("uiId", args.uiId),
+      )
+      .unique()
+    if (!existing || existing.userId !== user._id) {
+      throw new Error("Message not found")
+    }
+
+    const now = Date.now()
+    const patch: {
+      parts?: unknown[]
+      metadata?: unknown
+      status?: "streaming" | "done" | "error"
+      modelId?: string
+      errorText?: string
+      updatedAt: number
+    } = { updatedAt: now }
+    if (args.parts !== undefined) {
+      patch.parts = args.parts
+    }
+    if (args.metadata !== undefined) {
+      patch.metadata = args.metadata
+    }
+    if (args.status !== undefined) {
+      patch.status = args.status
+    }
+    if (args.modelId !== undefined) {
+      patch.modelId = args.modelId
+    }
+    if (args.errorText !== undefined) {
+      patch.errorText = args.errorText
+    }
+
+    await ctx.db.patch(existing._id, patch)
+    await ctx.db.patch(args.chatId, { updatedAt: now })
+    return null
+  },
+})

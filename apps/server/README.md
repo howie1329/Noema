@@ -1,6 +1,6 @@
 # Agent server
 
-Hono app on Node. Will own AI / model and external API calls (per product brief). Scaffold only for now.
+Hono app on Node. Owns AI / model and external API calls (per product brief).
 
 ## Run
 
@@ -10,13 +10,26 @@ From the monorepo root:
 pnpm --filter server dev
 ```
 
-Or from this package:
+Listens on **http://localhost:3001**.
 
-```bash
-pnpm dev
-```
+| Route | Purpose |
+| --- | --- |
+| `GET /health` | Liveness |
+| `POST /chat` | Streaming chat run (Clerk Bearer + Convex persistence) |
 
-Listens on **http://localhost:3001**. `GET /` returns `Hello Hono!`.
+## Env
+
+Put vars in `apps/server/.env.local` (loaded automatically by `pnpm dev` / `pnpm start`).
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `CONVEX_URL` | for `/chat` | Convex deployment URL |
+| `CLERK_SECRET_KEY` | for `/chat` | Verify Clerk JWTs |
+| `AI_GATEWAY_API_KEY` | for model calls | Vercel AI Gateway |
+| `CORS_ORIGIN` | no | Default `http://localhost:3000` |
+| `PORT` | no | Default `3001` |
+
+Clients should send the **Convex** Clerk JWT (`getToken({ template: "convex" })`) as `Authorization: Bearer …`.
 
 ## Scripts
 
@@ -28,5 +41,7 @@ Listens on **http://localhost:3001**. `GET /` returns `Hello Hono!`.
 
 ## Stack
 
-- [Hono](https://hono.dev) + `@hono/node-server`
-- TypeScript via `tsx` in development
+- Hono + `@hono/node-server`
+- Vercel AI SDK (`ai`, `@ai-sdk/gateway`)
+- `@clerk/backend` token verify
+- `convex` HTTP client (as the user)

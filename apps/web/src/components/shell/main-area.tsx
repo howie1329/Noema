@@ -1,18 +1,16 @@
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
   Ellipsis,
-  Loader2,
   PanelRightOpen,
   Share2,
   Star,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react"
 import { useEffect, useState } from "react"
 
-import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   DropdownMenu,
@@ -25,7 +23,7 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import type { Id } from "@convex/_generated/dataModel"
 
-import { ChatStub } from "@/components/shell/chat-stub"
+import { ChatView } from "@/components/shell/chat-view"
 import { NoteFixture } from "@/components/shell/note-fixture"
 import { NotesLibraryEmpty } from "@/components/shell/notes-library-empty"
 import {
@@ -46,7 +44,9 @@ type MainAreaProps = {
   focusedId: string
   focusedItem: FixtureItem
   focusedNoteId: Id<"notes"> | null
+  focusedChatId: Id<"chats"> | null
   noteTitleById: Record<string, string>
+  chatTitleById: Record<string, string>
   shellMode: ShellMode
   notesLoading: boolean
   notesEmpty: boolean
@@ -56,19 +56,35 @@ type MainAreaProps = {
   createNotePending: boolean
   onDeleteNote: (noteId: Id<"notes">) => void
   deleteNotePending: boolean
+  onDeleteChat: (chatId: Id<"chats">) => void
+  deleteChatPending: boolean
+  chatPanelOpen: boolean
+  onOpenChatPanel: () => void
+  chatPanelOpenDisabled?: boolean
+  showBackToNote?: boolean
+  onBackToNote?: () => void
 }
 
 function tabTitle(
   itemId: string,
   noteTitleById: Record<string, string>,
+  chatTitleById: Record<string, string>,
 ): string {
-  const fixture = FIXTURE_ITEMS[itemId]
-  if (fixture) return fixture.title
-  return noteTitleById[itemId] ?? "Untitled"
+  if (itemId in FIXTURE_ITEMS) return FIXTURE_ITEMS[itemId].title
+  if (itemId in noteTitleById) return noteTitleById[itemId] ?? "Untitled"
+  if (itemId in chatTitleById) return chatTitleById[itemId] ?? "Untitled chat"
+  return "Untitled"
 }
 
 function isFixtureItemId(itemId: string): boolean {
   return itemId in FIXTURE_ITEMS
+}
+
+function isNoteTabItem(
+  itemId: string,
+  noteTitleById: Record<string, string>,
+): boolean {
+  return itemId in noteTitleById
 }
 
 export function MainArea({
@@ -78,7 +94,9 @@ export function MainArea({
   focusedId,
   focusedItem,
   focusedNoteId,
+  focusedChatId,
   noteTitleById,
+  chatTitleById,
   shellMode,
   notesLoading,
   notesEmpty,
@@ -88,7 +106,17 @@ export function MainArea({
   createNotePending,
   onDeleteNote,
   deleteNotePending,
+  onDeleteChat,
+  deleteChatPending,
+  chatPanelOpen,
+  onOpenChatPanel,
+  chatPanelOpenDisabled = false,
+  showBackToNote = false,
+  onBackToNote,
 }: MainAreaProps) {
+  const canDeleteNote = Boolean(focusedNoteId) && !deleteNotePending
+  const canDeleteChat = Boolean(focusedChatId) && !deleteChatPending
+  const moreMenuEnabled = canDeleteNote || canDeleteChat
   const showLibraryLoadingMain =
     shellMode === "library" &&
     notesLoading &&
@@ -148,20 +176,37 @@ export function MainArea({
           <ScrollArea className="min-w-0 flex-1 whitespace-nowrap">
             <div className="flex items-center gap-1 pr-1">
               {openTabs.map((tab) => {
-                const title = tabTitle(tab.itemId, noteTitleById)
+                const title = tabTitle(
+                  tab.itemId,
+                  noteTitleById,
+                  chatTitleById,
+                )
                 const isActive = tab.itemId === focusedId
                 const canClose = openTabs.length > 1
+                const isNoteTab = isNoteTabItem(tab.itemId, noteTitleById)
+                const tabIsSaving =
+                  isActive &&
+                  isNoteTab &&
+                  tab.itemId === focusedId &&
+                  Boolean(focusedNoteId) &&
+                  noteSaveStatus === "saving"
 
                 return (
                   <div
                     key={tab.id}
                     className={cn(
-                      "group flex h-6 max-w-[8.5rem] shrink-0 items-center gap-0.5 rounded-full border px-2 text-[11px]",
+                      "group relative flex h-7 max-w-[10rem] shrink-0 items-center gap-1.5 border px-2.5 text-[11px]",
                       isActive
-                        ? "border-border bg-muted font-medium text-foreground"
-                        : "border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground",
+                        ? "-mb-px rounded-t-md border-border/80 border-b-background bg-background font-medium text-foreground shadow-[inset_0_-2px_0_0_hsl(var(--foreground)/0.85)]"
+                        : "rounded-md border-transparent text-muted-foreground hover:bg-muted/35 hover:text-foreground",
                     )}
                   >
+                    {tabIsSaving ? (
+                      <span
+                        className="size-1.5 shrink-0 rounded-full bg-amber-500"
+                        aria-label="Saving"
+                      />
+                    ) : null}
                     <button
                       type="button"
                       className="min-w-0 truncate text-left"
@@ -196,29 +241,35 @@ export function MainArea({
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-0.5">
-          {focusedNoteId && noteSaveStatus ? (
-            <Badge
-              variant="secondary"
-              className="hidden h-5 gap-1 px-1.5 text-[11px] font-normal sm:inline-flex"
-              aria-live="polite"
+          {showBackToNote && onBackToNote ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="h-6 gap-1 px-1.5 text-muted-foreground"
+              onClick={onBackToNote}
             >
-              {noteSaveStatus === "saving" ? (
-                <>
-                  <Loader2 className="size-3 animate-spin" aria-hidden />
-                  Saving
-                </>
-              ) : (
-                <>
-                  <Check className="size-3" aria-hidden />
-                  Saved
-                </>
-              )}
-            </Badge>
+              <ChevronLeft className="size-3.5" />
+              Back to note
+            </Button>
+          ) : null}
+          {!chatPanelOpen ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="size-6 text-violet-600 hover:bg-violet-500/10 hover:text-violet-600 dark:text-violet-400 dark:hover:text-violet-400"
+              aria-label="Open Ask Noema"
+              disabled={chatPanelOpenDisabled}
+              onClick={() => onOpenChatPanel()}
+            >
+              <Sparkles className="size-3.5" />
+            </Button>
           ) : null}
           <Button
             variant="ghost"
             size="icon-xs"
-            className="size-6 text-muted-foreground"
+            className="size-6 text-muted-foreground/55 hover:text-muted-foreground"
             aria-label="Share"
             disabled
           >
@@ -227,7 +278,7 @@ export function MainArea({
           <Button
             variant="ghost"
             size="icon-xs"
-            className="size-6 text-muted-foreground"
+            className="size-6 text-muted-foreground/55 hover:text-muted-foreground"
             aria-label="Favorite"
             disabled
           >
@@ -235,32 +286,46 @@ export function MainArea({
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger
-              disabled={!focusedNoteId || deleteNotePending}
+              disabled={!moreMenuEnabled}
               render={
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  className="size-6 text-muted-foreground data-popup-open:bg-muted/60"
+                  className="size-6 text-muted-foreground/55 hover:text-muted-foreground data-popup-open:bg-muted/60"
                   aria-label="More options"
-                  disabled={!focusedNoteId || deleteNotePending}
+                  disabled={!moreMenuEnabled}
                 />
               }
             >
               <Ellipsis className="size-3.5" />
             </DropdownMenuTrigger>
             <ShellDropdownMenuContent align="end" side="bottom" sideOffset={6}>
-              <ShellDropdownMenuItem
-                variant="destructive"
-                disabled={!focusedNoteId || deleteNotePending}
-                onClick={() => {
-                  if (!focusedNoteId) return
-                  onDeleteNote(focusedNoteId)
-                }}
-              >
-                <Trash2 className="size-3.5" aria-hidden />
-                Delete note
-              </ShellDropdownMenuItem>
+              {focusedChatId ? (
+                <ShellDropdownMenuItem
+                  variant="destructive"
+                  disabled={!canDeleteChat}
+                  onClick={() => {
+                    if (!focusedChatId) return
+                    onDeleteChat(focusedChatId)
+                  }}
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                  Delete chat
+                </ShellDropdownMenuItem>
+              ) : (
+                <ShellDropdownMenuItem
+                  variant="destructive"
+                  disabled={!canDeleteNote}
+                  onClick={() => {
+                    if (!focusedNoteId) return
+                    onDeleteNote(focusedNoteId)
+                  }}
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                  Delete note
+                </ShellDropdownMenuItem>
+              )}
             </ShellDropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -282,8 +347,11 @@ export function MainArea({
             onCreateNote={onCreateNote}
             createNotePending={createNotePending}
           />
-        ) : focusedItem.kind === "chat" ? (
-          <ChatStub item={focusedItem} />
+        ) : focusedChatId ? (
+          <ChatView
+            className="min-h-0 flex-1"
+            chatId={focusedChatId}
+          />
         ) : (
           <NoteFixture item={focusedItem} />
         )}
