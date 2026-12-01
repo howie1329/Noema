@@ -5,6 +5,8 @@ import { useMemo } from "react"
 
 const CHATS_PAGE = { numItems: 50, cursor: null } as const
 
+export type WorkspaceChatsValue = ReturnType<typeof useWorkspaceChats>
+
 export function useWorkspaceChats() {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
 

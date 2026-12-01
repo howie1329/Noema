@@ -33,3 +33,20 @@ _Avoid_: H1, filename, subject line
 **Note editor**:
 The in-app surface where a person reads and changes a note’s document title and note body.
 _Avoid_: Viewer, textarea, document pane
+
+## App shell
+
+**Home** (glossary):
+The in-app place that opens onto the whole signed-in workspace—not the same thing as the sidebar tab named Home.
+
+**Sidebar Home**:
+The sidebar tab that orients someone in the workspace through recent notes and recent chats.
+_Avoid_: Dashboard, Browse (as a tab rename)
+
+**Sidebar Chats**:
+The sidebar tab that lists the person’s chats.
+_Avoid_: Lens, Ask Noema (the rail panel)
+
+**Sidebar Library**:
+The sidebar tab that lists the person’s notes.
+_Avoid_: Files, All documents

@@ -1,9 +1,7 @@
 import {
   Bell,
   BookOpen,
-  ChevronRight,
   FileText,
-  Folder,
   Home,
   Loader2,
   MessageSquare,
@@ -27,11 +25,6 @@ import {
   ShellDropdownMenuItem,
 } from "@/components/shell/shell-dropdown-menu"
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@workspace/ui/components/collapsible"
-import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -42,35 +35,25 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
   SidebarProvider,
 } from "@workspace/ui/components/sidebar"
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
-import { cn } from "@workspace/ui/lib/utils"
 
-import { NotesLibraryEmpty } from "@/components/shell/notes-library-empty"
 import { ModeToggle } from "@/components/mode-toggle"
+import { SidebarListErrorBoundary } from "@/components/shell/sidebar-list-error-boundary"
+import { SidebarListStatus } from "@/components/shell/sidebar-list-status"
+import { recentChats, recentNotes } from "@/lib/sidebar-recent"
 
 import type { Doc, Id } from "@convex/_generated/dataModel"
 
-import {
-  FIXTURE_FAVORITE_IDS,
-  FIXTURE_ITEMS,
-  FIXTURE_PROJECTS,
-  FIXTURE_RECENT_IDS,
-  FIXTURE_WORKSPACE_NAME,
-  type FixtureItem,
-  type ShellMode,
-} from "@/lib/shell-fixtures"
+import { FIXTURE_WORKSPACE_NAME, type ShellMode } from "@/lib/shell-fixtures"
 
 type AppSidebarProps = {
   mode: ShellMode
   onModeChange: (mode: ShellMode) => void
-  focusedId: string
-  onSelectItem: (itemId: string) => void
   onCollapse: () => void
+  isAuthenticated: boolean
+  convexAuthLoading: boolean
   notes: Doc<"notes">[]
   notesLoading: boolean
   notesEmpty: boolean
@@ -78,6 +61,8 @@ type AppSidebarProps = {
   onSelectNote: (noteId: Id<"notes">) => void
   onCreateNote: () => void
   createNotePending: boolean
+  notesRetryKey: number
+  onRetryNotes: () => void
   chats: Doc<"chats">[]
   chatsLoading: boolean
   chatsEmpty: boolean
@@ -85,21 +70,155 @@ type AppSidebarProps = {
   onSelectChat: (chatId: Id<"chats">) => void
   onCreateChat: () => void
   createChatPending: boolean
+  chatsRetryKey: number
+  onRetryChats: () => void
   onOpenAskNoema: () => void
   askNoemaDisabled?: boolean
 }
 
-function SidebarItemRow({
-  item,
+type ListChromeState = "signed-out" | "loading" | "empty" | "ready"
+
+function listChromeState(
+  convexAuthLoading: boolean,
+  isAuthenticated: boolean,
+  listLoading: boolean,
+  listEmpty: boolean,
+): ListChromeState {
+  if (convexAuthLoading) return "loading"
+  if (!isAuthenticated) return "signed-out"
+  if (listLoading) return "loading"
+  if (listEmpty) return "empty"
+  return "ready"
+}
+
+function HomeModeContent({
+  convexAuthLoading,
+  isAuthenticated,
+  notes,
+  notesLoading,
+  notesEmpty,
+  chats,
+  chatsLoading,
+  chatsEmpty,
+  focusedNoteId,
+  focusedChatId,
+  onSelectNote,
+  onSelectChat,
+  notesRetryKey,
+  chatsRetryKey,
+  onRetryNotes,
+  onRetryChats,
+}: {
+  convexAuthLoading: boolean
+  isAuthenticated: boolean
+  notes: Doc<"notes">[]
+  notesLoading: boolean
+  notesEmpty: boolean
+  chats: Doc<"chats">[]
+  chatsLoading: boolean
+  chatsEmpty: boolean
+  focusedNoteId: Id<"notes"> | null
+  focusedChatId: Id<"chats"> | null
+  onSelectNote: (noteId: Id<"notes">) => void
+  onSelectChat: (chatId: Id<"chats">) => void
+  notesRetryKey: number
+  chatsRetryKey: number
+  onRetryNotes: () => void
+  onRetryChats: () => void
+}) {
+  const notesState = listChromeState(
+    convexAuthLoading,
+    isAuthenticated,
+    notesLoading,
+    notesEmpty,
+  )
+  const chatsState = listChromeState(
+    convexAuthLoading,
+    isAuthenticated,
+    chatsLoading,
+    chatsEmpty,
+  )
+  const recentNoteRows = recentNotes(notes)
+  const recentChatRows = recentChats(chats)
+
+  return (
+    <>
+      <SidebarGroup className="py-1">
+        <SidebarGroupLabel className="h-6 px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          Recent notes
+        </SidebarGroupLabel>
+        <SidebarGroupContent>
+          <SidebarMenu className="gap-0.5">
+            <SidebarListErrorBoundary
+              kind="home-notes"
+              resetKey={notesRetryKey}
+              onRetry={onRetryNotes}
+            >
+              {notesState !== "ready" ? (
+                <SidebarListStatus
+                  state={notesState}
+                  kind="home-notes"
+                  onRetry={onRetryNotes}
+                />
+              ) : (
+                recentNoteRows.map((note) => (
+                  <LibraryNoteRow
+                    key={note._id}
+                    note={note}
+                    isActive={focusedNoteId === note._id}
+                    onSelect={() => onSelectNote(note._id)}
+                  />
+                ))
+              )}
+            </SidebarListErrorBoundary>
+          </SidebarMenu>
+        </SidebarGroupContent>
+      </SidebarGroup>
+
+      <SidebarGroup className="py-1">
+        <SidebarGroupLabel className="h-6 px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          Recent chats
+        </SidebarGroupLabel>
+        <SidebarGroupContent>
+          <SidebarMenu className="gap-0.5">
+            <SidebarListErrorBoundary
+              kind="home-chats"
+              resetKey={chatsRetryKey}
+              onRetry={onRetryChats}
+            >
+              {chatsState !== "ready" ? (
+                <SidebarListStatus
+                  state={chatsState}
+                  kind="home-chats"
+                  onRetry={onRetryChats}
+                />
+              ) : (
+                recentChatRows.map((chat) => (
+                  <ChatsListRow
+                    key={chat._id}
+                    chat={chat}
+                    isActive={focusedChatId === chat._id}
+                    onSelect={() => onSelectChat(chat._id)}
+                  />
+                ))
+              )}
+            </SidebarListErrorBoundary>
+          </SidebarMenu>
+        </SidebarGroupContent>
+      </SidebarGroup>
+    </>
+  )
+}
+
+function ChatsListRow({
+  chat,
   isActive,
   onSelect,
 }: {
-  item: FixtureItem
+  chat: Doc<"chats">
   isActive: boolean
   onSelect: () => void
 }) {
-  const Icon = item.kind === "chat" ? MessageSquare : FileText
-
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
@@ -107,146 +226,47 @@ function SidebarItemRow({
         isActive={isActive}
         onClick={onSelect}
         render={<button type="button" />}
-        className="rounded-md px-2 [&_svg]:size-3.5"
+        className="h-auto min-h-7 items-start rounded-md px-2 py-1.5 [&_svg]:mt-0.5 [&_svg]:size-3.5"
       >
-        <Icon />
-        <span>{item.title}</span>
+        <MessageSquare />
+        <span className="flex min-w-0 flex-col items-start gap-0 overflow-hidden text-left">
+          <span className="w-full truncate text-xs">
+            {chat.title.trim() || "Untitled chat"}
+          </span>
+        </span>
       </SidebarMenuButton>
     </SidebarMenuItem>
   )
 }
 
-function SidebarItemList({
-  itemIds,
-  focusedId,
-  onSelectItem,
-}: {
-  itemIds: string[]
-  focusedId: string
-  onSelectItem: (itemId: string) => void
-}) {
-  return (
-    <>
-      {itemIds.map((itemId) => (
-        <SidebarItemRow
-          key={itemId}
-          item={FIXTURE_ITEMS[itemId]}
-          isActive={focusedId === itemId}
-          onSelect={() => onSelectItem(itemId)}
-        />
-      ))}
-    </>
-  )
-}
-
-function HomeModeContent({
-  focusedId,
-  onSelectItem,
-}: {
-  focusedId: string
-  onSelectItem: (itemId: string) => void
-}) {
-  return (
-    <>
-      <SidebarGroup className="py-1">
-        <SidebarGroupLabel className="h-6 px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          Favorites
-        </SidebarGroupLabel>
-        <SidebarGroupContent>
-          <SidebarMenu className="gap-0.5">
-            <SidebarItemList
-              itemIds={FIXTURE_FAVORITE_IDS}
-              focusedId={focusedId}
-              onSelectItem={onSelectItem}
-            />
-          </SidebarMenu>
-        </SidebarGroupContent>
-      </SidebarGroup>
-
-      <SidebarGroup className="py-1">
-        <SidebarGroupLabel className="h-6 px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          Projects
-        </SidebarGroupLabel>
-        <SidebarGroupContent>
-          <SidebarMenu className="gap-0.5">
-            {FIXTURE_PROJECTS.map((project) => (
-              <Collapsible
-                key={project.id}
-                defaultOpen
-                className="group/collapsible"
-              >
-                <SidebarMenuItem>
-                  <CollapsibleTrigger
-                    className={cn(
-                      "flex h-7 w-full items-center gap-1.5 rounded-md px-2 text-left text-xs",
-                      "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                      "[&[data-panel-open]_svg.chevron]:rotate-90"
-                    )}
-                  >
-                    <ChevronRight className="chevron size-3.5 shrink-0 transition-transform" />
-                    <Folder className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="truncate">{project.name}</span>
-                    {project.count != null ? (
-                      <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                        {project.count}
-                      </span>
-                    ) : null}
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <SidebarMenuSub className="mx-0 ml-3.5 gap-0.5 border-l border-sidebar-border px-0 pl-2">
-                      {project.itemIds.map((itemId) => (
-                        <SidebarMenuSubItem key={itemId}>
-                          <SidebarMenuSubButton
-                            size="sm"
-                            isActive={focusedId === itemId}
-                            onClick={() => onSelectItem(itemId)}
-                            render={<button type="button" />}
-                            className="h-7 rounded-md px-2 text-xs [&_svg]:size-3.5"
-                          >
-                            <span>{FIXTURE_ITEMS[itemId].title}</span>
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
-                      ))}
-                    </SidebarMenuSub>
-                  </CollapsibleContent>
-                </SidebarMenuItem>
-              </Collapsible>
-            ))}
-          </SidebarMenu>
-        </SidebarGroupContent>
-      </SidebarGroup>
-
-      <SidebarGroup className="py-1">
-        <SidebarGroupLabel className="h-6 px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          Recent
-        </SidebarGroupLabel>
-        <SidebarGroupContent>
-          <SidebarMenu className="gap-0.5">
-            <SidebarItemList
-              itemIds={FIXTURE_RECENT_IDS}
-              focusedId={focusedId}
-              onSelectItem={onSelectItem}
-            />
-          </SidebarMenu>
-        </SidebarGroupContent>
-      </SidebarGroup>
-    </>
-  )
-}
-
 function ChatsModeContent({
+  convexAuthLoading,
+  isAuthenticated,
   chats,
   chatsLoading,
   chatsEmpty,
   focusedChatId,
   onSelectChat,
+  chatsRetryKey,
+  onRetryChats,
 }: {
+  convexAuthLoading: boolean
+  isAuthenticated: boolean
   chats: Doc<"chats">[]
   chatsLoading: boolean
   chatsEmpty: boolean
   focusedChatId: Id<"chats"> | null
   onSelectChat: (chatId: Id<"chats">) => void
+  chatsRetryKey: number
+  onRetryChats: () => void
 }) {
+  const listState = listChromeState(
+    convexAuthLoading,
+    isAuthenticated,
+    chatsLoading,
+    chatsEmpty,
+  )
+
   return (
     <SidebarGroup className="py-1">
       <SidebarGroupLabel className="h-6 px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
@@ -254,32 +274,28 @@ function ChatsModeContent({
       </SidebarGroupLabel>
       <SidebarGroupContent>
         <SidebarMenu className="gap-0.5">
-          {chatsLoading ? (
-            <p className="px-2 py-1.5 text-xs text-muted-foreground">Loading…</p>
-          ) : null}
-          {!chatsLoading && chatsEmpty ? (
-            <p className="px-2 py-1.5 text-xs text-muted-foreground">
-              No chats yet. Use + → New Chat.
-            </p>
-          ) : null}
-          {chats.map((chat) => (
-            <SidebarMenuItem key={chat._id}>
-              <SidebarMenuButton
-                size="sm"
-                isActive={focusedChatId === chat._id}
-                onClick={() => onSelectChat(chat._id)}
-                render={<button type="button" />}
-                className="h-auto min-h-7 items-start rounded-md px-2 py-1.5 [&_svg]:mt-0.5 [&_svg]:size-3.5"
-              >
-                <MessageSquare />
-                <span className="flex min-w-0 flex-col items-start gap-0 overflow-hidden text-left">
-                  <span className="w-full truncate text-xs">
-                    {chat.title.trim() || "Untitled chat"}
-                  </span>
-                </span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          ))}
+          <SidebarListErrorBoundary
+            kind="chats"
+            resetKey={chatsRetryKey}
+            onRetry={onRetryChats}
+          >
+            {listState !== "ready" ? (
+              <SidebarListStatus
+                state={listState}
+                kind="chats"
+                onRetry={onRetryChats}
+              />
+            ) : (
+              chats.map((chat) => (
+                <ChatsListRow
+                  key={chat._id}
+                  chat={chat}
+                  isActive={focusedChatId === chat._id}
+                  onSelect={() => onSelectChat(chat._id)}
+                />
+              ))
+            )}
+          </SidebarListErrorBoundary>
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>
@@ -314,18 +330,33 @@ function LibraryNoteRow({
 }
 
 function LibraryModeContent({
+  convexAuthLoading,
+  isAuthenticated,
   notes,
   notesLoading,
   notesEmpty,
   focusedNoteId,
   onSelectNote,
+  notesRetryKey,
+  onRetryNotes,
 }: {
+  convexAuthLoading: boolean
+  isAuthenticated: boolean
   notes: Doc<"notes">[]
   notesLoading: boolean
   notesEmpty: boolean
   focusedNoteId: Id<"notes"> | null
   onSelectNote: (noteId: Id<"notes">) => void
+  notesRetryKey: number
+  onRetryNotes: () => void
 }) {
+  const listState = listChromeState(
+    convexAuthLoading,
+    isAuthenticated,
+    notesLoading,
+    notesEmpty,
+  )
+
   return (
     <SidebarGroup className="py-1">
       <SidebarGroupLabel className="h-6 px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
@@ -333,20 +364,28 @@ function LibraryModeContent({
       </SidebarGroupLabel>
       <SidebarGroupContent>
         <SidebarMenu className="gap-0.5">
-          {notesLoading ? (
-            <NotesLibraryEmpty variant="sidebar" state="loading" />
-          ) : null}
-          {!notesLoading && notesEmpty ? (
-            <NotesLibraryEmpty variant="sidebar" state="empty" />
-          ) : null}
-          {notes.map((note) => (
-            <LibraryNoteRow
-              key={note._id}
-              note={note}
-              isActive={focusedNoteId === note._id}
-              onSelect={() => onSelectNote(note._id)}
-            />
-          ))}
+          <SidebarListErrorBoundary
+            kind="notes"
+            resetKey={notesRetryKey}
+            onRetry={onRetryNotes}
+          >
+            {listState !== "ready" ? (
+              <SidebarListStatus
+                state={listState}
+                kind="notes"
+                onRetry={onRetryNotes}
+              />
+            ) : (
+              notes.map((note) => (
+                <LibraryNoteRow
+                  key={note._id}
+                  note={note}
+                  isActive={focusedNoteId === note._id}
+                  onSelect={() => onSelectNote(note._id)}
+                />
+              ))
+            )}
+          </SidebarListErrorBoundary>
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>
@@ -356,9 +395,9 @@ function LibraryModeContent({
 export function AppSidebar({
   mode,
   onModeChange,
-  focusedId,
-  onSelectItem,
   onCollapse,
+  isAuthenticated,
+  convexAuthLoading,
   notes,
   notesLoading,
   notesEmpty,
@@ -366,6 +405,8 @@ export function AppSidebar({
   onSelectNote,
   onCreateNote,
   createNotePending,
+  notesRetryKey,
+  onRetryNotes,
   chats,
   chatsLoading,
   chatsEmpty,
@@ -373,6 +414,8 @@ export function AppSidebar({
   onSelectChat,
   onCreateChat,
   createChatPending,
+  chatsRetryKey,
+  onRetryChats,
   onOpenAskNoema,
   askNoemaDisabled = false,
 }: AppSidebarProps) {
@@ -526,26 +569,48 @@ export function AppSidebar({
         <SidebarContent className="gap-0 px-1 py-1">
           {mode === "home" ? (
             <HomeModeContent
-              focusedId={focusedId}
-              onSelectItem={onSelectItem}
+              convexAuthLoading={convexAuthLoading}
+              isAuthenticated={isAuthenticated}
+              notes={notes}
+              notesLoading={notesLoading}
+              notesEmpty={notesEmpty}
+              chats={chats}
+              chatsLoading={chatsLoading}
+              chatsEmpty={chatsEmpty}
+              focusedNoteId={focusedNoteId}
+              focusedChatId={focusedChatId}
+              onSelectNote={onSelectNote}
+              onSelectChat={onSelectChat}
+              notesRetryKey={notesRetryKey}
+              chatsRetryKey={chatsRetryKey}
+              onRetryNotes={onRetryNotes}
+              onRetryChats={onRetryChats}
             />
           ) : null}
           {mode === "chats" ? (
             <ChatsModeContent
+              convexAuthLoading={convexAuthLoading}
+              isAuthenticated={isAuthenticated}
               chats={chats}
               chatsLoading={chatsLoading}
               chatsEmpty={chatsEmpty}
               focusedChatId={focusedChatId}
               onSelectChat={onSelectChat}
+              chatsRetryKey={chatsRetryKey}
+              onRetryChats={onRetryChats}
             />
           ) : null}
           {mode === "library" ? (
             <LibraryModeContent
+              convexAuthLoading={convexAuthLoading}
+              isAuthenticated={isAuthenticated}
               notes={notes}
               notesLoading={notesLoading}
               notesEmpty={notesEmpty}
               focusedNoteId={focusedNoteId}
               onSelectNote={onSelectNote}
+              notesRetryKey={notesRetryKey}
+              onRetryNotes={onRetryNotes}
             />
           ) : null}
         </SidebarContent>

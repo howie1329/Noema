@@ -5,6 +5,8 @@ import { useMemo } from "react"
 
 const NOTES_PAGE = { numItems: 100, cursor: null } as const
 
+export type WorkspaceNotesValue = ReturnType<typeof useWorkspaceNotes>
+
 export function useWorkspaceNotes() {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
 

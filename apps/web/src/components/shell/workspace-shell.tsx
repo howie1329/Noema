@@ -8,8 +8,12 @@ import { flushSync } from "react-dom"
 import { AppSidebar } from "@/components/shell/app-sidebar"
 import { ChatPanel } from "@/components/shell/chat-panel"
 import { MainArea } from "@/components/shell/main-area"
-import { useWorkspaceChats } from "@/hooks/use-workspace-chats"
-import { useWorkspaceNotes } from "@/hooks/use-workspace-notes"
+import {
+  ChatsQueryHost,
+  NotesQueryHost,
+} from "@/components/shell/workspace-data-hosts"
+import type { WorkspaceChatsValue } from "@/hooks/use-workspace-chats"
+import type { WorkspaceNotesValue } from "@/hooks/use-workspace-notes"
 import {
   panelChatIdForNote,
   sidebarActiveChatId,
@@ -53,7 +57,68 @@ const CONVEX_AUTH_TOAST_KEY = "noema-toast-convex-auth"
 const DEFAULT_NEW_NOTE_TITLE = "New Note"
 const DEFAULT_NEW_CHAT_TITLE = "New chat"
 
+function isFixtureOnlyFocus(
+  focusedId: string,
+  noteTitleById: Record<string, string>,
+): boolean {
+  return focusedId in FIXTURE_ITEMS && !(focusedId in noteTitleById)
+}
+
 export function WorkspaceShell() {
+  const [notesRetryKey, setNotesRetryKey] = useState(0)
+  const [chatsRetryKey, setChatsRetryKey] = useState(0)
+
+  return (
+    <NotesQueryHost key={notesRetryKey}>
+      {(notesData) => (
+        <ChatsQueryHost key={chatsRetryKey}>
+          {(chatsData) => (
+            <WorkspaceShellBody
+              notesData={notesData}
+              chatsData={chatsData}
+              notesRetryKey={notesRetryKey}
+              chatsRetryKey={chatsRetryKey}
+              onRetryNotes={() => setNotesRetryKey((key) => key + 1)}
+              onRetryChats={() => setChatsRetryKey((key) => key + 1)}
+            />
+          )}
+        </ChatsQueryHost>
+      )}
+    </NotesQueryHost>
+  )
+}
+
+type WorkspaceShellBodyProps = {
+  notesData: WorkspaceNotesValue
+  chatsData: WorkspaceChatsValue
+  notesRetryKey: number
+  chatsRetryKey: number
+  onRetryNotes: () => void
+  onRetryChats: () => void
+}
+
+function WorkspaceShellBody({
+  notesData,
+  chatsData,
+  notesRetryKey,
+  chatsRetryKey,
+  onRetryNotes,
+  onRetryChats,
+}: WorkspaceShellBodyProps) {
+  const {
+    notes,
+    noteTitleById,
+    isLoading: notesLoading,
+    isEmpty: notesEmpty,
+  } = notesData
+  const {
+    chats,
+    chatsById,
+    chatTitleById,
+    isLoading: chatsLoading,
+    isEmpty: chatsEmpty,
+  } = chatsData
+
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [chatOpen, setChatOpen] = useState(false)
   const [mode, setMode] = useState<ShellMode>("home")
@@ -61,20 +126,6 @@ export function WorkspaceShell() {
   const [openTabs, setOpenTabs] = useState<OpenTab[]>(() => [
     createOpenTab(DEFAULT_FOCUSED_ID),
   ])
-
-  const {
-    notes,
-    noteTitleById,
-    isLoading: notesLoading,
-    isEmpty: notesEmpty,
-  } = useWorkspaceNotes()
-  const {
-    chats,
-    chatsById,
-    chatTitleById,
-    isLoading: chatsLoading,
-    isEmpty: chatsEmpty,
-  } = useWorkspaceChats()
 
   const { isSignedIn, isLoaded: clerkLoaded } = useClerkAuth()
   const { isAuthenticated, isLoading: convexAuthLoading } = useConvexAuth()
@@ -127,6 +178,15 @@ export function WorkspaceShell() {
       setFocusedId(firstId)
     }
   }, [notes, focusedId, mode, noteTitleById, pendingNoteFocusId])
+
+  useEffect(() => {
+    if (notesLoading || notes.length === 0) return
+    if (!isFixtureOnlyFocus(focusedId, noteTitleById)) return
+    const sorted = [...notes].sort((a, b) => b.updatedAt - a.updatedAt)
+    const firstId = sorted[0]?._id
+    if (!firstId) return
+    setFocusedId(firstId)
+  }, [focusedId, noteTitleById, notes, notesLoading])
 
   useEffect(() => {
     if (pendingNoteFocusId && pendingNoteFocusId in noteTitleById) {
@@ -368,10 +428,6 @@ export function WorkspaceShell() {
     ],
   )
 
-  const selectItem = useCallback((itemId: string) => {
-    setFocusedId(itemId)
-  }, [])
-
   const selectNote = useCallback((noteId: Id<"notes">) => {
     setFocusedId(noteId)
   }, [])
@@ -499,9 +555,9 @@ export function WorkspaceShell() {
           <AppSidebar
             mode={mode}
             onModeChange={setMode}
-            focusedId={focusedId}
-            onSelectItem={selectItem}
             onCollapse={toggleSidebar}
+            isAuthenticated={isAuthenticated}
+            convexAuthLoading={convexAuthLoading}
             notes={notes}
             notesLoading={notesLoading}
             notesEmpty={notesEmpty}
@@ -509,6 +565,8 @@ export function WorkspaceShell() {
             onSelectNote={selectNote}
             onCreateNote={createNote}
             createNotePending={isCreatingNote}
+            notesRetryKey={notesRetryKey}
+            onRetryNotes={onRetryNotes}
             chats={chats}
             chatsLoading={chatsLoading}
             chatsEmpty={chatsEmpty}
@@ -516,6 +574,8 @@ export function WorkspaceShell() {
             onSelectChat={selectChat}
             onCreateChat={() => createChat()}
             createChatPending={isCreatingChat}
+            chatsRetryKey={chatsRetryKey}
+            onRetryChats={onRetryChats}
             onOpenAskNoema={openAskNoema}
             askNoemaDisabled={!isAuthenticated}
           />
