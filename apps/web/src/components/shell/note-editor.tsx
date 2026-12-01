@@ -24,6 +24,7 @@ import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { SlashCommand } from "@/components/shell/editor/slash-command-extension"
+import { NotePropertiesPanel } from "@/components/shell/note-properties-panel"
 
 import "./note-editor.css"
 
@@ -36,13 +37,6 @@ type NoteEditorProps = {
 }
 
 const SAVE_DEBOUNCE_MS = 500
-
-function formatTimestamp(ms: number) {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(ms))
-}
 
 function NoteEditorSkeleton() {
   return (
@@ -351,16 +345,13 @@ function NoteEditorContent({
           </span>
         ) : null}
       </p>
+      <NotePropertiesPanel note={note} noteId={noteId} />
       <div
         className="note-editor-surface mt-5"
         onMouseDown={handleEditorSurfaceMouseDown}
       >
         <EditorContent editor={editor} className="note-editor-content" />
       </div>
-      <footer className="mt-auto shrink-0 pt-8 pb-2 font-sans text-xs text-muted-foreground">
-        Created {formatTimestamp(note._creationTime)} · Updated{" "}
-        {formatTimestamp(note.updatedAt)}
-      </footer>
     </article>
   )
 }
