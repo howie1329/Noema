@@ -11,7 +11,7 @@ import {
   useRouteContext,
 } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
-import { ConvexQueryClient } from "@convex-dev/react-query"
+import type { ConvexQueryClient } from "@convex-dev/react-query"
 import { ConvexProviderWithClerk } from "convex/react-clerk"
 import type { ConvexReactClient } from "convex/react"
 import { auth } from "@clerk/tanstack-react-start/server"

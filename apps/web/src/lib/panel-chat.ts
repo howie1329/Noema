@@ -13,8 +13,11 @@ export function panelChatIdForNote(
   if (!panelChatId || !focusedNoteId) {
     return null
   }
+  if (!(panelChatId in chatsById)) {
+    return null
+  }
   const chat = chatsById[panelChatId]
-  if (!chat || chat.noteId !== focusedNoteId) {
+  if (chat.noteId !== focusedNoteId) {
     return null
   }
   return panelChatId

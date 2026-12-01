@@ -70,8 +70,7 @@ function tabTitle(
   noteTitleById: Record<string, string>,
   chatTitleById: Record<string, string>,
 ): string {
-  const fixture = FIXTURE_ITEMS[itemId]
-  if (fixture) return fixture.title
+  if (itemId in FIXTURE_ITEMS) return FIXTURE_ITEMS[itemId].title
   if (itemId in noteTitleById) return noteTitleById[itemId] ?? "Untitled"
   if (itemId in chatTitleById) return chatTitleById[itemId] ?? "Untitled chat"
   return "Untitled"

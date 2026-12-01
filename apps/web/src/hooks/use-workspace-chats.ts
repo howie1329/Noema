@@ -18,10 +18,7 @@ export function useWorkspaceChats() {
     authLoading || (isAuthenticated && listResult === undefined)
 
   const chatsById = useMemo(() => {
-    const map: Record<Id<"chats">, Doc<"chats">> = {} as Record<
-      Id<"chats">,
-      Doc<"chats">
-    >
+    const map: Record<Id<"chats">, Doc<"chats">> = {}
     for (const chat of chats) {
       map[chat._id] = chat
     }
