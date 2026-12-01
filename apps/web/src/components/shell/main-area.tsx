@@ -61,6 +61,8 @@ type MainAreaProps = {
   chatPanelOpen: boolean
   onOpenChatPanel: () => void
   chatPanelOpenDisabled?: boolean
+  showBackToNote?: boolean
+  onBackToNote?: () => void
 }
 
 function tabTitle(
@@ -110,6 +112,8 @@ export function MainArea({
   chatPanelOpen,
   onOpenChatPanel,
   chatPanelOpenDisabled = false,
+  showBackToNote = false,
+  onBackToNote,
 }: MainAreaProps) {
   const canDeleteNote = Boolean(focusedNoteId) && !deleteNotePending
   const canDeleteChat = Boolean(focusedChatId) && !deleteChatPending
@@ -238,6 +242,18 @@ export function MainArea({
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-0.5">
+          {showBackToNote && onBackToNote ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="h-6 gap-1 px-1.5 text-muted-foreground"
+              onClick={onBackToNote}
+            >
+              <ChevronLeft className="size-3.5" />
+              Back to note
+            </Button>
+          ) : null}
           {!chatPanelOpen ? (
             <Button
               type="button"

@@ -156,8 +156,6 @@ export function WorkspaceShell() {
     [effectivePanelChatId, focusedChatId],
   )
 
-  const isChatExpanded = returnNoteId !== null && focusedChatId !== null
-
   const expandPanelChat = useCallback(() => {
     if (!effectivePanelChatId) return
     const chat = chatsById[effectivePanelChatId]
@@ -181,13 +179,6 @@ export function WorkspaceShell() {
     setChatOpen(true)
     setReturnNoteId(null)
   }, [focusedChatId, returnNoteId])
-
-  const panelChatExpansionRef = useRef({
-    collapseExpandedChat,
-    isChatExpanded,
-  })
-  panelChatExpansionRef.current.collapseExpandedChat = collapseExpandedChat
-  panelChatExpansionRef.current.isChatExpanded = isChatExpanded
 
   useEffect(() => {
     if (!returnNoteId) return
@@ -539,6 +530,8 @@ export function WorkspaceShell() {
           chatPanelOpen={chatOpen}
           onOpenChatPanel={openAskNoema}
           chatPanelOpenDisabled={!isAuthenticated}
+          showBackToNote={Boolean(returnNoteId && focusedChatId)}
+          onBackToNote={collapseExpandedChat}
         />
       </section>
       {chatOpen ? (
