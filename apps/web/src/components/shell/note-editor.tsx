@@ -251,10 +251,10 @@ function NoteEditorContent({
         aria-label="Note title"
       />
       <EditorContent editor={editor} className="note-editor-surface" />
-      <p className="mt-auto shrink-0 pt-8 text-[11px] text-muted-foreground">
+      <footer className="mt-auto shrink-0 border-t border-border/30 pt-6 pb-2 text-[11px] text-muted-foreground">
         Created {formatTimestamp(note._creationTime)} · Updated{" "}
         {formatTimestamp(note.updatedAt)}
-      </p>
+      </footer>
     </article>
   )
 }

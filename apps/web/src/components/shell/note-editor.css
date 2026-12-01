@@ -6,18 +6,14 @@
 .note-editor-article {
   flex: 1 1 auto;
   min-height: 100%;
+  padding-bottom: 1.5rem;
 }
 
 .note-editor-surface {
-  display: flex;
+  display: block;
+  /* Grow into leftover viewport on short notes; do not force body height. */
+  flex: 1 0 auto;
   min-height: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-}
-
-.note-editor-surface .note-tiptap-editor {
-  min-height: 100%;
-  flex: 1 1 auto;
 }
 
 .note-tiptap-editor {
