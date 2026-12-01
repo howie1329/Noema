@@ -19,6 +19,8 @@ Listens on **http://localhost:3001**.
 
 ## Env
 
+Put vars in `apps/server/.env.local` (loaded automatically by `pnpm dev` / `pnpm start`).
+
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `CONVEX_URL` | for `/chat` | Convex deployment URL |

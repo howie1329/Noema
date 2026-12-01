@@ -10,6 +10,7 @@
 
 import type * as chats from "../chats.js";
 import type * as health from "../health.js";
+import type * as lib_auth from "../lib/auth.js";
 import type * as messages from "../messages.js";
 import type * as notes from "../notes.js";
 import type * as users from "../users.js";
@@ -23,6 +24,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   chats: typeof chats;
   health: typeof health;
+  "lib/auth": typeof lib_auth;
   messages: typeof messages;
   notes: typeof notes;
   users: typeof users;
