@@ -1,0 +1,115 @@
+import { ConvexHttpClient } from "convex/browser"
+import { makeFunctionReference } from "convex/server"
+
+export type ChatDoc = {
+  _id: string
+  userId: string
+  title: string
+  pinned: boolean
+  modelId: string
+  updatedAt: number
+}
+
+export type MessageDoc = {
+  _id: string
+  chatId: string
+  userId: string
+  uiId: string
+  role: "system" | "user" | "assistant"
+  parts: unknown[]
+  metadata?: unknown
+  status: "streaming" | "done" | "error"
+  modelId?: string
+  errorText?: string
+  updatedAt: number
+}
+
+const getChat = makeFunctionReference<"query", { chatId: string }, ChatDoc | null>(
+  "chats:get",
+)
+
+const listMessages = makeFunctionReference<
+  "query",
+  { chatId: string; limit?: number },
+  MessageDoc[]
+>("messages:listByChat")
+
+const upsertMessage = makeFunctionReference<
+  "mutation",
+  {
+    chatId: string
+    uiId: string
+    role: "system" | "user" | "assistant"
+    parts: unknown[]
+    metadata?: unknown
+    status: "streaming" | "done" | "error"
+    modelId?: string
+    errorText?: string
+  },
+  string
+>("messages:upsert")
+
+const updateMessageByUiId = makeFunctionReference<
+  "mutation",
+  {
+    chatId: string
+    uiId: string
+    parts?: unknown[]
+    metadata?: unknown
+    status?: "streaming" | "done" | "error"
+    modelId?: string
+    errorText?: string
+  },
+  null
+>("messages:updateByUiId")
+
+export function createAuthedConvexClient(convexUrl: string, token: string) {
+  const client = new ConvexHttpClient(convexUrl)
+  client.setAuth(token)
+  return client
+}
+
+export async function loadChat(
+  client: ConvexHttpClient,
+  chatId: string,
+): Promise<ChatDoc | null> {
+  return await client.query(getChat, { chatId })
+}
+
+export async function loadMessages(
+  client: ConvexHttpClient,
+  chatId: string,
+): Promise<MessageDoc[]> {
+  return await client.query(listMessages, { chatId, limit: 200 })
+}
+
+export async function upsertChatMessage(
+  client: ConvexHttpClient,
+  args: {
+    chatId: string
+    uiId: string
+    role: "system" | "user" | "assistant"
+    parts: unknown[]
+    metadata?: unknown
+    status: "streaming" | "done" | "error"
+    modelId?: string
+    errorText?: string
+  },
+): Promise<string> {
+  return await client.mutation(upsertMessage, args)
+}
+
+export async function patchChatMessage(
+  client: ConvexHttpClient,
+  args: {
+    chatId: string
+    uiId: string
+    parts?: unknown[]
+    metadata?: unknown
+    status?: "streaming" | "done" | "error"
+    modelId?: string
+    errorText?: string
+  },
+): Promise<null> {
+  return await client.mutation(updateMessageByUiId, args)
+}

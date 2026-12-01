@@ -1,0 +1,49 @@
+import { api } from "@convex/_generated/api"
+import type { Doc, Id } from "@convex/_generated/dataModel"
+import { useConvexAuth, useQuery } from "convex/react"
+import { useMemo } from "react"
+
+const CHATS_PAGE = { numItems: 50, cursor: null } as const
+
+export function useWorkspaceChats() {
+  const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
+
+  const listResult = useQuery(
+    api.chats.list,
+    isAuthenticated ? { paginationOpts: CHATS_PAGE } : "skip",
+  )
+
+  const chats = listResult?.page ?? []
+  const isLoading =
+    authLoading || (isAuthenticated && listResult === undefined)
+
+  const chatsById = useMemo(() => {
+    const map: Record<Id<"chats">, Doc<"chats">> = {} as Record<
+      Id<"chats">,
+      Doc<"chats">
+    >
+    for (const chat of chats) {
+      map[chat._id] = chat
+    }
+    return map
+  }, [chats])
+
+  return {
+    chats,
+    chatsById,
+    isLoading,
+    isEmpty: isAuthenticated && !isLoading && chats.length === 0,
+  }
+}
+
+export function useChatMessages(chatId: Id<"chats"> | null) {
+  const { isAuthenticated } = useConvexAuth()
+  const messages = useQuery(
+    api.messages.listByChat,
+    isAuthenticated && chatId ? { chatId, limit: 200 } : "skip",
+  )
+  return {
+    messages: messages ?? [],
+    isLoading: isAuthenticated && chatId !== null && messages === undefined,
+  }
+}
