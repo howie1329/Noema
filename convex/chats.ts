@@ -21,6 +21,7 @@ const chatDoc = v.object({
   title: v.string(),
   pinned: v.boolean(),
   modelId: v.string(),
+  noteId: v.optional(v.id("notes")),
   updatedAt: v.number(),
 })
 
@@ -42,6 +43,18 @@ async function requireOwnedChat(
     throw new Error("Chat not found")
   }
   return chat
+}
+
+async function requireOwnedNote(
+  ctx: QueryCtx | MutationCtx,
+  noteId: Doc<"notes">["_id"],
+  userId: Doc<"users">["_id"],
+): Promise<Doc<"notes">> {
+  const note = await ctx.db.get("notes", noteId)
+  if (!note || note.userId !== userId) {
+    throw new Error("Note not found")
+  }
+  return note
 }
 
 async function deleteMessagesForChat(
@@ -78,6 +91,31 @@ export const list = query({
   },
 })
 
+export const listByNote = query({
+  args: {
+    noteId: v.id("notes"),
+    limit: v.optional(v.number()),
+  },
+  returns: v.array(chatDoc),
+  handler: async (ctx, args) => {
+    const user = await getCurrentUserIfExists(ctx)
+    if (!user) {
+      return []
+    }
+    try {
+      await requireOwnedNote(ctx, args.noteId, user._id)
+    } catch {
+      return []
+    }
+    const limit = Math.min(Math.max(args.limit ?? 50, 1), 100)
+    return await ctx.db
+      .query("chats")
+      .withIndex("by_noteId_and_updatedAt", (q) => q.eq("noteId", args.noteId))
+      .order("desc")
+      .take(limit)
+  },
+})
+
 export const get = query({
   args: { chatId: v.id("chats") },
   returns: v.union(chatDoc, v.null()),
@@ -98,16 +136,21 @@ export const create = mutation({
   args: {
     title: v.optional(v.string()),
     modelId: v.optional(v.string()),
+    noteId: v.optional(v.id("notes")),
   },
   returns: v.id("chats"),
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
+    if (args.noteId !== undefined) {
+      await requireOwnedNote(ctx, args.noteId, user._id)
+    }
     const now = Date.now()
     return await ctx.db.insert("chats", {
       userId: user._id,
       title: args.title ?? "New chat",
       pinned: false,
       modelId: args.modelId ?? DEFAULT_MODEL_ID,
+      noteId: args.noteId,
       updatedAt: now,
     })
   },

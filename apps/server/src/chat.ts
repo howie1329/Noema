@@ -11,10 +11,32 @@ import {
   createAuthedConvexClient,
   loadChat,
   loadMessages,
+  loadNote,
   patchChatMessage,
   upsertChatMessage,
   type MessageDoc,
 } from "./convex.js"
+
+const NOTE_BODY_MAX = 8_000
+
+function truncateNoteBody(body: string): string {
+  if (body.length <= NOTE_BODY_MAX) return body
+  return `${body.slice(0, NOTE_BODY_MAX)}\n\n[…truncated]`
+}
+
+function buildNoteContextMessage(note: {
+  title: string
+  body: string
+}): string {
+  return [
+    `The user is chatting in the context of their note "${note.title.trim() || "Untitled"}".`,
+    "Use the note below when it helps answer their question.",
+    "",
+    "---",
+    "",
+    truncateNoteBody(note.body),
+  ].join("\n")
+}
 import { getDefaultModelId, isKnownModelId } from "./models.js"
 
 type ChatRequestBody = {
@@ -123,9 +145,25 @@ export async function handleChatPost(args: {
     incomingMessage,
   ]
 
+  let noteContext: string | null = null
+  if (chat.noteId) {
+    const note = await loadNote(client, chat.noteId)
+    if (note) {
+      noteContext = buildNoteContextMessage(note)
+    }
+  }
+
+  const modelMessages = await convertToModelMessages(uiMessages)
+  if (noteContext) {
+    modelMessages.unshift({
+      role: "system",
+      content: noteContext,
+    })
+  }
+
   const result = streamText({
     model: modelId,
-    messages: await convertToModelMessages(uiMessages),
+    messages: modelMessages,
   })
 
   // Ensure persistence completes even if the browser disconnects.

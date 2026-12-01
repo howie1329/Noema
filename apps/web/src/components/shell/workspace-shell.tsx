@@ -65,6 +65,7 @@ export function WorkspaceShell() {
   } = useWorkspaceNotes()
   const {
     chats,
+    chatsById,
     chatTitleById,
     isLoading: chatsLoading,
     isEmpty: chatsEmpty,
@@ -160,28 +161,45 @@ export function WorkspaceShell() {
     }
   }, [createNoteMutation, isAuthenticated, isCreatingNote])
 
-  const createChat = useCallback(async () => {
-    if (isCreatingChat) return
-    if (!isAuthenticated) {
-      toastConvexError("Couldn't create chat", new Error("Not signed in to Convex"))
-      return
-    }
-    setIsCreatingChat(true)
-    try {
-      const chatId = await createChatMutation({
-        title: DEFAULT_NEW_CHAT_TITLE,
-      })
-      setPendingChatFocusId(chatId)
-      setActiveChatId(chatId)
-      setMode("chats")
-      setFocusedId(chatId)
-      setChatOpen(false)
-    } catch (error) {
-      toastConvexError("Couldn't create chat", error)
-    } finally {
-      setIsCreatingChat(false)
-    }
-  }, [createChatMutation, isAuthenticated, isCreatingChat])
+  const createChat = useCallback(
+    async (options?: { noteId?: Id<"notes"> }) => {
+      if (isCreatingChat) return
+      if (!isAuthenticated) {
+        toastConvexError(
+          "Couldn't create chat",
+          new Error("Not signed in to Convex"),
+        )
+        return
+      }
+      setIsCreatingChat(true)
+      try {
+        const chatId = await createChatMutation({
+          title: DEFAULT_NEW_CHAT_TITLE,
+          noteId: options?.noteId,
+        })
+        if (options?.noteId) {
+          setActiveChatId(chatId)
+          setChatOpen(true)
+        } else {
+          setPendingChatFocusId(chatId)
+          setActiveChatId(chatId)
+          setMode("chats")
+          setFocusedId(chatId)
+          setChatOpen(false)
+        }
+      } catch (error) {
+        toastConvexError("Couldn't create chat", error)
+      } finally {
+        setIsCreatingChat(false)
+      }
+    },
+    [createChatMutation, isAuthenticated, isCreatingChat],
+  )
+
+  const createNoteChat = useCallback(async () => {
+    if (!focusedNoteId) return
+    await createChat({ noteId: focusedNoteId })
+  }, [createChat, focusedNoteId])
 
   const deleteNote = useCallback(
     async (noteId: Id<"notes">) => {
@@ -297,6 +315,40 @@ export function WorkspaceShell() {
     setChatOpen(false)
   }, [])
 
+  const selectChatInPanel = useCallback((chatId: Id<"chats">) => {
+    setActiveChatId(chatId)
+    setChatOpen(true)
+  }, [])
+
+  const clearPanelChat = useCallback(() => {
+    setActiveChatId(null)
+  }, [])
+
+  const openAskNoema = useCallback(() => {
+    if (!isAuthenticated) {
+      toastConvexError(
+        "Couldn't open Ask Noema",
+        new Error("Not signed in to Convex"),
+      )
+      return
+    }
+    setChatOpen(true)
+    if (focusedNoteId) {
+      const current = activeChatId ? chatsById[activeChatId] : undefined
+      if (current?.noteId && current.noteId !== focusedNoteId) {
+        setActiveChatId(null)
+      }
+    }
+  }, [activeChatId, chatsById, focusedNoteId, isAuthenticated])
+
+  useEffect(() => {
+    if (!focusedNoteId || !activeChatId) return
+    const chat = chatsById[activeChatId]
+    if (chat?.noteId && chat.noteId !== focusedNoteId) {
+      setActiveChatId(null)
+    }
+  }, [activeChatId, chatsById, focusedNoteId])
+
   const selectTab = useCallback((itemId: string) => {
     setFocusedId(itemId)
     if (isChatId(itemId, chatTitleById, chats)) {
@@ -355,9 +407,6 @@ export function WorkspaceShell() {
   const focusedNoteTitle = focusedNoteId
     ? noteTitleById[focusedNoteId]
     : undefined
-  const focusedChatTitle = focusedChatId
-    ? chatTitleById[focusedChatId]
-    : undefined
 
   return (
     <div className="shell-unified-window flex h-dvh w-full min-w-0">
@@ -385,8 +434,10 @@ export function WorkspaceShell() {
             chatsEmpty={chatsEmpty}
             focusedChatId={focusedChatId}
             onSelectChat={selectChat}
-            onCreateChat={createChat}
+            onCreateChat={() => createChat()}
             createChatPending={isCreatingChat}
+            onOpenAskNoema={openAskNoema}
+            askNoemaDisabled={!isAuthenticated}
           />
         </aside>
       ) : null}
@@ -412,15 +463,24 @@ export function WorkspaceShell() {
           deleteNotePending={isDeletingNote}
           onDeleteChat={deleteChat}
           deleteChatPending={isDeletingChat}
+          chatPanelOpen={chatOpen}
+          onOpenChatPanel={openAskNoema}
+          chatPanelOpenDisabled={!isAuthenticated}
         />
       </section>
       {chatOpen ? (
         <ChatPanel
-          focusedItem={focusedItem}
+          focusedNoteId={focusedNoteId}
           focusedNoteTitle={focusedNoteTitle}
-          activeChatId={activeChatId ?? focusedChatId}
-          chatTitle={focusedChatTitle}
+          panelChatId={activeChatId}
+          panelChatTitle={
+            activeChatId ? chatTitleById[activeChatId] : undefined
+          }
           onClose={() => setChatOpen(false)}
+          onSelectChatInPanel={selectChatInPanel}
+          onCreateNoteChat={createNoteChat}
+          createNoteChatPending={isCreatingChat}
+          onClearPanelChat={clearPanelChat}
         />
       ) : null}
     </div>

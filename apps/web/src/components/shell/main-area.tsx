@@ -7,6 +7,7 @@ import {
   PanelRightOpen,
   Share2,
   Star,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react"
@@ -25,7 +26,6 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import type { Id } from "@convex/_generated/dataModel"
 
-import { ChatStub } from "@/components/shell/chat-stub"
 import { ChatView } from "@/components/shell/chat-view"
 import { NoteFixture } from "@/components/shell/note-fixture"
 import { NotesLibraryEmpty } from "@/components/shell/notes-library-empty"
@@ -61,6 +61,9 @@ type MainAreaProps = {
   deleteNotePending: boolean
   onDeleteChat: (chatId: Id<"chats">) => void
   deleteChatPending: boolean
+  chatPanelOpen: boolean
+  onOpenChatPanel: () => void
+  chatPanelOpenDisabled?: boolean
 }
 
 function tabTitle(
@@ -100,6 +103,9 @@ export function MainArea({
   deleteNotePending,
   onDeleteChat,
   deleteChatPending,
+  chatPanelOpen,
+  onOpenChatPanel,
+  chatPanelOpenDisabled = false,
 }: MainAreaProps) {
   const canDeleteNote = Boolean(focusedNoteId) && !deleteNotePending
   const canDeleteChat = Boolean(focusedChatId) && !deleteChatPending
@@ -215,6 +221,19 @@ export function MainArea({
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-0.5">
+          {!chatPanelOpen ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="size-6 text-violet-600 dark:text-violet-400"
+              aria-label="Open Ask Noema"
+              disabled={chatPanelOpenDisabled}
+              onClick={() => onOpenChatPanel()}
+            >
+              <Sparkles className="size-3.5" />
+            </Button>
+          ) : null}
           {focusedNoteId && noteSaveStatus ? (
             <Badge
               variant="secondary"
@@ -319,11 +338,6 @@ export function MainArea({
           <ChatView
             className="min-h-0 flex-1"
             chatId={focusedChatId}
-          />
-        ) : focusedItem.kind === "chat" ? (
-          <ChatStub
-            title={focusedItem.title}
-            preview={focusedItem.preview}
           />
         ) : (
           <NoteFixture item={focusedItem} />

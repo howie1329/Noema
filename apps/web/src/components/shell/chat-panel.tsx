@@ -1,9 +1,17 @@
 import { useAuth } from "@clerk/tanstack-react-start"
-import type { Id } from "@convex/_generated/dataModel"
+import type { Doc, Id } from "@convex/_generated/dataModel"
 import { useChat } from "@ai-sdk/react"
 import { DefaultChatTransport, type UIMessage } from "ai"
 import { useConvexAuth } from "convex/react"
-import { ArrowUp, Mic, Plus, Sparkles, X } from "lucide-react"
+import {
+  ArrowUp,
+  Loader2,
+  MessageSquare,
+  Mic,
+  Plus,
+  Sparkles,
+  X,
+} from "lucide-react"
 import {
   useEffect,
   useMemo,
@@ -17,24 +25,200 @@ import { Button } from "@workspace/ui/components/button"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { useChatMessages } from "@/hooks/use-workspace-chats"
-import { docsToUiMessages, textFromParts } from "@/lib/chat-messages"
 import {
-  FIXTURE_CHAT_SUGGESTIONS,
-  getFixtureChatMessages,
-  type FixtureItem,
-} from "@/lib/shell-fixtures"
+  useChatMessages,
+  useNoteChats,
+} from "@/hooks/use-workspace-chats"
+import { docsToUiMessages, textFromParts } from "@/lib/chat-messages"
+import { FIXTURE_CHAT_SUGGESTIONS } from "@/lib/shell-fixtures"
 import { toastConvexError } from "@/lib/toast-convex-error"
 
 const AGENT_URL = import.meta.env.VITE_AGENT_URL ?? "http://localhost:3001"
 
 type ChatPanelProps = {
-  focusedItem: FixtureItem
+  focusedNoteId: Id<"notes"> | null
   focusedNoteTitle?: string
-  activeChatId?: Id<"chats"> | null
-  chatTitle?: string
+  panelChatId: Id<"chats"> | null
+  panelChatTitle?: string
   className?: string
   onClose?: () => void
+  onSelectChatInPanel: (chatId: Id<"chats">) => void
+  onCreateNoteChat: () => void
+  createNoteChatPending: boolean
+  onClearPanelChat: () => void
+}
+
+export function ChatPanel({
+  focusedNoteId,
+  focusedNoteTitle,
+  panelChatId,
+  panelChatTitle,
+  className,
+  onClose,
+  onSelectChatInPanel,
+  onCreateNoteChat,
+  createNoteChatPending,
+  onClearPanelChat,
+}: ChatPanelProps) {
+  const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
+
+  const scopeLabel = focusedNoteTitle
+    ? `Scoped to ${focusedNoteTitle}`
+    : panelChatTitle
+      ? panelChatTitle
+      : "Workspace"
+
+  const panelShell = (children: React.ReactNode) => (
+    <aside
+      className={cn(
+        "shell-pane-glass-inset flex w-[min(22rem,30vw)] shrink-0 flex-col text-xs",
+        className,
+      )}
+    >
+      <ChatHeader scopeLabel={scopeLabel} onClose={onClose} />
+      {children}
+    </aside>
+  )
+
+  if (authLoading) {
+    return panelShell(
+      <p className="px-2.5 py-3 text-muted-foreground">Connecting…</p>,
+    )
+  }
+
+  if (!isAuthenticated) {
+    return panelShell(
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-8 text-center">
+        <Sparkles className="size-4 text-violet-600 dark:text-violet-400" />
+        <p className="text-muted-foreground">
+          Sign in to ask Noema and save chats.
+        </p>
+      </div>,
+    )
+  }
+
+  if (panelChatId) {
+    return (
+      <LiveChatPanel
+        chatId={panelChatId}
+        scopeLabel={scopeLabel}
+        className={className}
+        onClose={onClose}
+        onBack={focusedNoteId ? onClearPanelChat : undefined}
+      />
+    )
+  }
+
+  if (focusedNoteId) {
+    return (
+      <NoteChatPicker
+        noteId={focusedNoteId}
+        noteTitle={focusedNoteTitle ?? "Untitled"}
+        className={className}
+        onClose={onClose}
+        onSelectChat={onSelectChatInPanel}
+        onCreateChat={onCreateNoteChat}
+        createPending={createNoteChatPending}
+      />
+    )
+  }
+
+  return panelShell(
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-8 text-center">
+      <p className="text-muted-foreground">
+        Open a note, or pick a chat from the Chats tab.
+      </p>
+    </div>,
+  )
+}
+
+function NoteChatPicker({
+  noteId,
+  noteTitle,
+  className,
+  onClose,
+  onSelectChat,
+  onCreateChat,
+  createPending,
+}: {
+  noteId: Id<"notes">
+  noteTitle: string
+  className?: string
+  onClose?: () => void
+  onSelectChat: (chatId: Id<"chats">) => void
+  onCreateChat: () => void
+  createPending: boolean
+}) {
+  const { chats, isLoading } = useNoteChats(noteId)
+
+  return (
+    <aside
+      className={cn(
+        "shell-pane-glass-inset flex w-[min(22rem,30vw)] shrink-0 flex-col text-xs",
+        className,
+      )}
+    >
+      <ChatHeader scopeLabel={`Scoped to ${noteTitle}`} onClose={onClose} />
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="flex flex-col gap-1 px-2.5 py-3">
+          {isLoading ? (
+            <p className="flex items-center gap-2 px-1 py-1 text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              Loading chats…
+            </p>
+          ) : null}
+          {!isLoading && chats.length === 0 ? (
+            <p className="px-1 py-1 text-muted-foreground">
+              No chats on this note yet.
+            </p>
+          ) : null}
+          {chats.map((chat) => (
+            <NoteChatRow
+              key={chat._id}
+              chat={chat}
+              onSelect={() => onSelectChat(chat._id)}
+            />
+          ))}
+        </div>
+      </ScrollArea>
+      <div className="shrink-0 border-t border-border/40 p-2.5">
+        <Button
+          type="button"
+          size="sm"
+          className="w-full"
+          disabled={createPending}
+          onClick={() => onCreateChat()}
+        >
+          {createPending ? (
+            <Loader2 className="size-3.5 animate-spin" aria-hidden />
+          ) : (
+            <MessageSquare className="size-3.5" aria-hidden />
+          )}
+          {createPending ? "Creating…" : "New chat"}
+        </Button>
+      </div>
+    </aside>
+  )
+}
+
+function NoteChatRow({
+  chat,
+  onSelect,
+}: {
+  chat: Doc<"chats">
+  onSelect: () => void
+}) {
+  const title = chat.title.trim() || "Untitled chat"
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted/60"
+    >
+      <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 truncate text-xs">{title}</span>
+    </button>
+  )
 }
 
 function LiveChatPanel({
@@ -42,11 +226,13 @@ function LiveChatPanel({
   scopeLabel,
   className,
   onClose,
+  onBack,
 }: {
   chatId: Id<"chats">
   scopeLabel: string
   className?: string
   onClose?: () => void
+  onBack?: () => void
 }) {
   const { getToken } = useAuth()
   const { messages: storedMessages, isLoading: messagesLoading } =
@@ -118,19 +304,22 @@ function LiveChatPanel({
         className,
       )}
     >
-      <ChatHeader scopeLabel={scopeLabel} onClose={onClose} />
+      <ChatHeader
+        scopeLabel={scopeLabel}
+        onClose={onClose}
+        onBack={onBack}
+      />
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-3 px-2.5 py-3">
           {messagesLoading && messages.length === 0 ? (
-            <p className="text-[11px] text-muted-foreground">Loading…</p>
+            <p className="text-muted-foreground">Loading…</p>
           ) : null}
           {messages.map((message) => (
             <MessageBubble key={message.id} message={message} />
           ))}
           {!messagesLoading && messages.length === 0 ? (
-            <p className="text-[11px] text-muted-foreground">
-              Ask anything. Replies stream from the agent server and save to
-              Convex.
+            <p className="text-muted-foreground">
+              Ask about this note. Replies save to Convex.
             </p>
           ) : null}
         </div>
@@ -149,130 +338,32 @@ function LiveChatPanel({
   )
 }
 
-function FixtureChatPanel({
-  focusedItem,
-  scopeLabel,
-  className,
-  onClose,
-}: {
-  focusedItem: FixtureItem
-  scopeLabel: string
-  className?: string
-  onClose?: () => void
-}) {
-  const messages = getFixtureChatMessages(focusedItem.title)
-  return (
-    <aside
-      className={cn(
-        "shell-pane-glass-inset flex w-[min(22rem,30vw)] shrink-0 flex-col text-xs",
-        className,
-      )}
-    >
-      <ChatHeader scopeLabel={scopeLabel} onClose={onClose} />
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-3 px-2.5 py-3">
-          {messages.map((message) => (
-            <div
-              key={message.id}
-              className={cn(
-                "max-w-[95%] text-xs leading-relaxed",
-                message.role === "user"
-                  ? "ml-auto rounded-2xl rounded-br-md bg-foreground/8 px-3 py-2 text-foreground dark:bg-white/10"
-                  : "text-foreground/90",
-              )}
-            >
-              {message.role === "assistant" ? (
-                <span className="mb-1 block text-[10px] font-medium text-muted-foreground">
-                  Noema
-                </span>
-              ) : null}
-              {message.content}
-            </div>
-          ))}
-          <p className="text-[11px] text-muted-foreground">
-            Use + → New Chat in the sidebar to start a conversation.
-          </p>
-        </div>
-      </ScrollArea>
-      <ChatComposer
-        input=""
-        onInputChange={() => {}}
-        onSubmit={(event) => event.preventDefault()}
-        busy
-        readOnly
-        suggestions={FIXTURE_CHAT_SUGGESTIONS}
-      />
-    </aside>
-  )
-}
-
-export function ChatPanel({
-  focusedItem,
-  focusedNoteTitle,
-  activeChatId = null,
-  chatTitle,
-  className,
-  onClose,
-}: ChatPanelProps) {
-  const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
-
-  const scopeLabel = focusedNoteTitle
-    ? `Scoped to ${focusedNoteTitle}`
-    : chatTitle
-      ? chatTitle
-      : focusedItem.kind === "note"
-        ? `Scoped to ${focusedItem.title}`
-        : "Noema"
-
-  if (authLoading) {
-    return (
-      <aside
-        className={cn(
-          "shell-pane-glass-inset w-[min(22rem,30vw)] shrink-0 text-xs",
-          className,
-        )}
-      >
-        <ChatHeader scopeLabel={scopeLabel} onClose={onClose} />
-        <p className="px-2.5 py-3 text-[11px] text-muted-foreground">
-          Connecting…
-        </p>
-      </aside>
-    )
-  }
-
-  if (!isAuthenticated || !activeChatId) {
-    return (
-      <FixtureChatPanel
-        focusedItem={focusedItem}
-        scopeLabel={scopeLabel}
-        className={className}
-        onClose={onClose}
-      />
-    )
-  }
-
-  return (
-    <LiveChatPanel
-      chatId={activeChatId}
-      scopeLabel={scopeLabel}
-      className={className}
-      onClose={onClose}
-    />
-  )
-}
-
 function ChatHeader({
   scopeLabel,
   onClose,
+  onBack,
 }: {
   scopeLabel: string
   onClose?: () => void
+  onBack?: () => void
 }) {
   return (
     <>
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-border/40 px-2.5">
         <Sparkles className="size-3.5 shrink-0 text-violet-600 dark:text-violet-400" />
         <span className="min-w-0 flex-1 truncate font-medium">Ask Noema</span>
+        {onBack ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="size-6 text-muted-foreground"
+            onClick={onBack}
+            aria-label="Back to note chats"
+          >
+            <MessageSquare className="size-3" />
+          </Button>
+        ) : null}
         {onClose ? (
           <Button
             type="button"
@@ -324,7 +415,6 @@ function ChatComposer({
   onInputChange,
   onSubmit,
   busy,
-  readOnly,
   suggestions,
   onSuggestion,
 }: {
@@ -332,7 +422,6 @@ function ChatComposer({
   onInputChange: (value: string) => void
   onSubmit: (event: FormEvent) => void
   busy: boolean
-  readOnly?: boolean
   suggestions: readonly string[]
   onSuggestion?: (label: string) => void
 }) {
@@ -343,7 +432,7 @@ function ChatComposer({
           <button
             key={label}
             type="button"
-            disabled={readOnly || busy}
+            disabled={busy}
             onClick={() => onSuggestion?.(label)}
             className="rounded-full border border-border/60 bg-background/50 px-2 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground disabled:opacity-50"
           >
@@ -368,10 +457,8 @@ function ChatComposer({
         <input
           value={input}
           onChange={(event) => onInputChange(event.target.value)}
-          readOnly={readOnly}
-          disabled={readOnly}
           placeholder="Chat, delegate, or search…"
-          className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/80 disabled:opacity-60"
+          className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/80"
         />
         <Button
           type="button"
@@ -388,7 +475,7 @@ function ChatComposer({
           size="icon-xs"
           className="size-6 shrink-0 rounded-full"
           aria-label="Send"
-          disabled={readOnly || busy || !input.trim()}
+          disabled={busy || !input.trim()}
         >
           <ArrowUp className="size-3" />
         </Button>

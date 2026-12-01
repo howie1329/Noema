@@ -36,10 +36,12 @@ export default defineSchema({
     title: v.string(),
     pinned: v.boolean(),
     modelId: v.string(),
+    noteId: v.optional(v.id("notes")),
     updatedAt: v.number(),
   })
     .index("by_userId", ["userId"])
-    .index("by_userId_and_updatedAt", ["userId", "updatedAt"]),
+    .index("by_userId_and_updatedAt", ["userId", "updatedAt"])
+    .index("by_noteId_and_updatedAt", ["noteId", "updatedAt"]),
   messages: defineTable({
     chatId: v.id("chats"),
     userId: v.id("users"),

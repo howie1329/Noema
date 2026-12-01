@@ -45,6 +45,18 @@ export function useWorkspaceChats() {
   }
 }
 
+export function useNoteChats(noteId: Id<"notes"> | null) {
+  const { isAuthenticated } = useConvexAuth()
+  const chats = useQuery(
+    api.chats.listByNote,
+    isAuthenticated && noteId ? { noteId, limit: 50 } : "skip",
+  )
+  return {
+    chats: chats ?? [],
+    isLoading: isAuthenticated && noteId !== null && chats === undefined,
+  }
+}
+
 export function useChatMessages(chatId: Id<"chats"> | null) {
   const { isAuthenticated } = useConvexAuth()
   const messages = useQuery(

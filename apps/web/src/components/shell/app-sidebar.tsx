@@ -85,6 +85,8 @@ type AppSidebarProps = {
   onSelectChat: (chatId: Id<"chats">) => void
   onCreateChat: () => void
   createChatPending: boolean
+  onOpenAskNoema: () => void
+  askNoemaDisabled?: boolean
 }
 
 function SidebarItemRow({
@@ -371,6 +373,8 @@ export function AppSidebar({
   onSelectChat,
   onCreateChat,
   createChatPending,
+  onOpenAskNoema,
+  askNoemaDisabled = false,
 }: AppSidebarProps) {
   const { signOut } = useClerk()
   const navigate = useNavigate()
@@ -496,6 +500,9 @@ export function AppSidebar({
             <SidebarMenuItem>
               <SidebarMenuButton
                 size="sm"
+                isActive={false}
+                disabled={askNoemaDisabled}
+                onClick={() => onOpenAskNoema()}
                 render={<button type="button" />}
                 className="rounded-md px-2 [&_svg]:size-3.5"
               >
