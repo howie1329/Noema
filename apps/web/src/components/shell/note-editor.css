@@ -1,6 +1,11 @@
 .note-editor-scroll [data-slot="scroll-area-viewport"] {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+}
+
+.note-editor-scroll [data-slot="scroll-area-viewport"] > * {
+  width: 100%;
 }
 
 .note-editor-article {

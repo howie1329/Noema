@@ -1,9 +1,7 @@
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
   Ellipsis,
-  Loader2,
   PanelRightOpen,
   Share2,
   Star,
@@ -13,7 +11,6 @@ import {
 } from "lucide-react"
 import { useEffect, useState } from "react"
 
-import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   DropdownMenu,
@@ -80,6 +77,13 @@ function tabTitle(
 
 function isFixtureItemId(itemId: string): boolean {
   return itemId in FIXTURE_ITEMS
+}
+
+function isNoteTabItem(
+  itemId: string,
+  noteTitleById: Record<string, string>,
+): boolean {
+  return itemId in noteTitleById
 }
 
 export function MainArea({
@@ -176,17 +180,30 @@ export function MainArea({
                 )
                 const isActive = tab.itemId === focusedId
                 const canClose = openTabs.length > 1
+                const isNoteTab = isNoteTabItem(tab.itemId, noteTitleById)
+                const tabIsSaving =
+                  isActive &&
+                  isNoteTab &&
+                  tab.itemId === focusedId &&
+                  Boolean(focusedNoteId) &&
+                  noteSaveStatus === "saving"
 
                 return (
                   <div
                     key={tab.id}
                     className={cn(
-                      "group flex h-6 max-w-[8.5rem] shrink-0 items-center gap-0.5 rounded-full border px-2 text-[11px]",
+                      "group relative flex h-7 max-w-[10rem] shrink-0 items-center gap-1.5 border px-2.5 text-[11px]",
                       isActive
-                        ? "border-border bg-muted font-medium text-foreground"
-                        : "border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground",
+                        ? "-mb-px rounded-t-md border-border/80 border-b-background bg-background font-medium text-foreground shadow-[inset_0_-2px_0_0_hsl(var(--foreground)/0.85)]"
+                        : "rounded-md border-transparent text-muted-foreground hover:bg-muted/35 hover:text-foreground",
                     )}
                   >
+                    {tabIsSaving ? (
+                      <span
+                        className="size-1.5 shrink-0 rounded-full bg-amber-500"
+                        aria-label="Saving"
+                      />
+                    ) : null}
                     <button
                       type="button"
                       className="min-w-0 truncate text-left"
@@ -226,7 +243,7 @@ export function MainArea({
               type="button"
               variant="ghost"
               size="icon-xs"
-              className="size-6 text-violet-600 dark:text-violet-400"
+              className="size-6 text-violet-600 hover:bg-violet-500/10 hover:text-violet-600 dark:text-violet-400 dark:hover:text-violet-400"
               aria-label="Open Ask Noema"
               disabled={chatPanelOpenDisabled}
               onClick={() => onOpenChatPanel()}
@@ -234,29 +251,10 @@ export function MainArea({
               <Sparkles className="size-3.5" />
             </Button>
           ) : null}
-          {focusedNoteId && noteSaveStatus ? (
-            <Badge
-              variant="secondary"
-              className="hidden h-5 gap-1 px-1.5 text-[11px] font-normal sm:inline-flex"
-              aria-live="polite"
-            >
-              {noteSaveStatus === "saving" ? (
-                <>
-                  <Loader2 className="size-3 animate-spin" aria-hidden />
-                  Saving
-                </>
-              ) : (
-                <>
-                  <Check className="size-3" aria-hidden />
-                  Saved
-                </>
-              )}
-            </Badge>
-          ) : null}
           <Button
             variant="ghost"
             size="icon-xs"
-            className="size-6 text-muted-foreground"
+            className="size-6 text-muted-foreground/55 hover:text-muted-foreground"
             aria-label="Share"
             disabled
           >
@@ -265,7 +263,7 @@ export function MainArea({
           <Button
             variant="ghost"
             size="icon-xs"
-            className="size-6 text-muted-foreground"
+            className="size-6 text-muted-foreground/55 hover:text-muted-foreground"
             aria-label="Favorite"
             disabled
           >
@@ -279,7 +277,7 @@ export function MainArea({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  className="size-6 text-muted-foreground data-popup-open:bg-muted/60"
+                  className="size-6 text-muted-foreground/55 hover:text-muted-foreground data-popup-open:bg-muted/60"
                   aria-label="More options"
                   disabled={!moreMenuEnabled}
                 />

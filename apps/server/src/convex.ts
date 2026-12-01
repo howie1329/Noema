@@ -64,6 +64,12 @@ const upsertMessage = makeFunctionReference<
   string
 >("messages:upsert")
 
+const updateChat = makeFunctionReference<
+  "mutation",
+  { chatId: string; title?: string },
+  null
+>("chats:update")
+
 const updateMessageByUiId = makeFunctionReference<
   "mutation",
   {
@@ -134,4 +140,14 @@ export async function patchChatMessage(
   },
 ): Promise<null> {
   return await client.mutation(updateMessageByUiId, args)
+}
+
+export async function patchChatTitle(
+  client: ConvexHttpClient,
+  args: { chatId: string; title: string },
+): Promise<null> {
+  return await client.mutation(updateChat, {
+    chatId: args.chatId,
+    title: args.title,
+  })
 }

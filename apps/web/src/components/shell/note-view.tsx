@@ -12,6 +12,8 @@ import {
 } from "@workspace/ui/components/empty"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { Skeleton } from "@workspace/ui/components/skeleton"
+import { CONTENT_COLUMN_CLASS } from "@/lib/content-layout"
+import { cn } from "@workspace/ui/lib/utils"
 
 type NoteViewProps = {
   noteId: Id<"notes">
@@ -26,7 +28,7 @@ function formatTimestamp(ms: number) {
 
 function NoteViewSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-[720px] space-y-4 px-5 py-5">
+    <div className={cn("space-y-4 pb-5 pt-7", CONTENT_COLUMN_CLASS)}>
       <Skeleton className="h-9 w-2/3 max-w-md" />
       <Skeleton className="h-4 w-full" />
       <Skeleton className="h-4 w-full" />
@@ -68,7 +70,7 @@ export function NoteView({ noteId }: NoteViewProps) {
 
   return (
     <ScrollArea className="h-full min-h-0 flex-1">
-      <article className="mx-auto w-full max-w-[720px] px-5 py-5">
+      <article className={cn("pb-5 pt-7", CONTENT_COLUMN_CLASS)}>
         <h1 className="prose-noema-heading text-[1.875rem] leading-[1.2] text-foreground">
           {note.title.trim() || "Untitled"}
         </h1>

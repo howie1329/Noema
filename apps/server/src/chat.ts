@@ -16,6 +16,7 @@ import {
   upsertChatMessage,
   type MessageDoc,
 } from "./convex.js"
+import { autoTitleChatOnFirstUserMessage } from "./chat-titles.js"
 import { getDefaultModelId, isKnownModelId } from "./models.js"
 
 const NOTE_BODY_MAX = 8_000
@@ -122,6 +123,7 @@ export async function handleChatPost(args: {
   const withoutDup = previous.filter(
     (row) => row.uiId !== incomingMessage.id && row.role !== "system",
   )
+  const isFirstUserMessage = withoutDup.length === 0
 
   await upsertChatMessage(client, {
     chatId,
@@ -131,6 +133,15 @@ export async function handleChatPost(args: {
     metadata: incomingMessage.metadata,
     status: "done",
   })
+
+  if (isFirstUserMessage) {
+    void autoTitleChatOnFirstUserMessage({
+      client,
+      chatId,
+      modelId,
+      userParts: incomingMessage.parts,
+    })
+  }
 
   const assistantUiId = generateId()
   await upsertChatMessage(client, {

@@ -7,7 +7,7 @@ import { EditorContent, useEditor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
 import { useConvexAuth, useMutation, useQuery } from "convex/react"
 import { FileQuestion } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import {
   Empty,
@@ -18,6 +18,8 @@ import {
 } from "@workspace/ui/components/empty"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { Skeleton } from "@workspace/ui/components/skeleton"
+import { CONTENT_COLUMN_CLASS } from "@/lib/content-layout"
+import { countWords, formatEditedAgo } from "@/lib/note-meta"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -44,7 +46,12 @@ function formatTimestamp(ms: number) {
 
 function NoteEditorSkeleton() {
   return (
-    <div className="note-editor-article mx-auto w-full max-w-[720px] space-y-4 px-5 py-5">
+    <div
+      className={cn(
+        "note-editor-article space-y-4 pb-5 pt-7",
+        CONTENT_COLUMN_CLASS,
+      )}
+    >
       <Skeleton className="h-9 w-2/3 max-w-md" />
       <Skeleton className="h-4 w-full" />
       <Skeleton className="h-4 w-full" />
@@ -74,6 +81,13 @@ function NoteEditorContent({
   const titleRef = useRef(title)
   const editorRef = useRef<Editor | null>(null)
   const latestBodyMarkdownRef = useRef(note.body)
+  const [wordCount, setWordCount] = useState(() => countWords(note.body))
+  const [lastEditedAt, setLastEditedAt] = useState(note.updatedAt)
+  const [saveUiStatus, setSaveUiStatus] = useState<NoteSaveStatus>("saved")
+  const [savedLabelVisible, setSavedLabelVisible] = useState(false)
+  const [savedLabelOpaque, setSavedLabelOpaque] = useState(true)
+  const [relativeTick, setRelativeTick] = useState(0)
+  const prevSaveUiStatus = useRef<NoteSaveStatus>("saved")
 
   titleRef.current = title
 
@@ -81,10 +95,41 @@ function NoteEditorContent({
 
   const reportSaveStatus = useCallback(
     (status: NoteSaveStatus) => {
+      setSaveUiStatus(status)
       onSaveStatusChange?.(status)
     },
     [onSaveStatusChange],
   )
+
+  useEffect(() => {
+    const wasSaving = prevSaveUiStatus.current === "saving"
+    prevSaveUiStatus.current = saveUiStatus
+    if (wasSaving && saveUiStatus === "saved") {
+      setSavedLabelVisible(true)
+      setSavedLabelOpaque(true)
+      const fadeTimer = window.setTimeout(() => {
+        setSavedLabelOpaque(false)
+      }, 500)
+      const hideTimer = window.setTimeout(() => {
+        setSavedLabelVisible(false)
+      }, 1_000)
+      return () => {
+        window.clearTimeout(fadeTimer)
+        window.clearTimeout(hideTimer)
+      }
+    }
+    if (saveUiStatus === "saving") {
+      setSavedLabelVisible(false)
+      setSavedLabelOpaque(true)
+    }
+  }, [saveUiStatus])
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setRelativeTick((tick) => tick + 1)
+    }, 30_000)
+    return () => window.clearInterval(interval)
+  }, [])
 
   const editor = useEditor(
     {
@@ -152,6 +197,7 @@ function NoteEditorContent({
           title: nextTitle,
           body: nextBody,
         })
+        setLastEditedAt(Date.now())
         reportSaveStatus("saved")
       } catch (error) {
         savedSnapshot.current = { title: savedTitle, body: savedBody }
@@ -167,6 +213,7 @@ function NoteEditorContent({
   }, [noteId, persistDraft])
 
   const scheduleSave = useCallback(() => {
+    setLastEditedAt(Date.now())
     reportSaveStatus("saving")
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current)
@@ -193,6 +240,8 @@ function NoteEditorContent({
     savedSnapshot.current = { title: note.title, body: note.body }
     latestBodyMarkdownRef.current = note.body
     syncedFromServerNoteId.current = noteId
+    setWordCount(countWords(note.body))
+    setLastEditedAt(note.updatedAt)
     reportSaveStatus("saved")
   }, [editor, note, noteId, reportSaveStatus])
 
@@ -201,6 +250,7 @@ function NoteEditorContent({
 
     const onEditorUpdate = () => {
       latestBodyMarkdownRef.current = editor.getMarkdown()
+      setWordCount(countWords(latestBodyMarkdownRef.current))
       scheduleSaveRef.current?.()
     }
 
@@ -225,16 +275,33 @@ function NoteEditorContent({
     }
   }, [noteId, persistDraft, readBodyMarkdown])
 
+  const displayEditedAt = Math.max(lastEditedAt, note.updatedAt)
+  const editedLabel = useMemo(
+    () => formatEditedAgo(displayEditedAt),
+    [displayEditedAt, relativeTick],
+  )
+  const wordLabel = wordCount === 1 ? "1 word" : `${wordCount} words`
+
   if (!editor) {
     return (
-      <div className="note-editor-article mx-auto flex min-h-full w-full max-w-[720px] flex-col px-5 py-5">
+      <div
+        className={cn(
+          "note-editor-article flex min-h-full flex-col pb-5 pt-7",
+          CONTENT_COLUMN_CLASS,
+        )}
+      >
         <Skeleton className="mt-6 min-h-[50vh] w-full flex-1" />
       </div>
     )
   }
 
   return (
-    <article className="note-editor-article mx-auto flex min-h-full w-full max-w-[720px] flex-col px-5 py-5">
+    <article
+      className={cn(
+        "note-editor-article flex min-h-full flex-col pb-5 pt-7",
+        CONTENT_COLUMN_CLASS,
+      )}
+    >
       <input
         type="text"
         value={title}
@@ -250,6 +317,27 @@ function NoteEditorContent({
         )}
         aria-label="Note title"
       />
+      <p
+        className="mt-2 text-[11px] leading-relaxed text-muted-foreground"
+        aria-live="polite"
+      >
+        <span>
+          Edited {editedLabel} · {wordLabel}
+        </span>
+        {saveUiStatus === "saving" ? (
+          <span className="text-muted-foreground/90"> · Saving…</span>
+        ) : savedLabelVisible ? (
+          <span
+            className={cn(
+              "text-muted-foreground/85 transition-opacity duration-500",
+              savedLabelOpaque ? "opacity-100" : "opacity-0",
+            )}
+          >
+            {" "}
+            · Saved
+          </span>
+        ) : null}
+      </p>
       <EditorContent editor={editor} className="note-editor-surface" />
       <footer className="mt-auto shrink-0 border-t border-border/30 pt-6 pb-2 text-[11px] text-muted-foreground">
         Created {formatTimestamp(note._creationTime)} · Updated{" "}

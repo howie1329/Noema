@@ -37,6 +37,7 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { useChatMessages } from "@/hooks/use-workspace-chats"
 import { docsToUiMessages, textFromParts } from "@/lib/chat-messages"
+import { CONTENT_COLUMN_CLASS } from "@/lib/content-layout"
 import { FIXTURE_CHAT_SUGGESTIONS } from "@/lib/shell-fixtures"
 import { toastConvexError } from "@/lib/toast-convex-error"
 
@@ -126,7 +127,7 @@ export function ChatView({ chatId, className }: ChatViewProps) {
 
           {showEmpty ? (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-5 pb-[10vh]">
-              <div className="w-full max-w-[34rem] space-y-6">
+              <div className={cn("w-full space-y-6", CONTENT_COLUMN_CLASS)}>
                 <div className="space-y-3 text-center">
                   <span
                     className="mx-auto flex size-8 items-center justify-center rounded-full bg-violet-100 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300"
@@ -168,7 +169,7 @@ export function ChatView({ chatId, className }: ChatViewProps) {
                   <MessageScrollerViewport>
                     <MessageScrollerContent
                       aria-busy={busy}
-                      className="mx-auto w-full max-w-[720px] gap-5 px-5 py-5"
+                      className={cn("gap-5 pb-5 pt-7", CONTENT_COLUMN_CLASS)}
                     >
                       {messages.map((message) => (
                         <MessageScrollerItem
@@ -185,7 +186,7 @@ export function ChatView({ chatId, className }: ChatViewProps) {
                 </MessageScroller>
               </div>
               <div className="shrink-0 border-t border-border/40 px-5 pt-3 pb-4">
-                <div className="mx-auto w-full max-w-[720px] space-y-2">
+                <div className={cn("space-y-2", CONTENT_COLUMN_CLASS)}>
                   <SuggestionRow busy={busy} onSelect={setInput} />
                   <ChatPromptForm
                     formRef={formRef}

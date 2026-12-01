@@ -10,6 +10,7 @@ import {
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { CONTENT_COLUMN_CLASS } from "@/lib/content-layout"
 import type { FixtureItem } from "@/lib/shell-fixtures"
 
 type NoteFixtureProps = {
@@ -37,7 +38,7 @@ export function NoteFixture({ item }: NoteFixtureProps) {
 
   return (
     <ScrollArea className="h-full min-h-0 flex-1">
-      <article className="mx-auto w-full max-w-[720px] px-5 py-5">
+      <article className={cn("pb-5 pt-7", CONTENT_COLUMN_CLASS)}>
         <h1 className="prose-noema-heading text-[1.875rem] leading-[1.2] text-foreground">
           {item.title}
         </h1>
