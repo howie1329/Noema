@@ -10,7 +10,11 @@ import { ChatPanel } from "@/components/shell/chat-panel"
 import { MainArea } from "@/components/shell/main-area"
 import { useWorkspaceChats } from "@/hooks/use-workspace-chats"
 import { useWorkspaceNotes } from "@/hooks/use-workspace-notes"
-import { panelChatIdForNote } from "@/lib/panel-chat"
+import {
+  panelChatIdForNote,
+  sidebarActiveChatId,
+  stagingNoteIdForChat,
+} from "@/lib/panel-chat"
 import { toastConvexAuthMismatch, toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -88,6 +92,8 @@ export function WorkspaceShell() {
     useState<Id<"chats"> | null>(null)
   /** Right Ask Noema rail only; main pane chat uses `focusedChatId`. */
   const [panelChatId, setPanelChatId] = useState<Id<"chats"> | null>(null)
+  const [returnNoteId, setReturnNoteId] = useState<Id<"notes"> | null>(null)
+  void returnNoteId
 
   const didAutoSelectNote = useRef(false)
 
@@ -144,6 +150,11 @@ export function WorkspaceShell() {
   const effectivePanelChatId = useMemo(
     () => panelChatIdForNote(focusedNoteId, panelChatId, chatsById),
     [chatsById, focusedNoteId, panelChatId],
+  )
+
+  const activeChatId = useMemo(
+    () => sidebarActiveChatId(effectivePanelChatId, focusedChatId),
+    [effectivePanelChatId, focusedChatId],
   )
 
   useEffect(() => {
@@ -322,11 +333,24 @@ export function WorkspaceShell() {
     setFocusedId(noteId)
   }, [])
 
-  const selectChat = useCallback((chatId: Id<"chats">) => {
-    setFocusedId(chatId)
-    setPanelChatId(null)
-    setChatOpen(false)
-  }, [])
+  const selectChat = useCallback(
+    (chatId: Id<"chats">) => {
+      const chat = chatsById[chatId]
+      const noteId = stagingNoteIdForChat(chat, noteTitleById)
+      if (noteId) {
+        setReturnNoteId(null)
+        setFocusedId(noteId)
+        setPanelChatId(chatId)
+        setChatOpen(true)
+        return
+      }
+      setReturnNoteId(null)
+      setFocusedId(chatId)
+      setPanelChatId(null)
+      setChatOpen(false)
+    },
+    [chatsById, noteTitleById],
+  )
 
   const selectChatInPanel = useCallback((chatId: Id<"chats">) => {
     setPanelChatId(chatId)
@@ -353,13 +377,14 @@ export function WorkspaceShell() {
 
   const selectTab = useCallback(
     (itemId: string) => {
-      setFocusedId(itemId)
       if (isChatId(itemId, chatTitleById, chats)) {
-        setPanelChatId(null)
-        setChatOpen(false)
+        selectChat(itemId)
+        return
       }
+      setReturnNoteId(null)
+      setFocusedId(itemId)
     },
-    [chatTitleById, chats],
+    [chatTitleById, chats, selectChat],
   )
 
   const closeTab = useCallback(
@@ -440,7 +465,7 @@ export function WorkspaceShell() {
             chats={chats}
             chatsLoading={chatsLoading}
             chatsEmpty={chatsEmpty}
-            focusedChatId={focusedChatId}
+            focusedChatId={activeChatId}
             onSelectChat={selectChat}
             onCreateChat={() => createChat()}
             createChatPending={isCreatingChat}
