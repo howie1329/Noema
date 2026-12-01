@@ -58,6 +58,14 @@ _Avoid_: Draft field, soft tag (unless distinguishing UI copy)
 A global setting that only controls how much Noema auto-proposes on save (volume); it does not allow silent commit.
 _Avoid_: Autopilot, auto-apply level
 
+**Automation note**:
+A normal note (workspace or project) where a person lists recurring workflow intents in prose for the assistant to propose as schedule cards.
+_Avoid_: Zap, recipe, macro (unless UI copy), cron config page
+
+**Automation contract**:
+The accepted schedule/workflow card: when it runs, what tools/sources it may use, and the output plan; runs follow this until the automation note is re-proposed and re-accepted.
+_Avoid_: Live script, autopilot job
+
 ## App shell
 
 **Home** (glossary):

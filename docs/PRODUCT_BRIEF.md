@@ -350,7 +350,7 @@ Priority overlays on the original numbered plan (do not silently renumber until 
 ## After v1 / out of scope for v1
 
 - Composio write actions, with confirm-before-write.
-- Routines and scheduled prompts; digests.
+- Routines and scheduled prompts; digests — see **Note-authored automations** below.
 - Voice; multi-agent.
 - Sharing, teams, and "factory" shared agents.
 - Native apps (a PWA may come earlier; see open questions).
@@ -359,6 +359,12 @@ Priority overlays on the original numbered plan (do not silently renumber until 
 - Expiring memories, importing from ChatGPT (cleanup suggestions are now in the v1 memory design).
 - Code execution, image generation, or any send/post actions.
 - A real job queue and heavier observability.
+
+### Note-authored automations (after v1)
+
+Source: [`docs/superpowers/specs/2026-12-01-note-authored-automations-design.md`](superpowers/specs/2026-12-01-note-authored-automations-design.md).
+
+People describe recurring workflows in a normal note (home or project). On save, Noema **proposes** schedule/workflow cards; **Accept** locks the contract (when, sources/permissions, output plan). Runs use the agent server and tools so workflows stay custom — not a closed automation DSL. Default digest preference is a **new note per day**; the accepted plan can override. Run time executes the contract; it does not reinvent schedule or destination each morning. Not in v1 (no user scheduled tasks in the v1 tool set).
 
 ## Open questions
 
