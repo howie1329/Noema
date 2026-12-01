@@ -19,3 +19,21 @@ export function panelChatIdForNote(
   }
   return panelChatId
 }
+
+/** Note to stage in main when opening a chat into the rail, if still present. */
+export function stagingNoteIdForChat(
+  chat: Doc<"chats"> | undefined,
+  noteTitleById: Record<string, string>,
+): Id<"notes"> | null {
+  if (!chat?.noteId) return null
+  if (!(chat.noteId in noteTitleById)) return null
+  return chat.noteId
+}
+
+/** Chats-mode highlight: rail thread wins over main-focused chat. */
+export function sidebarActiveChatId(
+  panelChatId: Id<"chats"> | null,
+  focusedChatId: Id<"chats"> | null,
+): Id<"chats"> | null {
+  return panelChatId ?? focusedChatId
+}
