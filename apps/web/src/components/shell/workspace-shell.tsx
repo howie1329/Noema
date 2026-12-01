@@ -93,7 +93,6 @@ export function WorkspaceShell() {
   /** Right Ask Noema rail only; main pane chat uses `focusedChatId`. */
   const [panelChatId, setPanelChatId] = useState<Id<"chats"> | null>(null)
   const [returnNoteId, setReturnNoteId] = useState<Id<"notes"> | null>(null)
-  void returnNoteId
 
   const didAutoSelectNote = useRef(false)
 
@@ -156,6 +155,47 @@ export function WorkspaceShell() {
     () => sidebarActiveChatId(effectivePanelChatId, focusedChatId),
     [effectivePanelChatId, focusedChatId],
   )
+
+  const isChatExpanded = returnNoteId !== null && focusedChatId !== null
+
+  const expandPanelChat = useCallback(() => {
+    if (!effectivePanelChatId) return
+    const chat = chatsById[effectivePanelChatId]
+    const noteId = stagingNoteIdForChat(chat, noteTitleById)
+    if (!noteId) return
+    setReturnNoteId(noteId)
+    setFocusedId(effectivePanelChatId)
+    setPanelChatId(null)
+    setChatOpen(false)
+  }, [chatsById, effectivePanelChatId, noteTitleById])
+
+  const collapseExpandedChat = useCallback(() => {
+    if (!returnNoteId || !focusedChatId) return
+    const chatId = focusedChatId
+    setOpenTabs((tabs) => {
+      const next = tabs.filter((tab) => tab.itemId !== chatId)
+      return next.length > 0 ? next : [createOpenTab(returnNoteId)]
+    })
+    setFocusedId(returnNoteId)
+    setPanelChatId(chatId)
+    setChatOpen(true)
+    setReturnNoteId(null)
+  }, [focusedChatId, returnNoteId])
+
+  const panelChatExpansionRef = useRef({
+    expandPanelChat,
+    collapseExpandedChat,
+    isChatExpanded,
+  })
+  panelChatExpansionRef.current.expandPanelChat = expandPanelChat
+  panelChatExpansionRef.current.collapseExpandedChat = collapseExpandedChat
+  panelChatExpansionRef.current.isChatExpanded = isChatExpanded
+
+  useEffect(() => {
+    if (!returnNoteId) return
+    if (focusedChatId) return
+    setReturnNoteId(null)
+  }, [focusedChatId, returnNoteId])
 
   useEffect(() => {
     const next = panelChatIdForNote(focusedNoteId, panelChatId, chatsById)
@@ -287,9 +327,11 @@ export function WorkspaceShell() {
         }
         if (panelChatId === chatId) {
           setPanelChatId(null)
+          setReturnNoteId(null)
         }
 
         if (focusedId === chatId) {
+          setReturnNoteId(null)
           const closedIndex = openTabs.findIndex((tab) => tab.itemId === chatId)
           const remainingTabs = openTabs.filter((tab) => tab.itemId !== chatId)
           const nextTabs =
