@@ -1,6 +1,8 @@
 import { defineSchema, defineTable } from "convex/server"
 import { v } from "convex/values"
 
+import { noteStatus } from "./lib/note_properties"
+
 const messageRole = v.union(
   v.literal("system"),
   v.literal("user"),
@@ -27,6 +29,9 @@ export default defineSchema({
     userId: v.id("users"),
     title: v.string(),
     body: v.string(),
+    type: v.optional(v.string()),
+    status: v.optional(noteStatus),
+    tags: v.optional(v.array(v.string())),
     updatedAt: v.number(),
   })
     .index("by_userId", ["userId"])

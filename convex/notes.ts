@@ -11,6 +11,10 @@ import {
   getCurrentUserIfExists,
   requireCurrentUser,
 } from "./lib/auth"
+import {
+  buildNoteFields,
+  noteStatus,
+} from "./lib/note_properties"
 
 const noteDoc = v.object({
   _id: v.id("notes"),
@@ -18,8 +22,14 @@ const noteDoc = v.object({
   userId: v.id("users"),
   title: v.string(),
   body: v.string(),
+  type: v.optional(v.string()),
+  status: v.optional(noteStatus),
+  tags: v.optional(v.array(v.string())),
   updatedAt: v.number(),
 })
+
+const optionalNoteTypeArg = v.optional(v.union(v.string(), v.null()))
+const optionalNoteStatusArg = v.optional(v.union(noteStatus, v.null()))
 
 function emptyNotesPage(cursor: string | null) {
   return {
@@ -77,17 +87,31 @@ export const create = mutation({
   args: {
     title: v.string(),
     body: v.optional(v.string()),
+    type: v.optional(v.string()),
+    status: v.optional(noteStatus),
+    tags: v.optional(v.array(v.string())),
   },
   returns: v.id("notes"),
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
     const now = Date.now()
-    return await ctx.db.insert("notes", {
-      userId: user._id,
-      title: args.title,
-      body: args.body ?? "",
-      updatedAt: now,
-    })
+    const body = args.body ?? ""
+    const fields = buildNoteFields(
+      {
+        userId: user._id,
+        title: args.title,
+        body,
+      },
+      {
+        title: args.title,
+        body,
+        type: args.type,
+        status: args.status,
+        tags: args.tags,
+        updatedAt: now,
+      },
+    )
+    return await ctx.db.insert("notes", fields)
   },
 })
 
@@ -96,25 +120,24 @@ export const update = mutation({
     noteId: v.id("notes"),
     title: v.optional(v.string()),
     body: v.optional(v.string()),
+    type: optionalNoteTypeArg,
+    status: optionalNoteStatusArg,
+    tags: v.optional(v.array(v.string())),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
-    await requireOwnedNote(ctx, args.noteId, user._id)
-
-    const patch: {
-      title?: string
-      body?: string
-      updatedAt: number
-    } = { updatedAt: Date.now() }
-    if (args.title !== undefined) {
-      patch.title = args.title
-    }
-    if (args.body !== undefined) {
-      patch.body = args.body
-    }
-
-    await ctx.db.patch(args.noteId, patch)
+    const existing = await requireOwnedNote(ctx, args.noteId, user._id)
+    const now = Date.now()
+    const fields = buildNoteFields(existing, {
+      title: args.title,
+      body: args.body,
+      type: args.type,
+      status: args.status,
+      tags: args.tags,
+      updatedAt: now,
+    })
+    await ctx.db.replace(args.noteId, fields)
     return null
   },
 })

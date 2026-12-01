@@ -34,6 +34,18 @@ _Avoid_: H1, filename, subject line
 The in-app surface where a person reads and changes a note’s document title and note body.
 _Avoid_: Viewer, textarea, document pane
 
+**Note type**:
+An optional freeform label on a note. Stored without a required `@` prefix; the UI may display `@type/…`.
+_Avoid_: Typed object (until a types system exists), document type
+
+**Note status**:
+An optional lifecycle value on a note: `draft`, `active`, `blocked`, `done`, or `archived`.
+_Avoid_: Message status, chat state
+
+**Note tags**:
+Normalized string labels on a note (lowercase, trimmed, unique).
+_Avoid_: Hash tags in the body, provisional tags (until autofill UI exists)
+
 **Ghost block**:
 An in-note AI proposed edit shown as a reviewable diff or suggestion with Accept, Reject, or Explain; not part of committed note body until accepted.
 _Avoid_: Autocomplete, ghost text (reserved for optional inline autocomplete), silent apply
