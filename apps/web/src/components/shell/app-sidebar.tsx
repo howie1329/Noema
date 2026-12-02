@@ -17,6 +17,7 @@ import {
 } from "lucide-react"
 import { useClerk } from "@clerk/tanstack-react-start"
 import { useNavigate } from "@tanstack/react-router"
+import { useEffect, useRef, useState } from "react"
 
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -86,7 +87,7 @@ type AppSidebarProps = {
   projectsLoading: boolean
   focusedProjectId: Id<"projects"> | null
   onSelectProject: (projectId: Id<"projects">) => void
-  onCreateProject: () => void
+  onCreateProject: (name: string) => Promise<void>
   createProjectPending: boolean
 }
 
@@ -130,6 +131,76 @@ function ProjectSidebarRow({
   )
 }
 
+function ProjectDraftRow({
+  disabled,
+  onCommit,
+  onCancel,
+}: {
+  disabled?: boolean
+  onCommit: (name: string) => Promise<void>
+  onCancel: () => void
+}) {
+  const [value, setValue] = useState("")
+  const inputRef = useRef<HTMLInputElement>(null)
+  const settledRef = useRef(false)
+
+  useEffect(() => {
+    inputRef.current?.focus()
+    inputRef.current?.select()
+  }, [])
+
+  const settleCancel = () => {
+    if (settledRef.current) return
+    settledRef.current = true
+    onCancel()
+  }
+
+  const settleCommit = async () => {
+    if (settledRef.current || disabled) return
+    const trimmed = value.trim()
+    if (!trimmed) {
+      settleCancel()
+      return
+    }
+    settledRef.current = true
+    try {
+      await onCommit(trimmed)
+    } catch {
+      settledRef.current = false
+      inputRef.current?.focus()
+    }
+  }
+
+  return (
+    <SidebarMenuItem>
+      <div className="flex h-7 items-center gap-2 rounded-md bg-muted/50 px-2">
+        <FolderKanban className="size-3.5 shrink-0 text-muted-foreground" />
+        <input
+          ref={inputRef}
+          value={value}
+          disabled={disabled}
+          aria-label="New project name"
+          placeholder="Project name"
+          className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground disabled:opacity-50"
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault()
+              void settleCommit()
+            } else if (event.key === "Escape") {
+              event.preventDefault()
+              settleCancel()
+            }
+          }}
+          onBlur={() => {
+            void settleCommit()
+          }}
+        />
+      </div>
+    </SidebarMenuItem>
+  )
+}
+
 function HomeModeContent({
   convexAuthLoading,
   isAuthenticated,
@@ -160,7 +231,7 @@ function HomeModeContent({
   projectsLoading: boolean
   focusedProjectId: Id<"projects"> | null
   onSelectProject: (projectId: Id<"projects">) => void
-  onCreateProject: () => void
+  onCreateProject: (name: string) => Promise<void>
   createProjectPending: boolean
   convexAuthLoading: boolean
   isAuthenticated: boolean
@@ -179,6 +250,7 @@ function HomeModeContent({
   onRetryNotes: () => void
   onRetryChats: () => void
 }) {
+  const [isDraftingProject, setIsDraftingProject] = useState(false)
   const notesState = listChromeState(
     convexAuthLoading,
     isAuthenticated,
@@ -212,9 +284,15 @@ function HomeModeContent({
             variant="ghost"
             size="icon-xs"
             className="size-6 text-muted-foreground"
-            disabled={createProjectPending || !isAuthenticated}
+            disabled={
+              createProjectPending ||
+              !isAuthenticated ||
+              isDraftingProject ||
+              projectsState === "loading" ||
+              projectsState === "signed-out"
+            }
             aria-label="New project"
-            onClick={() => onCreateProject()}
+            onClick={() => setIsDraftingProject(true)}
           >
             {createProjectPending ? (
               <Loader2 className="size-3.5 animate-spin" />
@@ -225,21 +303,38 @@ function HomeModeContent({
         </div>
         <SidebarGroupContent>
           <SidebarMenu className="gap-0.5">
-            {projectsState !== "ready" ? (
+            {projectsState === "signed-out" || projectsState === "loading" ? (
               <SidebarListStatus
                 state={projectsState}
                 kind="home-notes"
                 onRetry={() => undefined}
               />
             ) : (
-              projects.map((project) => (
-                <ProjectSidebarRow
-                  key={project._id}
-                  project={project}
-                  isActive={focusedProjectId === project._id}
-                  onSelect={() => onSelectProject(project._id)}
-                />
-              ))
+              <>
+                {isDraftingProject ? (
+                  <ProjectDraftRow
+                    disabled={createProjectPending}
+                    onCancel={() => setIsDraftingProject(false)}
+                    onCommit={async (name) => {
+                      await onCreateProject(name)
+                      setIsDraftingProject(false)
+                    }}
+                  />
+                ) : null}
+                {projects.map((project) => (
+                  <ProjectSidebarRow
+                    key={project._id}
+                    project={project}
+                    isActive={focusedProjectId === project._id}
+                    onSelect={() => onSelectProject(project._id)}
+                  />
+                ))}
+                {projects.length === 0 && !isDraftingProject ? (
+                  <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                    No projects yet. Use + to add one.
+                  </p>
+                ) : null}
+              </>
             )}
           </SidebarMenu>
         </SidebarGroupContent>

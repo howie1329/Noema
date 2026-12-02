@@ -363,32 +363,35 @@ function WorkspaceShellBody({
     ],
   )
 
-  const createProject = useCallback(async () => {
-    if (isCreatingProject) return
-    if (!isAuthenticated) {
-      toastConvexError(
-        "Couldn't create project",
-        new Error("Not signed in to Convex"),
-      )
-      return
-    }
-    const name =
-      typeof window !== "undefined"
-        ? window.prompt("Project name")
-        : null
-    if (!name?.trim()) return
-    setIsCreatingProject(true)
-    try {
-      const projectId = await createProjectMutation({ name })
-      setPendingProjectFocusId(projectId)
-      setMode("home")
-      setFocusedId(projectId)
-    } catch (error) {
-      toastConvexError("Couldn't create project", error)
-    } finally {
-      setIsCreatingProject(false)
-    }
-  }, [createProjectMutation, isAuthenticated, isCreatingProject])
+  const createProject = useCallback(
+    async (name: string) => {
+      if (isCreatingProject) {
+        throw new Error("Already creating a project")
+      }
+      if (!isAuthenticated) {
+        const error = new Error("Not signed in to Convex")
+        toastConvexError("Couldn't create project", error)
+        throw error
+      }
+      const trimmed = name.trim()
+      if (!trimmed) {
+        throw new Error("Project name is required")
+      }
+      setIsCreatingProject(true)
+      try {
+        const projectId = await createProjectMutation({ name: trimmed })
+        setPendingProjectFocusId(projectId)
+        setMode("home")
+        setFocusedId(projectId)
+      } catch (error) {
+        toastConvexError("Couldn't create project", error)
+        throw error
+      } finally {
+        setIsCreatingProject(false)
+      }
+    },
+    [createProjectMutation, isAuthenticated, isCreatingProject],
+  )
 
   const createNoteInProject = useCallback(
     async (projectId: Id<"projects">) => {
