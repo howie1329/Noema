@@ -18,7 +18,13 @@ import type { WorkspaceNotesValue } from "@/hooks/use-workspace-notes"
 import type { WorkspaceProjectsValue } from "@/hooks/use-workspace-projects"
 import { isProjectId } from "@/lib/shell-focus"
 import {
-  panelChatIdForNote,
+  createDraftChatSession,
+  DEFAULT_NEW_CHAT_TITLE,
+  isDraftChatId,
+  type DraftChatSession,
+} from "@/lib/draft-chat"
+import {
+  effectivePanelChatId as resolveEffectivePanelChatId,
   sidebarActiveChatId,
   stagingNoteIdForChat,
 } from "@/lib/panel-chat"
@@ -61,7 +67,6 @@ function isChatId(
 }
 
 const CONVEX_AUTH_TOAST_KEY = "noema-toast-convex-auth"
-const DEFAULT_NEW_CHAT_TITLE = "New chat"
 
 export function WorkspaceShell() {
   const [notesRetryKey, setNotesRetryKey] = useState(0)
@@ -148,7 +153,6 @@ function WorkspaceShellBody({
   const removeChatMutation = useMutation(api.chats.remove)
   const createProjectMutation = useMutation(api.projects.create)
   const [isDeletingNote, setIsDeletingNote] = useState(false)
-  const [isCreatingChat, setIsCreatingChat] = useState(false)
   const [isDeletingChat, setIsDeletingChat] = useState(false)
   const [isCreatingProject, setIsCreatingProject] = useState(false)
   const [pendingProjectFocusId, setPendingProjectFocusId] =
@@ -158,7 +162,7 @@ function WorkspaceShellBody({
   const [pendingChatFocusId, setPendingChatFocusId] =
     useState<Id<"chats"> | null>(null)
   /** Right Ask Noema rail only; main pane chat uses `focusedChatId`. */
-  const [panelChatId, setPanelChatId] = useState<Id<"chats"> | null>(null)
+  const [panelChatId, setPanelChatId] = useState<string | null>(null)
   const [returnNoteId, setReturnNoteId] = useState<Id<"notes"> | null>(null)
   const [expandedChatId, setExpandedChatId] = useState<Id<"chats"> | null>(
     null,
@@ -171,6 +175,10 @@ function WorkspaceShellBody({
 
   const didAutoSelectNote = useRef(false)
   const [draftNotes, setDraftNotes] = useState<Record<string, DraftNoteSession>>({})
+  const [draftChats, setDraftChats] = useState<Record<string, DraftChatSession>>({})
+  const draftChatsRef = useRef(draftChats)
+  draftChatsRef.current = draftChats
+  const draftChatPromoteRef = useRef(new Map<string, Promise<string>>())
   const tabControllersRef = useRef(new Map<string, DraftTabController>())
   const noteTitleMetaRef = useRef(
     new Map<string, { userEditedTitle: boolean; aiTitleAttempted: boolean }>(),
@@ -207,6 +215,11 @@ function WorkspaceShellBody({
 
   const focusedDraftId = useMemo(() => {
     if (!focusedId || !isDraftNoteId(focusedId)) return null
+    return focusedId
+  }, [focusedId])
+
+  const focusedDraftChatId = useMemo(() => {
+    if (!focusedId || !isDraftChatId(focusedId)) return null
     return focusedId
   }, [focusedId])
 
@@ -284,8 +297,14 @@ function WorkspaceShellBody({
   }, [chatTitleById, chats, focusedId, pendingChatFocusId])
 
   const effectivePanelChatId = useMemo(
-    () => panelChatIdForNote(focusedNoteId, panelChatId, chatsById),
-    [chatsById, focusedNoteId, panelChatId],
+    () =>
+      resolveEffectivePanelChatId({
+        focusedNoteId,
+        panelChatId,
+        chatsById,
+        draftChats,
+      }),
+    [chatsById, draftChats, focusedNoteId, panelChatId],
   )
 
   const activeChatId = useMemo(
@@ -294,12 +313,12 @@ function WorkspaceShellBody({
   )
 
   const expandPanelChat = useCallback(() => {
-    if (!effectivePanelChatId) return
-    const chat = chatsById[effectivePanelChatId]
+    if (!effectivePanelChatId || isDraftChatId(effectivePanelChatId)) return
+    const chat = chatsById[effectivePanelChatId as Id<"chats">]
     const noteId = stagingNoteIdForChat(chat, noteTitleById)
     if (!noteId) return
     setReturnNoteId(noteId)
-    setExpandedChatId(effectivePanelChatId)
+    setExpandedChatId(effectivePanelChatId as Id<"chats">)
     setFocusedId(effectivePanelChatId)
     setPanelChatId(null)
     setChatOpen(false)
@@ -326,11 +345,16 @@ function WorkspaceShellBody({
   }, [clearExpandState, expandedChatId, focusedId])
 
   useEffect(() => {
-    const next = panelChatIdForNote(focusedNoteId, panelChatId, chatsById)
+    const next = resolveEffectivePanelChatId({
+      focusedNoteId,
+      panelChatId,
+      chatsById,
+      draftChats,
+    })
     if (next !== panelChatId) {
       setPanelChatId(next)
     }
-  }, [chatsById, focusedNoteId, panelChatId])
+  }, [chatsById, draftChats, focusedNoteId, panelChatId])
 
   const promoteDraft = useCallback(
     async (draftId: string, title: string, body: string) => {
@@ -405,9 +429,89 @@ function WorkspaceShellBody({
     setFocusedId(session.draftId)
   }, [isAuthenticated])
 
+  const commitDraftChatPromotion = useCallback((draftId: string) => {
+    if (!isDraftChatId(draftId)) return
+    const session = draftChatsRef.current[draftId]
+    const chatId = session?.promotedChatId
+    if (!chatId) return
+
+    setDraftChats((prev) => {
+      if (!(draftId in prev)) return prev
+      const next = { ...prev }
+      delete next[draftId]
+      return next
+    })
+    setOpenTabs((tabs) =>
+      tabs.map((tab) =>
+        tab.itemId === draftId ? createOpenTab(chatId) : tab,
+      ),
+    )
+    if (focusedId === draftId) {
+      setFocusedId(chatId)
+    }
+    if (panelChatId === draftId) {
+      setPanelChatId(chatId)
+    }
+    setPendingChatFocusId(chatId)
+  }, [focusedId, panelChatId])
+
+  const ensureChatId = useCallback(
+    async (id: string): Promise<string> => {
+      if (!isDraftChatId(id)) {
+        return id
+      }
+
+      const inFlight = draftChatPromoteRef.current.get(id)
+      if (inFlight) {
+        return inFlight
+      }
+
+      const run = async (): Promise<string> => {
+        if (!(id in draftChatsRef.current)) {
+          throw new Error("Draft chat not found")
+        }
+        const session = draftChatsRef.current[id]
+        if (session.promotedChatId) {
+          return session.promotedChatId
+        }
+
+        let projectId = session.projectId
+        if (session.noteId && projectId === undefined) {
+          const note = notesById[session.noteId]
+          if (note.projectId !== undefined) {
+            projectId = note.projectId
+          }
+        }
+
+        const chatId = await createChatMutation({
+          title: DEFAULT_NEW_CHAT_TITLE,
+          noteId: session.noteId,
+          ...(projectId !== undefined ? { projectId } : {}),
+        })
+
+        setDraftChats((prev) => {
+          const existing = prev[id]
+          if (!existing) return prev
+          return {
+            ...prev,
+            [id]: { ...existing, promotedChatId: chatId },
+          }
+        })
+
+        return chatId
+      }
+
+      const promise = run().finally(() => {
+        draftChatPromoteRef.current.delete(id)
+      })
+      draftChatPromoteRef.current.set(id, promise)
+      return promise
+    },
+    [createChatMutation, notesById],
+  )
+
   const createChat = useCallback(
-    async (options?: { noteId?: Id<"notes">; projectId?: Id<"projects"> }) => {
-      if (isCreatingChat) return
+    (options?: { noteId?: Id<"notes">; projectId?: Id<"projects"> }) => {
       if (!isAuthenticated) {
         toastConvexError(
           "Couldn't create chat",
@@ -415,43 +519,29 @@ function WorkspaceShellBody({
         )
         return
       }
-      setIsCreatingChat(true)
-      try {
-        let projectId = options?.projectId
-        if (options?.noteId && projectId === undefined) {
-          const note = notesById[options.noteId]
-          if (note?.projectId) {
-            projectId = note.projectId
-          }
+      let projectId = options?.projectId
+      if (options?.noteId && projectId === undefined) {
+        const note = notesById[options.noteId]
+        if (note.projectId !== undefined) {
+          projectId = note.projectId
         }
-        const chatId = await createChatMutation({
-          title: DEFAULT_NEW_CHAT_TITLE,
-          noteId: options?.noteId,
-          ...(projectId !== undefined ? { projectId } : {}),
-        })
-        if (options?.noteId) {
-          setPanelChatId(chatId)
-          setChatOpen(true)
-        } else {
-          clearExpandState()
-          setPendingChatFocusId(chatId)
-          setMode("chats")
-          setFocusedId(chatId)
-          setChatOpen(false)
-        }
-      } catch (error) {
-        toastConvexError("Couldn't create chat", error)
-      } finally {
-        setIsCreatingChat(false)
+      }
+      const session = createDraftChatSession({
+        noteId: options?.noteId,
+        projectId,
+      })
+      setDraftChats((prev) => ({ ...prev, [session.draftId]: session }))
+      if (options?.noteId) {
+        setPanelChatId(session.draftId)
+        setChatOpen(true)
+      } else {
+        clearExpandState()
+        setMode("chats")
+        setFocusedId(session.draftId)
+        setChatOpen(false)
       }
     },
-    [
-      clearExpandState,
-      createChatMutation,
-      isAuthenticated,
-      isCreatingChat,
-      notesById,
-    ],
+    [clearExpandState, isAuthenticated, notesById],
   )
 
   const createProject = useCallback(
@@ -513,15 +603,15 @@ function WorkspaceShellBody({
   )
 
   const createChatInProject = useCallback(
-    async (projectId: Id<"projects">) => {
-      await createChat({ projectId })
+    (projectId: Id<"projects">) => {
+      createChat({ projectId })
     },
     [createChat],
   )
 
-  const createNoteChat = useCallback(async () => {
+  const createNoteChat = useCallback(() => {
     if (!focusedNoteId) return
-    await createChat({ noteId: focusedNoteId })
+    createChat({ noteId: focusedNoteId })
   }, [createChat, focusedNoteId])
 
   const deleteNote = useCallback(
@@ -649,7 +739,7 @@ function WorkspaceShellBody({
     [chatsById, clearExpandState, noteTitleById],
   )
 
-  const selectChatInPanel = useCallback((chatId: Id<"chats">) => {
+  const selectChatInPanel = useCallback((chatId: Id<"chats"> | string) => {
     setPanelChatId(chatId)
     setChatOpen(true)
   }, [])
@@ -668,12 +758,25 @@ function WorkspaceShellBody({
     }
     setChatOpen(true)
     setPanelChatId((current) =>
-      panelChatIdForNote(focusedNoteId, current, chatsById),
+      resolveEffectivePanelChatId({
+        focusedNoteId,
+        panelChatId: current,
+        chatsById,
+        draftChats,
+      }),
     )
-  }, [chatsById, focusedNoteId, isAuthenticated])
+  }, [chatsById, draftChats, focusedNoteId, isAuthenticated])
 
   const selectTab = useCallback(
     (itemId: string) => {
+      if (isDraftChatId(itemId)) {
+        clearExpandState()
+        setMode("chats")
+        setFocusedId(itemId)
+        setPanelChatId(null)
+        setChatOpen(false)
+        return
+      }
       if (isChatId(itemId, chatTitleById, chats)) {
         selectChat(itemId)
         return
@@ -702,6 +805,7 @@ function WorkspaceShellBody({
         clearExpandState()
       }
 
+      let tabCloseId = itemId
       const controller = tabControllersRef.current.get(itemId)
 
       if (isDraftNoteId(itemId)) {
@@ -745,12 +849,28 @@ function WorkspaceShellBody({
           const snap = controller.getSnapshot()
           await finalizeNoteTitleIfNeeded(itemId as Id<"notes">, snap)
         }
+      } else if (isDraftChatId(itemId)) {
+        const promotedId = draftChats[itemId]?.promotedChatId
+        if (promotedId) {
+          commitDraftChatPromotion(itemId)
+          tabCloseId = promotedId
+        } else {
+          setDraftChats((prev) => {
+            if (!(itemId in prev)) return prev
+            const next = { ...prev }
+            delete next[itemId]
+            return next
+          })
+          if (panelChatId === itemId) {
+            setPanelChatId(null)
+          }
+        }
       }
 
       setOpenTabs((tabs) => {
-        const closedIndex = tabs.findIndex((tab) => tab.itemId === itemId)
-        const next = tabs.filter((tab) => tab.itemId !== itemId)
-        if (focusedId === itemId) {
+        const closedIndex = tabs.findIndex((tab) => tab.itemId === tabCloseId)
+        const next = tabs.filter((tab) => tab.itemId !== tabCloseId)
+        if (focusedId === tabCloseId || focusedId === itemId) {
           const nextFocus =
             next.length > 0
               ? (next[Math.min(closedIndex, next.length - 1)]?.itemId ?? null)
@@ -762,12 +882,16 @@ function WorkspaceShellBody({
     },
     [
       clearExpandState,
+      draftChats,
       draftNotes,
       expandedChatId,
       finalizeNoteTitleIfNeeded,
       focusedId,
       noteTitleById,
       notes,
+      commitDraftChatPromotion,
+      draftChats,
+      panelChatId,
       promoteDraft,
     ],
   )
@@ -804,7 +928,9 @@ function WorkspaceShellBody({
     ? noteTitleById[focusedNoteId]
     : undefined
   const effectivePanelChat = effectivePanelChatId
-    ? chatsById[effectivePanelChatId]
+    ? isDraftChatId(effectivePanelChatId)
+      ? undefined
+      : chatsById[effectivePanelChatId as Id<"chats">]
     : undefined
 
   return (
@@ -836,7 +962,7 @@ function WorkspaceShellBody({
             focusedChatId={activeChatId}
             onSelectChat={selectChat}
             onCreateChat={() => createChat()}
-            createChatPending={isCreatingChat}
+            createChatPending={false}
             chatsRetryKey={chatsRetryKey}
             onRetryChats={onRetryChats}
             onOpenAskNoema={openAskNoema}
@@ -887,7 +1013,11 @@ function WorkspaceShellBody({
           deleteChatPending={isDeletingChat}
           chatPanelOpen={chatOpen}
           onOpenChatPanel={openAskNoema}
-          chatPanelOpenDisabled={!isAuthenticated || Boolean(focusedDraftId)}
+          chatPanelOpenDisabled={
+            !isAuthenticated ||
+            Boolean(focusedDraftId) ||
+            Boolean(focusedDraftChatId)
+          }
           showBackToNote={Boolean(
             returnNoteId &&
               expandedChatId &&
@@ -898,7 +1028,10 @@ function WorkspaceShellBody({
           onSelectChat={selectChat}
           onCreateNoteInProject={createNoteInProject}
           onCreateChatInProject={createChatInProject}
-          createChatPending={isCreatingChat}
+          focusedDraftChatId={focusedDraftChatId}
+          ensureChatId={ensureChatId}
+          onCommitDraftChat={commitDraftChatPromotion}
+          createChatPending={false}
         />
       </section>
       {chatOpen ? (
@@ -910,9 +1043,11 @@ function WorkspaceShellBody({
           onClose={() => setChatOpen(false)}
           onSelectChatInPanel={selectChatInPanel}
           onCreateNoteChat={createNoteChat}
-          createNoteChatPending={isCreatingChat}
+          createNoteChatPending={false}
           onClearPanelChat={clearPanelChat}
           onExpand={expandPanelChat}
+          ensureChatId={ensureChatId}
+          onCommitDraftChat={commitDraftChatPromotion}
         />
       ) : null}
     </div>

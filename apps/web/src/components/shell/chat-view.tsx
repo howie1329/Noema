@@ -1,7 +1,7 @@
 import { useAuth } from "@clerk/tanstack-react-start"
 import type { Id } from "@convex/_generated/dataModel"
 import { useChat } from "@ai-sdk/react"
-import { DefaultChatTransport, type UIMessage } from "ai"
+import type { UIMessage } from "ai"
 import { ArrowUp, AtSign, Plus, Sparkles } from "lucide-react"
 import {
   useEffect,
@@ -36,22 +36,33 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 
 import { useChatMessages } from "@/hooks/use-workspace-chats"
+import { createAgentChatTransport } from "@/lib/chat-send-transport"
 import { docsToUiMessages, textFromParts } from "@/lib/chat-messages"
+import { isDraftChatId } from "@/lib/draft-chat"
 import { CONTENT_COLUMN_CLASS } from "@/lib/content-layout"
 import { CHAT_SUGGESTIONS } from "@/lib/shell-fixtures"
 import { toastConvexError } from "@/lib/toast-convex-error"
-
-const AGENT_URL = import.meta.env.VITE_AGENT_URL ?? "http://localhost:3001"
+import { useCommitDraftChatAfterTurn } from "@/lib/use-commit-draft-chat-after-turn"
 
 type ChatViewProps = {
-  chatId: Id<"chats">
+  chatId: string
   className?: string
+  ensureChatId: (id: string) => Promise<string>
+  onCommitDraftChat?: (draftId: string) => void
 }
 
-export function ChatView({ chatId, className }: ChatViewProps) {
+export function ChatView({
+  chatId,
+  className,
+  ensureChatId,
+  onCommitDraftChat,
+}: ChatViewProps) {
   const { getToken } = useAuth()
-  const { messages: storedMessages, isLoading: messagesLoading } =
-    useChatMessages(chatId)
+  const isDraft = isDraftChatId(chatId)
+  const persistedChatId = isDraft ? null : (chatId as Id<"chats">)
+  const { messages: storedMessages, isLoading: storedLoading } =
+    useChatMessages(persistedChatId)
+  const messagesLoading = isDraft ? false : storedLoading
   const [input, setInput] = useState("")
   const hydratedChatId = useRef<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
@@ -63,25 +74,11 @@ export function ChatView({ chatId, className }: ChatViewProps) {
 
   const transport = useMemo(
     () =>
-      new DefaultChatTransport({
-        api: `${AGENT_URL}/chat`,
-        prepareSendMessagesRequest: async ({ messages, id }) => {
-          const token = await getToken({ template: "convex" })
-          if (!token) {
-            throw new Error("Not signed in")
-          }
-          return {
-            body: {
-              chatId: id,
-              message: messages[messages.length - 1],
-            },
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          }
-        },
+      createAgentChatTransport({
+        getToken: () => getToken({ template: "convex" }),
+        ensureChatId,
       }),
-    [getToken],
+    [ensureChatId, getToken],
   )
 
   const { messages, sendMessage, status, setMessages, error } = useChat({
@@ -91,17 +88,20 @@ export function ChatView({ chatId, className }: ChatViewProps) {
   })
 
   useEffect(() => {
+    if (isDraft) return
     if (messagesLoading) return
     if (hydratedChatId.current === chatId) return
     hydratedChatId.current = chatId
     setMessages(initialMessages)
-  }, [chatId, initialMessages, messagesLoading, setMessages])
+  }, [chatId, initialMessages, isDraft, messagesLoading, setMessages])
 
   useEffect(() => {
     if (error) {
       toastConvexError("Chat failed", error)
     }
   }, [error])
+
+  useCommitDraftChatAfterTurn({ chatId, status, onCommitDraftChat })
 
   const busy = status === "submitted" || status === "streaming"
   const showEmpty = !messagesLoading && messages.length === 0
@@ -145,10 +145,7 @@ export function ChatView({ chatId, className }: ChatViewProps) {
                 </div>
 
                 <div className="space-y-2.5">
-                  <SuggestionRow
-                    busy={busy}
-                    onSelect={setInput}
-                  />
+                  <SuggestionRow busy={busy} onSelect={setInput} />
                   <ChatPromptForm
                     formRef={formRef}
                     input={input}

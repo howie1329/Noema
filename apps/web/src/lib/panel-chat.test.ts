@@ -56,7 +56,7 @@ describe("stagingNoteIdForChat", () => {
 describe("sidebarActiveChatId", () => {
   it("prefers the panel chat when present", () => {
     assert.equal(
-      sidebarActiveChatId("chats_panel" as Id<"chats">, "chats_main" as Id<"chats">),
+      sidebarActiveChatId("chats_panel", "chats_main" as Id<"chats">),
       "chats_panel",
     )
   })
