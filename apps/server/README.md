@@ -16,6 +16,7 @@ Listens on **http://localhost:3001**.
 | --- | --- |
 | `GET /health` | Liveness |
 | `POST /chat` | Streaming chat run (Clerk Bearer + Convex persistence) |
+| `POST /note-title` | Generate a short note title from body (JSON `{ title }`; does not persist) |
 
 ## Chat context
 
