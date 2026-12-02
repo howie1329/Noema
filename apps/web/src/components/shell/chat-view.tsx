@@ -2,7 +2,7 @@ import { useAuth } from "@clerk/tanstack-react-start"
 import type { Id } from "@convex/_generated/dataModel"
 import { useChat } from "@ai-sdk/react"
 import type { UIMessage } from "ai"
-import { ArrowUp, AtSign, Plus, Sparkles } from "lucide-react"
+import { ArrowUp, AtSign, ChevronDown, FileText, Plus, Sparkles, X } from "lucide-react"
 import {
   useEffect,
   useMemo,
@@ -11,8 +11,25 @@ import {
   type FormEvent,
 } from "react"
 
+import {
+  Attachment,
+  AttachmentAction,
+  AttachmentActions,
+  AttachmentContent,
+  AttachmentMedia,
+  AttachmentTitle,
+} from "@workspace/ui/components/attachment"
 import { Bubble, BubbleContent } from "@workspace/ui/components/bubble"
 import { Button } from "@workspace/ui/components/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/dropdown-menu"
 import {
   InputGroup,
   InputGroupAddon,
@@ -107,12 +124,22 @@ export function ChatView({
   const showEmpty = !messagesLoading && messages.length === 0
   const showThread = !messagesLoading && messages.length > 0
 
+  const sendText = async (text: string, files?: File[]) => {
+    const trimmed = text.trim()
+    if (!trimmed || busy) return
+    setInput("")
+    if (files && files.length > 0) {
+      const list = new DataTransfer()
+      for (const file of files) list.items.add(file)
+      await sendMessage({ text: trimmed, files: list.files })
+    } else {
+      await sendMessage({ text: trimmed })
+    }
+  }
+
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault()
-    const text = input.trim()
-    if (!text || busy) return
-    setInput("")
-    await sendMessage({ text })
+    await sendText(input)
   }
 
   return (
@@ -127,34 +154,30 @@ export function ChatView({
 
           {showEmpty ? (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-5 pb-[10vh]">
-              <div className={cn("w-full space-y-6", CONTENT_COLUMN_CLASS)}>
-                <div className="space-y-3 text-center">
+              <div className={cn("flex w-full flex-col gap-6", CONTENT_COLUMN_CLASS)}>
+                <div className="flex flex-col items-center gap-3 text-center">
                   <span
-                    className="mx-auto flex size-8 items-center justify-center rounded-full bg-violet-100 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300"
+                    className="flex size-8 items-center justify-center rounded-full bg-violet-100 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300"
                     aria-hidden
                   >
                     <Sparkles className="size-3.5" />
                   </span>
-                  <h1 className="prose-noema-heading text-[1.875rem] leading-[1.2] text-foreground">
+                  <h1 className="prose-noema-heading text-[1.875rem] leading-[1.2] text-balance text-foreground">
                     What are you working on?
                   </h1>
-                  <p className="mx-auto max-w-sm text-sm leading-relaxed text-muted-foreground text-pretty">
+                  <p className="max-w-sm text-sm leading-relaxed text-pretty text-muted-foreground">
                     Ask Noema anything. Answers can use your notes once context
                     is wired.
                   </p>
                 </div>
 
-                <div className="space-y-2.5">
-                  <SuggestionRow busy={busy} onSelect={setInput} />
-                  <ChatPromptForm
-                    formRef={formRef}
-                    input={input}
-                    onInputChange={setInput}
-                    onSubmit={onSubmit}
-                    busy={busy}
-                    variant="hero"
-                  />
-                </div>
+                <EmptyChatComposer
+                  formRef={formRef}
+                  input={input}
+                  busy={busy}
+                  onInputChange={setInput}
+                  onSend={sendText}
+                />
               </div>
             </div>
           ) : null}
@@ -183,23 +206,201 @@ export function ChatView({
                 </MessageScroller>
               </div>
               <div className="shrink-0 border-t border-border/40 px-5 pt-3 pb-4">
-                <div className={cn("space-y-2", CONTENT_COLUMN_CLASS)}>
-                  <SuggestionRow busy={busy} onSelect={setInput} />
-                  <ChatPromptForm
-                    formRef={formRef}
-                    input={input}
-                    onInputChange={setInput}
-                    onSubmit={onSubmit}
-                    busy={busy}
-                    variant="compact"
-                  />
-                </div>
+                <ChatPromptForm
+                  formRef={formRef}
+                  className={CONTENT_COLUMN_CLASS}
+                  input={input}
+                  onInputChange={setInput}
+                  onSubmit={onSubmit}
+                  busy={busy}
+                />
               </div>
             </>
           ) : null}
         </div>
       </div>
     </MessageScrollerProvider>
+  )
+}
+
+const CHAT_MODELS = [
+  { id: "openai/gpt-4.1-mini", name: "GPT-4.1 Mini" },
+] as const
+
+type PendingAttachment = {
+  id: string
+  name: string
+  file: File
+}
+
+function EmptyChatComposer({
+  formRef,
+  input,
+  busy,
+  onInputChange,
+  onSend,
+}: {
+  formRef: React.RefObject<HTMLFormElement | null>
+  input: string
+  busy: boolean
+  onInputChange: (value: string) => void
+  onSend: (text: string, files?: File[]) => Promise<void>
+}) {
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [files, setFiles] = useState<PendingAttachment[]>([])
+  const [modelId, setModelId] = useState<(typeof CHAT_MODELS)[number]["id"]>(
+    CHAT_MODELS[0].id,
+  )
+  const currentModel = CHAT_MODELS[0]
+  const canSend = input.trim().length > 0 && !busy
+
+  const onSubmit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!canSend) return
+    const pending = files.map((item) => item.file)
+    setFiles([])
+    await onSend(input, pending)
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex gap-2 overflow-x-auto overscroll-x-contain">
+        {CHAT_SUGGESTIONS.map((suggestion) => (
+          <Button
+            key={suggestion}
+            type="button"
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            disabled={busy}
+            onClick={() => {
+              void onSend(suggestion)
+            }}
+          >
+            {suggestion}
+          </Button>
+        ))}
+      </div>
+      <form ref={formRef} onSubmit={onSubmit}>
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          className="sr-only"
+          tabIndex={-1}
+          onChange={(event) => {
+            const selected = event.target.files
+            if (!selected) return
+            setFiles((current) => [
+              ...current,
+              ...Array.from(selected, (file) => ({
+                id: crypto.randomUUID(),
+                name: file.name,
+                file,
+              })),
+            ])
+            event.target.value = ""
+          }}
+        />
+        <InputGroup>
+          {files.length > 0 ? (
+            <InputGroupAddon align="block-start" className="flex-wrap">
+              {files.map((file) => (
+                <Attachment key={file.id} size="sm">
+                  <AttachmentMedia>
+                    <FileText />
+                  </AttachmentMedia>
+                  <AttachmentContent>
+                    <AttachmentTitle>{file.name}</AttachmentTitle>
+                  </AttachmentContent>
+                  <AttachmentActions>
+                    <AttachmentAction
+                      aria-label={`Remove ${file.name}`}
+                      onClick={() =>
+                        setFiles((current) =>
+                          current.filter((item) => item.id !== file.id),
+                        )
+                      }
+                    >
+                      <X />
+                    </AttachmentAction>
+                  </AttachmentActions>
+                </Attachment>
+              ))}
+            </InputGroupAddon>
+          ) : null}
+          <InputGroupTextarea
+            value={input}
+            onChange={(event) => onInputChange(event.target.value)}
+            placeholder="Ask Noema…"
+            aria-label="Message"
+            disabled={busy}
+            className="p-3"
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault()
+                formRef.current?.requestSubmit()
+              }
+            }}
+          />
+          <InputGroupAddon align="block-end">
+            <InputGroupButton
+              size="icon-sm"
+              variant="outline"
+              className="rounded-full"
+              aria-label="Attach files"
+              disabled={busy}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Plus />
+            </InputGroupButton>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <InputGroupButton
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Model: ${currentModel.name}`}
+                    className="ml-auto"
+                    disabled={busy}
+                  />
+                }
+              >
+                {currentModel.name}
+                <ChevronDown data-icon="inline-end" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-48">
+                <DropdownMenuRadioGroup
+                  value={modelId}
+                  onValueChange={(value) =>
+                    setModelId(value as (typeof CHAT_MODELS)[number]["id"])
+                  }
+                >
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>OpenAI</DropdownMenuLabel>
+                    {CHAT_MODELS.map((model) => (
+                      <DropdownMenuRadioItem key={model.id} value={model.id}>
+                        {model.name}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuGroup>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <InputGroupButton
+              type="submit"
+              size="icon-sm"
+              variant="default"
+              className="rounded-full"
+              disabled={!canSend}
+              aria-label="Send"
+            >
+              <ArrowUp />
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+      </form>
+    </div>
   )
 }
 
@@ -217,8 +418,9 @@ function SuggestionRow({
           key={label}
           type="button"
           disabled={busy}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => onSelect(label)}
-          className="rounded-full border border-border/60 bg-background/50 px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground disabled:opacity-50"
+          className="rounded-full border border-border/60 bg-background/50 px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground disabled:opacity-50"
         >
           {label}
         </button>
@@ -233,7 +435,7 @@ type ChatPromptFormProps = {
   onInputChange: (value: string) => void
   onSubmit: (event: FormEvent) => void
   busy: boolean
-  variant: "hero" | "compact"
+  className?: string
 }
 
 function ChatPromptForm({
@@ -242,76 +444,123 @@ function ChatPromptForm({
   onInputChange,
   onSubmit,
   busy,
-  variant,
+  className,
 }: ChatPromptFormProps) {
-  const canSend = input.trim().length > 0 && !busy
-  const isHero = variant === "hero"
+  const [focused, setFocused] = useState(false)
+  const hasDraft = input.trim().length > 0
+  const expanded = focused || hasDraft
+  const canSend = hasDraft && !busy
 
   return (
-    <form ref={formRef} onSubmit={onSubmit}>
-      <InputGroup
-        className={cn(
-          "border-border/50 bg-card shadow-sm",
-          "has-[[data-slot=input-group-control]:focus-visible]:border-border",
-          "has-[[data-slot=input-group-control]:focus-visible]:ring-1",
-          "has-[[data-slot=input-group-control]:focus-visible]:ring-ring/20",
-          isHero ? "rounded-xl has-[textarea]:rounded-xl" : "rounded-xl",
-        )}
-      >
-        <InputGroupTextarea
-          value={input}
-          onChange={(event) => onInputChange(event.target.value)}
-          placeholder="Ask Noema…"
-          aria-label="Message"
-          disabled={busy}
+    <div
+      className={cn("space-y-2", className)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        const next = event.relatedTarget
+        if (next instanceof Node && event.currentTarget.contains(next)) return
+        setFocused(false)
+      }}
+    >
+      {focused ? (
+        <SuggestionRow busy={busy} onSelect={onInputChange} />
+      ) : null}
+      <form ref={formRef} onSubmit={onSubmit}>
+        <InputGroup
           className={cn(
-            "px-3.5 text-sm",
-            isHero ? "min-h-[5.5rem] pt-3.5 pb-2" : "min-h-12 py-2.5",
+            "border-border/50 bg-card shadow-sm",
+            "has-[[data-slot=input-group-control]:focus-visible]:border-border",
+            "has-[[data-slot=input-group-control]:focus-visible]:ring-1",
+            "has-[[data-slot=input-group-control]:focus-visible]:ring-ring/20",
+            expanded ? "rounded-xl!" : "rounded-full!",
           )}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault()
-              formRef.current?.requestSubmit()
-            }
-          }}
-        />
-        <InputGroupAddon
-          align="block-end"
-          className="gap-0.5 px-2.5 pt-0.5 pb-2.5"
         >
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="size-7 text-muted-foreground"
-            disabled
-            aria-label="Mention a note"
-          >
-            <AtSign className="size-3.5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="size-7 text-muted-foreground"
-            disabled
-            aria-label="Attach"
-          >
-            <Plus className="size-3.5" />
-          </Button>
-          <InputGroupButton
-            type="submit"
-            size="icon-sm"
-            variant="default"
-            className="ml-auto size-7 shrink-0 rounded-full"
-            disabled={!canSend}
-            aria-label="Send"
-          >
-            <ArrowUp className="size-3.5" />
-          </InputGroupButton>
-        </InputGroupAddon>
-      </InputGroup>
-    </form>
+          <InputGroupTextarea
+            value={input}
+            rows={expanded ? undefined : 1}
+            onChange={(event) => onInputChange(event.target.value)}
+            placeholder="Ask Noema…"
+            aria-label="Message"
+            disabled={busy}
+            className={cn(
+              "px-3.5 text-sm",
+              expanded
+                ? "min-h-10 overflow-y-auto py-2.5"
+                : "overflow-hidden py-2 leading-5",
+            )}
+            style={
+              expanded
+                ? {
+                    fieldSizing: "content",
+                    minHeight: "2.5rem",
+                    maxHeight: "10rem",
+                  }
+                : {
+                    fieldSizing: "fixed",
+                    height: "2.25rem",
+                    minHeight: "2.25rem",
+                    maxHeight: "2.25rem",
+                  }
+            }
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault()
+                formRef.current?.requestSubmit()
+              }
+            }}
+          />
+          {expanded ? (
+            <InputGroupAddon
+              align="block-end"
+              className="gap-0.5 px-2.5 pt-0.5 pb-2.5"
+            >
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="size-7 text-muted-foreground"
+                disabled
+                aria-label="Mention a note"
+              >
+                <AtSign className="size-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="size-7 text-muted-foreground"
+                disabled
+                aria-label="Attach"
+              >
+                <Plus className="size-3.5" />
+              </Button>
+              <InputGroupButton
+                type="submit"
+                size="icon-sm"
+                variant="default"
+                className="ml-auto size-7 shrink-0 rounded-full"
+                disabled={!canSend}
+                aria-label="Send"
+              >
+                <ArrowUp className="size-3.5" />
+              </InputGroupButton>
+            </InputGroupAddon>
+          ) : (
+            <InputGroupAddon align="inline-end" className="py-0 pr-1.5">
+              <InputGroupButton
+                type="submit"
+                size="icon-sm"
+                variant="default"
+                className="size-7 shrink-0 rounded-full"
+                disabled={!canSend}
+                aria-label="Send"
+              >
+                <ArrowUp className="size-3.5" />
+              </InputGroupButton>
+            </InputGroupAddon>
+          )}
+        </InputGroup>
+      </form>
+    </div>
   )
 }
 
