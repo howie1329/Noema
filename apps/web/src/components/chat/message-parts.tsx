@@ -1,6 +1,6 @@
 import type { UIMessage } from "ai"
 import { FileText, Wrench } from "lucide-react"
-import { Fragment } from "react"
+import { Fragment, useEffect, useRef, useState } from "react"
 
 import {
   Attachment,
@@ -179,47 +179,239 @@ function FilePart({
   )
 }
 
-function ToolPartRow({ part }: { part: Record<string, unknown> }) {
+function toolStepTitle(
+  type: string,
+  phase: "running" | "error" | "done",
+): string {
+  if (type === "tool-read_note") {
+    if (phase === "running") return "Reading the note"
+    if (phase === "error") return "Failed to read the note"
+    return "Read the note"
+  }
+  const label = toolLabelFromType(type)
+  if (phase === "running") return `Using ${label}`
+  if (phase === "error") return `Failed to use ${label}`
+  return `Used ${label}`
+}
+
+function deriveTaskStatus(
+  tools: Record<string, unknown>[],
+): "running" | "error" | undefined {
+  if (tools.some((part) => toolTraceStatus(part.state) === "error")) {
+    return "error"
+  }
+  if (
+    tools.some((part) => {
+      const status = toolTraceStatus(part.state)
+      return status === "running" || status === "pending"
+    })
+  ) {
+    return "running"
+  }
+  return undefined
+}
+
+function deriveTaskTitle(tools: Record<string, unknown>[]): string {
+  if (tools.length === 0) return "Working…"
+
+  const errorTool = tools.find(
+    (part) => toolTraceStatus(part.state) === "error",
+  )
+  if (errorTool && typeof errorTool.type === "string") {
+    return toolStepTitle(errorTool.type, "error")
+  }
+
+  const activeTool = tools.find((part) => {
+    const status = toolTraceStatus(part.state)
+    return status === "running" || status === "pending"
+  })
+  if (activeTool && typeof activeTool.type === "string") {
+    return toolStepTitle(activeTool.type, "running")
+  }
+
+  const last = tools[tools.length - 1]
+  const lastType = typeof last.type === "string" ? last.type : "tool"
+  return toolStepTitle(lastType, "done")
+}
+
+function ToolTaskStep({ part }: { part: Record<string, unknown> }) {
   const type = typeof part.type === "string" ? part.type : "tool"
   const label = toolLabelFromType(type)
   const status = toolTraceStatus(part.state)
   const detail = formatToolDetail(part)
   const hasDetail = detail.trim().length > 0
+  const stepKey =
+    typeof part.toolCallId === "string" ? part.toolCallId : `${type}-${label}`
+
+  if (hasDetail) {
+    return (
+      <TraceCollapsible key={stepKey} defaultOpen={status === "error"}>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={status}>
+            <TraceIcon>
+              <Wrench className="size-3.5" />
+            </TraceIcon>
+            <TraceTitle className="capitalize">{label}</TraceTitle>
+            {status === "running" ? (
+              <TraceDescription>Running…</TraceDescription>
+            ) : null}
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-mono text-xs">
+            {detail}
+          </pre>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    )
+  }
+
+  return (
+    <TraceLine key={stepKey} status={status}>
+      <TraceIcon>
+        <Wrench className="size-3.5" />
+      </TraceIcon>
+      <TraceTitle className="capitalize">{label}</TraceTitle>
+      {status === "running" ? (
+        <TraceDescription>Running…</TraceDescription>
+      ) : null}
+    </TraceLine>
+  )
+}
+
+function ToolTask({ tools }: { tools: Record<string, unknown>[] }) {
+  const taskStatus = deriveTaskStatus(tools)
+  const title = deriveTaskTitle(tools)
+  const active = taskStatus === "running" || taskStatus === "error"
+  const [open, setOpen] = useState(active)
+  const wasActiveRef = useRef(active)
+
+  useEffect(() => {
+    if (active) {
+      setOpen(true)
+    } else if (wasActiveRef.current) {
+      setOpen(false)
+    }
+    wasActiveRef.current = active
+  }, [active])
+
+  if (tools.length === 0) return null
 
   return (
     <Trace>
-      {hasDetail ? (
-        <TraceCollapsible defaultOpen={status === "error"}>
-          <TraceCollapsibleTrigger>
-            <TraceLine status={status}>
-              <TraceIcon>
-                <Wrench className="size-3.5" />
-              </TraceIcon>
-              <TraceTitle className="capitalize">{label}</TraceTitle>
-              {status === "running" ? (
-                <TraceDescription>Running…</TraceDescription>
-              ) : null}
-            </TraceLine>
-          </TraceCollapsibleTrigger>
-          <TraceCollapsibleContent>
-            <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-mono text-xs">
-              {detail}
-            </pre>
-          </TraceCollapsibleContent>
-        </TraceCollapsible>
-      ) : (
-        <TraceLine status={status}>
-          <TraceIcon>
-            <Wrench className="size-3.5" />
-          </TraceIcon>
-          <TraceTitle className="capitalize">{label}</TraceTitle>
-          {status === "running" ? (
-            <TraceDescription>Running…</TraceDescription>
-          ) : null}
-        </TraceLine>
-      )}
+      <TraceCollapsible open={open} onOpenChange={setOpen}>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={taskStatus}>
+            <TraceTitle>{title}</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <Trace>
+            {tools.map((part) => (
+              <ToolTaskStep key={String(part.toolCallId ?? part.type)} part={part} />
+            ))}
+          </Trace>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
     </Trace>
   )
+}
+
+type PartBlock =
+  | { kind: "single"; index: number; part: UIMessage["parts"][number] }
+  | { kind: "tools"; key: string; tools: Record<string, unknown>[] }
+
+function partitionToolTaskBlocks(
+  parts: UIMessage["parts"],
+): PartBlock[] {
+  const blocks: PartBlock[] = []
+  let index = 0
+
+  while (index < parts.length) {
+    const part = parts[index]
+
+    if (isInternalStreamPart(part)) {
+      index += 1
+      continue
+    }
+
+    if (
+      isRecord(part) &&
+      typeof part.type === "string" &&
+      part.type.startsWith("source-")
+    ) {
+      index += 1
+      continue
+    }
+
+    if (
+      isRecord(part) &&
+      typeof part.type === "string" &&
+      part.type.startsWith("tool-")
+    ) {
+      const tools: Record<string, unknown>[] = []
+      while (index < parts.length) {
+        const candidate = parts[index]
+        if (isInternalStreamPart(candidate)) {
+          index += 1
+          continue
+        }
+        if (
+          !isRecord(candidate) ||
+          typeof candidate.type !== "string" ||
+          !candidate.type.startsWith("tool-")
+        ) {
+          break
+        }
+        tools.push(candidate)
+        index += 1
+      }
+      const key =
+        tools
+          .map((tool) =>
+            typeof tool.toolCallId === "string" ? tool.toolCallId : "",
+          )
+          .filter((id) => id.length > 0)
+          .join("-") || `tools-${index}`
+      blocks.push({ kind: "tools", key, tools })
+      continue
+    }
+
+    blocks.push({ kind: "single", index, part })
+    index += 1
+  }
+
+  return blocks
+}
+
+function renderSinglePart(
+  part: UIMessage["parts"][number],
+  index: number,
+  role: UIMessage["role"],
+  surface: ChatSurface,
+) {
+  if (part.type === "text") {
+    if (role === "user") {
+      return <UserTextPart key={index} text={part.text} />
+    }
+    return (
+      <AssistantTextPart key={index} text={part.text} surface={surface} />
+    )
+  }
+
+  if (part.type === "file") {
+    return <FilePart key={index} part={part} />
+  }
+
+  if (isRecord(part) && part.type === "reasoning") {
+    return <ReasoningPart key={index} part={part} />
+  }
+
+  if (isInternalStreamPart(part)) {
+    return null
+  }
+
+  return <FallbackPart key={index} part={part} />
 }
 
 function ReasoningPart({ part }: { part: Record<string, unknown> }) {
@@ -321,51 +513,27 @@ export function MessagePartsRenderer({
     (part) => isRecord(part) && String(part.type).startsWith("source-"),
   ) as Record<string, unknown>[]
 
-  const rendered = parts.map((part, index) => {
-    if (part.type === "text") {
-      if (role === "user") {
-        return <UserTextPart key={index} text={part.text} />
-      }
-      return (
-        <AssistantTextPart
-          key={index}
-          text={part.text}
-          surface={surface}
-        />
-      )
-    }
-
-    if (part.type === "file") {
-      return <FilePart key={index} part={part} />
-    }
-
-    if (isRecord(part) && part.type === "reasoning") {
-      return <ReasoningPart key={index} part={part} />
-    }
-
-    if (isRecord(part) && typeof part.type === "string" && part.type.startsWith("tool-")) {
-      const toolPart = part as Record<string, unknown>
-      const toolKey =
-        typeof toolPart.toolCallId === "string"
-          ? toolPart.toolCallId
-          : `tool-${index}`
-      return <ToolPartRow key={toolKey} part={toolPart} />
-    }
-
-    if (
-      isRecord(part) &&
-      typeof part.type === "string" &&
-      part.type.startsWith("source-")
-    ) {
-      return null
-    }
-
-    if (isInternalStreamPart(part)) {
-      return null
-    }
-
-    return <FallbackPart key={index} part={part} />
-  })
+  const rendered =
+    role === "user"
+      ? parts.map((part, index) => {
+          if (
+            isRecord(part) &&
+            typeof part.type === "string" &&
+            part.type.startsWith("source-")
+          ) {
+            return null
+          }
+          if (isInternalStreamPart(part)) {
+            return null
+          }
+          return renderSinglePart(part, index, role, surface)
+        })
+      : partitionToolTaskBlocks(parts).map((block) => {
+          if (block.kind === "tools") {
+            return <ToolTask key={block.key} tools={block.tools} />
+          }
+          return renderSinglePart(block.part, block.index, role, surface)
+        })
 
   const hasVisible = rendered.some((node) => node !== null)
 
