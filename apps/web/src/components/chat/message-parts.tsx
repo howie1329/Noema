@@ -1,5 +1,6 @@
 import type { UIMessage } from "ai"
 import { FileText, Wrench } from "lucide-react"
+import { Fragment } from "react"
 
 import {
   Attachment,
@@ -368,11 +369,16 @@ export function MessagePartsRenderer({
 
   const hasVisible = rendered.some((node) => node !== null)
 
+  if (role === "user") {
+    // Bubble variant styles target direct children with data-slot=bubble-content.
+    return <Fragment>{rendered}</Fragment>
+  }
+
   return (
     <div className={cn("flex min-w-0 flex-col gap-2", className)}>
       {rendered}
       {sourceParts.length > 0 ? <SourcesPart parts={sourceParts} /> : null}
-      {!hasVisible && role === "assistant" ? (
+      {!hasVisible ? (
         <BubbleContent className="text-muted-foreground">…</BubbleContent>
       ) : null}
     </div>
