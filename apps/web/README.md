@@ -1,6 +1,6 @@
 # Web app
 
-TanStack Start (Vite) React frontend. Marketing at `/`, signed-in shell fixture at `/home`. Shared UI comes from `@workspace/ui`.
+TanStack Start (Vite) React frontend. Marketing at `/`; signed-in **workspace shell** at `/home` (Convex notes, chats, and projects). Shared UI comes from `@workspace/ui`.
 
 ## Run
 
@@ -16,7 +16,18 @@ Or from this package:
 pnpm dev
 ```
 
-App: **http://localhost:3000**.
+App: **http://localhost:3000**. Requires Clerk auth and a Convex deployment URL (same setup as the rest of the monorepo).
+
+## Workspace shell
+
+The shell is live data, not mock fixtures:
+
+- **Sidebar** — Home (projects + recent notes/chats), Chats, Library
+- **Tabs** — notes, chats, or **project home**; all tabs can be closed (empty main state)
+- **Projects** — create / archive / unarchive; assign from note properties or chat header; project home for instructions and scoped create/attach
+- **Ask Noema** — right rail chat, optionally note-scoped (inherits note `projectId` when creating)
+
+Focus helpers: `src/lib/shell-focus.ts`. Project list hook: `src/hooks/use-workspace-projects.ts`.
 
 ## Scripts
 

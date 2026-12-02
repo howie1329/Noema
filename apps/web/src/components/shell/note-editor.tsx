@@ -5,6 +5,7 @@ import { Markdown } from "@tiptap/markdown"
 import type { Editor } from "@tiptap/react"
 import { EditorContent, useEditor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
+import { useAuth } from "@clerk/tanstack-react-start"
 import { useConvexAuth, useMutation, useQuery } from "convex/react"
 import { FileQuestion } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -20,6 +21,8 @@ import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { NOTE_EDITOR_COLUMN_CLASS } from "@/lib/content-layout"
 import { countWords, formatEditedAgo } from "@/lib/note-meta"
+import type { DraftTabController } from "@/lib/draft-note"
+import { maybeSuggestAiTitle } from "@/lib/note-title-assistant"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -34,6 +37,12 @@ type NoteEditorProps = {
   noteId: Id<"notes">
   className?: string
   onSaveStatusChange?: (status: NoteSaveStatus) => void
+  registerTabController?: (
+    tabId: string,
+    controller: DraftTabController | null,
+  ) => void
+  initialUserEditedTitle?: boolean
+  initialAiTitleAttempted?: boolean
 }
 
 const SAVE_DEBOUNCE_MS = 500
@@ -58,15 +67,27 @@ type NoteEditorContentProps = {
   note: Doc<"notes">
   noteId: Id<"notes">
   onSaveStatusChange?: (status: NoteSaveStatus) => void
+  registerTabController?: (
+    tabId: string,
+    controller: DraftTabController | null,
+  ) => void
+  initialUserEditedTitle?: boolean
+  initialAiTitleAttempted?: boolean
 }
 
 function NoteEditorContent({
   note,
   noteId,
   onSaveStatusChange,
+  registerTabController,
+  initialUserEditedTitle = false,
+  initialAiTitleAttempted = false,
 }: NoteEditorContentProps) {
   const { isAuthenticated } = useConvexAuth()
+  const { getToken } = useAuth()
   const updateNote = useMutation(api.notes.update)
+  const userEditedTitleRef = useRef(initialUserEditedTitle || note.title.trim().length > 0)
+  const aiTitleAttemptedRef = useRef(initialAiTitleAttempted)
 
   const [title, setTitle] = useState(note.title)
   const savedSnapshot = useRef({ title: note.title, body: note.body })
@@ -193,17 +214,52 @@ function NoteEditorContent({
         })
         setLastEditedAt(Date.now())
         reportSaveStatus("saved")
+        void maybeSuggestAiTitle({
+          title: nextTitle,
+          body: nextBody,
+          userEditedTitle: userEditedTitleRef.current,
+          aiTitleAttempted: aiTitleAttemptedRef.current,
+          noteId: targetNoteId,
+          getToken: () => getToken({ template: "convex" }),
+          markAiAttempted: () => {
+            aiTitleAttemptedRef.current = true
+          },
+          applyTitle: async (generatedTitle) => {
+            if (userEditedTitleRef.current || titleRef.current.trim()) return
+            setTitle(generatedTitle)
+            titleRef.current = generatedTitle
+            savedSnapshot.current = {
+              title: generatedTitle,
+              body: nextBody,
+            }
+            await updateNote({
+              noteId: targetNoteId,
+              title: generatedTitle,
+              body: nextBody,
+            })
+          },
+        })
       } catch (error) {
         savedSnapshot.current = { title: savedTitle, body: savedBody }
         reportSaveStatus("saving")
         toastConvexError("Couldn't save note", error)
       }
     },
-    [isAuthenticated, readBodyMarkdown, reportSaveStatus, updateNote],
+    [
+      getToken,
+      isAuthenticated,
+      readBodyMarkdown,
+      reportSaveStatus,
+      updateNote,
+    ],
   )
 
-  const flushSave = useCallback(() => {
-    void persistDraft(noteId)
+  const flushSave = useCallback(async () => {
+    if (debounceTimer.current) {
+      clearTimeout(debounceTimer.current)
+      debounceTimer.current = null
+    }
+    await persistDraft(noteId)
   }, [noteId, persistDraft])
 
   const scheduleSave = useCallback(() => {
@@ -253,6 +309,24 @@ function NoteEditorContent({
       editor.off("update", onEditorUpdate)
     }
   }, [editor])
+
+  useEffect(() => {
+    if (!registerTabController) return
+    const controller: DraftTabController = {
+      flush: async () => {
+        await flushSave()
+      },
+      getSnapshot: () => ({
+        title: titleRef.current,
+        body: readBodyMarkdown(),
+        userEditedTitle: userEditedTitleRef.current,
+        aiTitleAttempted: aiTitleAttemptedRef.current,
+        promotedNoteId: noteId,
+      }),
+    }
+    registerTabController(noteId, controller)
+    return () => registerTabController(noteId, null)
+  }, [flushSave, noteId, readBodyMarkdown, registerTabController])
 
   useEffect(() => {
     const noteIdAtMount = noteId
@@ -312,7 +386,14 @@ function NoteEditorContent({
         type="text"
         value={title}
         onChange={(event) => {
-          setTitle(event.target.value)
+          const value = event.target.value
+          setTitle(value)
+          if (value.trim()) {
+            userEditedTitleRef.current = true
+          } else {
+            userEditedTitleRef.current = false
+            aiTitleAttemptedRef.current = false
+          }
           scheduleSave()
         }}
         onBlur={() => void flushSave()}
@@ -360,6 +441,9 @@ export function NoteEditor({
   noteId,
   className,
   onSaveStatusChange,
+  registerTabController,
+  initialUserEditedTitle,
+  initialAiTitleAttempted,
 }: NoteEditorProps) {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
   const note = useQuery(
@@ -400,6 +484,9 @@ export function NoteEditor({
         noteId={noteId}
         note={note}
         onSaveStatusChange={onSaveStatusChange}
+        registerTabController={registerTabController}
+        initialUserEditedTitle={initialUserEditedTitle}
+        initialAiTitleAttempted={initialAiTitleAttempted}
       />
     </ScrollArea>
   )

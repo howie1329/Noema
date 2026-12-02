@@ -3,27 +3,9 @@ import { generateText } from "ai"
 
 import { textFromMessageParts } from "./chat-messages.js"
 import { patchChatTitle } from "./convex.js"
+import { normalizeTitle, truncate } from "./title-utils.js"
 
 const TITLE_INPUT_MAX = 2_000
-
-function truncate(input: string, max: number): string {
-  if (input.length <= max) return input
-  return `${input.slice(0, max)}…`
-}
-
-function normalizeTitle(raw: string): string | null {
-  const trimmed = raw
-    .trim()
-    .replace(/^["'`]+|["'`]+$/g, "")
-    .replace(/\s+/g, " ")
-  if (!trimmed) return null
-  const singleLine = trimmed.split(/\r?\n/)[0]?.trim() ?? ""
-  if (!singleLine) return null
-  if (singleLine.length > 80) {
-    return singleLine.slice(0, 77).trimEnd() + "…"
-  }
-  return singleLine
-}
 
 export async function generateChatTitleFromUserMessage(args: {
   modelId: string

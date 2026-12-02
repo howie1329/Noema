@@ -1,6 +1,17 @@
 # Noema
 
-Personal AI workspace: notes, chat, and projects that share context. Monorepo with TanStack Start, shared shadcn/ui, and a Hono agent server.
+Personal AI workspace: notes, chats, and **projects** that share context. Monorepo with TanStack Start, Convex, shared shadcn/ui, and a Hono agent server.
+
+## What’s in the product (today)
+
+| Area | Behavior |
+| --- | --- |
+| Notes | Convex-backed editor (Tiptap), properties (type / status / tags / **project**) |
+| Chats | Streaming via the agent server; optional note scope and/or **project** assignment |
+| Projects | Named containers with instructions; sidebar list + archived; **project home** tab |
+| Agent | Injects note body and/or project name + instructions into the model call |
+
+Domain glossary: [`CONTEXT.md`](CONTEXT.md). Projects design: [`docs/superpowers/specs/2026-12-01-projects-context-design.md`](docs/superpowers/specs/2026-12-01-projects-context-design.md).
 
 ## Structure
 
@@ -8,13 +19,15 @@ Personal AI workspace: notes, chat, and projects that share context. Monorepo wi
 | --- | --- |
 | `apps/web` | TanStack Start (Vite) app — port 3000 |
 | `apps/server` | Hono agent server (Node) — port 3001 |
+| `convex/` | Schema + queries/mutations (notes, chats, projects, messages) |
 | `packages/ui` | Shared UI components (`@workspace/ui`) |
-| `docs/` | Product brief, agent docs, plans |
+| `docs/` | Product brief, ADRs, specs, plans |
 
 ## Requirements
 
 - Node `>=22.12.0`
 - pnpm `11.25.0` (via `packageManager` field)
+- Clerk + Convex configured for the signed-in shell (see `apps/web` / Convex dashboard)
 
 ## Setup
 
@@ -30,7 +43,7 @@ pnpm --filter web dev    # web only → http://localhost:3000
 pnpm --filter server dev # server only → http://localhost:3001
 ```
 
-Other root scripts: `pnpm build`, `pnpm lint`, `pnpm format`, `pnpm typecheck`.
+Run Convex locally or against a deployment as you already do for this repo (`npx convex dev` / dashboard). Other root scripts: `pnpm build`, `pnpm lint`, `pnpm format`, `pnpm typecheck`.
 
 ## UI components
 
@@ -47,4 +60,5 @@ import { Button } from "@workspace/ui/components/button";
 ## Docs
 
 - Product brief: [`docs/PRODUCT_BRIEF.md`](docs/PRODUCT_BRIEF.md)
+- Domain / glossary: [`CONTEXT.md`](CONTEXT.md)
 - Agent guidance: [`AGENTS.md`](AGENTS.md)

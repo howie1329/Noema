@@ -25,6 +25,19 @@ export default defineSchema({
   })
     .index("by_tokenIdentifier", ["tokenIdentifier"])
     .index("by_clerkId", ["clerkId"]),
+  projects: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    instructions: v.optional(v.string()),
+    archived: v.boolean(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_userId_and_archived_and_updatedAt", [
+      "userId",
+      "archived",
+      "updatedAt",
+    ]),
   notes: defineTable({
     userId: v.id("users"),
     title: v.string(),
@@ -32,21 +45,25 @@ export default defineSchema({
     type: v.optional(v.string()),
     status: v.optional(noteStatus),
     tags: v.optional(v.array(v.string())),
+    projectId: v.optional(v.id("projects")),
     updatedAt: v.number(),
   })
     .index("by_userId", ["userId"])
-    .index("by_userId_and_updatedAt", ["userId", "updatedAt"]),
+    .index("by_userId_and_updatedAt", ["userId", "updatedAt"])
+    .index("by_projectId_and_updatedAt", ["projectId", "updatedAt"]),
   chats: defineTable({
     userId: v.id("users"),
     title: v.string(),
     pinned: v.boolean(),
     modelId: v.string(),
     noteId: v.optional(v.id("notes")),
+    projectId: v.optional(v.id("projects")),
     updatedAt: v.number(),
   })
     .index("by_userId", ["userId"])
     .index("by_userId_and_updatedAt", ["userId", "updatedAt"])
-    .index("by_noteId_and_updatedAt", ["noteId", "updatedAt"]),
+    .index("by_noteId_and_updatedAt", ["noteId", "updatedAt"])
+    .index("by_projectId_and_updatedAt", ["projectId", "updatedAt"]),
   messages: defineTable({
     chatId: v.id("chats"),
     userId: v.id("users"),

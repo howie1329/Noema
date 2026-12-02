@@ -1,7 +1,7 @@
 import { useAuth } from "@clerk/tanstack-react-start"
 import type { Doc, Id } from "@convex/_generated/dataModel"
 import { useChat } from "@ai-sdk/react"
-import { DefaultChatTransport, type UIMessage } from "ai"
+import type { UIMessage } from "ai"
 import { useConvexAuth } from "convex/react"
 import {
   ArrowUp,
@@ -30,24 +30,27 @@ import {
   useChatMessages,
   useNoteChats,
 } from "@/hooks/use-workspace-chats"
+import { createAgentChatTransport } from "@/lib/chat-send-transport"
 import { docsToUiMessages, textFromParts } from "@/lib/chat-messages"
-import { FIXTURE_CHAT_SUGGESTIONS } from "@/lib/shell-fixtures"
+import { isDraftChatId } from "@/lib/draft-chat"
+import { CHAT_SUGGESTIONS } from "@/lib/shell-fixtures"
 import { toastConvexError } from "@/lib/toast-convex-error"
-
-const AGENT_URL = import.meta.env.VITE_AGENT_URL ?? "http://localhost:3001"
+import { useCommitDraftChatAfterTurn } from "@/lib/use-commit-draft-chat-after-turn"
 
 type ChatPanelProps = {
   focusedNoteId: Id<"notes"> | null
   focusedNoteTitle?: string
-  effectivePanelChatId: Id<"chats"> | null
+  effectivePanelChatId: string | null
   panelChat?: Doc<"chats">
   className?: string
   onClose?: () => void
-  onSelectChatInPanel: (chatId: Id<"chats">) => void
+  onSelectChatInPanel: (chatId: Id<"chats"> | string) => void
   onCreateNoteChat: () => void
   createNoteChatPending: boolean
   onClearPanelChat: () => void
   onExpand?: () => void
+  ensureChatId: (id: string) => Promise<string>
+  onCommitDraftChat: (draftId: string) => void
 }
 
 export function ChatPanel({
@@ -62,6 +65,8 @@ export function ChatPanel({
   createNoteChatPending,
   onClearPanelChat,
   onExpand,
+  ensureChatId,
+  onCommitDraftChat,
 }: ChatPanelProps) {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
 
@@ -107,20 +112,25 @@ export function ChatPanel({
   }
 
   if (effectivePanelChatId) {
+    const panelIsDraft = isDraftChatId(effectivePanelChatId)
     return (
       <LiveChatPanel
+        key={effectivePanelChatId}
         chatId={effectivePanelChatId}
         scopeLabel={scopeLabel}
         className={className}
         onClose={onClose}
         onBack={focusedNoteId ? onClearPanelChat : undefined}
         onExpand={
+          !panelIsDraft &&
           panelChat &&
           focusedNoteId &&
           panelChat.noteId === focusedNoteId
             ? onExpand
             : undefined
         }
+        ensureChatId={ensureChatId}
+        onCommitDraftChat={onCommitDraftChat}
       />
     )
   }
@@ -244,17 +254,24 @@ function LiveChatPanel({
   onClose,
   onBack,
   onExpand,
+  ensureChatId,
+  onCommitDraftChat,
 }: {
-  chatId: Id<"chats">
+  chatId: string
   scopeLabel: string
   className?: string
   onClose?: () => void
   onBack?: () => void
   onExpand?: () => void
+  ensureChatId: (id: string) => Promise<string>
+  onCommitDraftChat?: (draftId: string) => void
 }) {
   const { getToken } = useAuth()
-  const { messages: storedMessages, isLoading: messagesLoading } =
-    useChatMessages(chatId)
+  const isDraft = isDraftChatId(chatId)
+  const persistedChatId = isDraft ? null : (chatId as Id<"chats">)
+  const { messages: storedMessages, isLoading: storedLoading } =
+    useChatMessages(persistedChatId)
+  const messagesLoading = isDraft ? false : storedLoading
   const [input, setInput] = useState("")
   const hydratedChatId = useRef<string | null>(null)
 
@@ -265,25 +282,11 @@ function LiveChatPanel({
 
   const transport = useMemo(
     () =>
-      new DefaultChatTransport({
-        api: `${AGENT_URL}/chat`,
-        prepareSendMessagesRequest: async ({ messages, id }) => {
-          const token = await getToken({ template: "convex" })
-          if (!token) {
-            throw new Error("Not signed in")
-          }
-          return {
-            body: {
-              chatId: id,
-              message: messages[messages.length - 1],
-            },
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          }
-        },
+      createAgentChatTransport({
+        getToken: () => getToken({ template: "convex" }),
+        ensureChatId,
       }),
-    [getToken],
+    [ensureChatId, getToken],
   )
 
   const { messages, sendMessage, status, setMessages, error } = useChat({
@@ -293,17 +296,20 @@ function LiveChatPanel({
   })
 
   useEffect(() => {
+    if (isDraft) return
     if (messagesLoading) return
     if (hydratedChatId.current === chatId) return
     hydratedChatId.current = chatId
     setMessages(initialMessages)
-  }, [chatId, initialMessages, messagesLoading, setMessages])
+  }, [chatId, initialMessages, isDraft, messagesLoading, setMessages])
 
   useEffect(() => {
     if (error) {
       toastConvexError("Chat failed", error)
     }
   }, [error])
+
+  useCommitDraftChatAfterTurn({ chatId, status, onCommitDraftChat })
 
   const busy = status === "submitted" || status === "streaming"
 
@@ -348,7 +354,7 @@ function LiveChatPanel({
         onInputChange={setInput}
         onSubmit={onSubmit}
         busy={busy}
-        suggestions={FIXTURE_CHAT_SUGGESTIONS}
+        suggestions={CHAT_SUGGESTIONS}
         onSuggestion={(label) => {
           setInput(label)
         }}

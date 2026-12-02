@@ -8,6 +8,10 @@ import {
   useWorkspaceNotes,
   type WorkspaceNotesValue,
 } from "@/hooks/use-workspace-notes"
+import {
+  useWorkspaceProjects,
+  type WorkspaceProjectsValue,
+} from "@/hooks/use-workspace-projects"
 
 export function NotesQueryHost({
   children,
@@ -24,5 +28,14 @@ export function ChatsQueryHost({
   children: (value: WorkspaceChatsValue) => ReactNode
 }) {
   const value = useWorkspaceChats()
+  return children(value)
+}
+
+export function ProjectsQueryHost({
+  children,
+}: {
+  children: (value: WorkspaceProjectsValue) => ReactNode
+}) {
+  const value = useWorkspaceProjects()
   return children(value)
 }

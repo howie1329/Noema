@@ -1,5 +1,10 @@
 import type { Doc, Id } from "@convex/_generated/dataModel"
 
+import {
+  isDraftChatId,
+  type DraftChatSession,
+} from "@/lib/draft-chat"
+
 /**
  * Right-rail chat id valid for the current main focus.
  * With a note focused: only chats attached to that note.
@@ -7,20 +12,46 @@ import type { Doc, Id } from "@convex/_generated/dataModel"
  */
 export function panelChatIdForNote(
   focusedNoteId: Id<"notes"> | null,
-  panelChatId: Id<"chats"> | null,
+  panelChatId: string | null,
   chatsById: Record<Id<"chats">, Doc<"chats">>,
-): Id<"chats"> | null {
+): string | null {
   if (!panelChatId || !focusedNoteId) {
+    return null
+  }
+  if (isDraftChatId(panelChatId)) {
     return null
   }
   if (!(panelChatId in chatsById)) {
     return null
   }
-  const chat = chatsById[panelChatId]
+  const chat = chatsById[panelChatId as Id<"chats">]
   if (chat.noteId !== focusedNoteId) {
     return null
   }
   return panelChatId
+}
+
+export function effectivePanelChatId(args: {
+  focusedNoteId: Id<"notes"> | null
+  panelChatId: string | null
+  chatsById: Record<Id<"chats">, Doc<"chats">>
+  draftChats: Record<string, DraftChatSession>
+}): string | null {
+  const { focusedNoteId, panelChatId, chatsById, draftChats } = args
+  if (!panelChatId || !focusedNoteId) {
+    return null
+  }
+  if (isDraftChatId(panelChatId)) {
+    if (!(panelChatId in draftChats)) {
+      return null
+    }
+    const session = draftChats[panelChatId]
+    if (session.noteId !== focusedNoteId) {
+      return null
+    }
+    return panelChatId
+  }
+  return panelChatIdForNote(focusedNoteId, panelChatId, chatsById)
 }
 
 /** Note to stage in main when opening a chat into the rail, if still present. */
@@ -35,8 +66,14 @@ export function stagingNoteIdForChat(
 
 /** Chats-mode highlight: rail thread wins over main-focused chat. */
 export function sidebarActiveChatId(
-  panelChatId: Id<"chats"> | null,
+  panelChatId: string | null,
   focusedChatId: Id<"chats"> | null,
 ): Id<"chats"> | null {
-  return panelChatId ?? focusedChatId
+  if (panelChatId) {
+    if (isDraftChatId(panelChatId)) {
+      return null
+    }
+    return panelChatId as Id<"chats">
+  }
+  return focusedChatId
 }
