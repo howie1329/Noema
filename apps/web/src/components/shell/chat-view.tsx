@@ -2,7 +2,7 @@ import { useAuth } from "@clerk/tanstack-react-start"
 import type { Id } from "@convex/_generated/dataModel"
 import { useChat } from "@ai-sdk/react"
 import type { UIMessage } from "ai"
-import { ArrowUp, AtSign, ChevronDown, FileText, Plus, Sparkles, X } from "lucide-react"
+import { ArrowUp, ChevronDown, FileText, Plus, Sparkles, X } from "lucide-react"
 import {
   useEffect,
   useMemo,
@@ -137,11 +137,6 @@ export function ChatView({
     }
   }
 
-  const onSubmit = async (event: FormEvent) => {
-    event.preventDefault()
-    await sendText(input)
-  }
-
   return (
     <MessageScrollerProvider autoScroll>
       <div className={cn("flex h-full min-h-0 flex-col", className)}>
@@ -171,7 +166,7 @@ export function ChatView({
                   </p>
                 </div>
 
-                <EmptyChatComposer
+                <ChatComposer
                   formRef={formRef}
                   input={input}
                   busy={busy}
@@ -206,13 +201,13 @@ export function ChatView({
                 </MessageScroller>
               </div>
               <div className="shrink-0 border-t border-border/40 px-5 pt-3 pb-4">
-                <ChatPromptForm
+                <ChatComposer
                   formRef={formRef}
                   className={CONTENT_COLUMN_CLASS}
                   input={input}
-                  onInputChange={setInput}
-                  onSubmit={onSubmit}
                   busy={busy}
+                  onInputChange={setInput}
+                  onSend={sendText}
                 />
               </div>
             </>
@@ -233,54 +228,82 @@ type PendingAttachment = {
   file: File
 }
 
-function EmptyChatComposer({
-  formRef,
-  input,
+function ChatSuggestionRow({
   busy,
-  onInputChange,
-  onSend,
+  onSelect,
 }: {
+  busy: boolean
+  onSelect: (label: string) => void
+}) {
+  return (
+    <div className="flex gap-2 overflow-x-auto overscroll-x-contain">
+      {CHAT_SUGGESTIONS.map((suggestion) => (
+        <Button
+          key={suggestion}
+          type="button"
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          disabled={busy}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onSelect(suggestion)}
+        >
+          {suggestion}
+        </Button>
+      ))}
+    </div>
+  )
+}
+
+type ChatComposerProps = {
   formRef: React.RefObject<HTMLFormElement | null>
   input: string
-  busy: boolean
   onInputChange: (value: string) => void
   onSend: (text: string, files?: File[]) => Promise<void>
-}) {
+  busy: boolean
+  className?: string
+}
+
+function ChatComposer({
+  formRef,
+  input,
+  onInputChange,
+  onSend,
+  busy,
+  className,
+}: ChatComposerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [focused, setFocused] = useState(false)
   const [files, setFiles] = useState<PendingAttachment[]>([])
   const [modelId, setModelId] = useState<(typeof CHAT_MODELS)[number]["id"]>(
     CHAT_MODELS[0].id,
   )
   const currentModel = CHAT_MODELS[0]
-  const canSend = input.trim().length > 0 && !busy
+  const hasDraft = input.trim().length > 0
+  const expanded = focused || hasDraft || files.length > 0
+  const canSend = hasDraft && !busy
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault()
     if (!canSend) return
     const pending = files.map((item) => item.file)
     setFiles([])
-    await onSend(input, pending)
+    await onSend(input, pending.length > 0 ? pending : undefined)
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex gap-2 overflow-x-auto overscroll-x-contain">
-        {CHAT_SUGGESTIONS.map((suggestion) => (
-          <Button
-            key={suggestion}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="shrink-0"
-            disabled={busy}
-            onClick={() => {
-              void onSend(suggestion)
-            }}
-          >
-            {suggestion}
-          </Button>
-        ))}
-      </div>
+    <div
+      className={cn("flex flex-col gap-2", className)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        const next = event.relatedTarget
+        if (next instanceof Node && event.currentTarget.contains(next)) return
+        setFocused(false)
+      }}
+    >
+      {focused ? (
+        <ChatSuggestionRow busy={busy} onSelect={onInputChange} />
+      ) : null}
       <form ref={formRef} onSubmit={onSubmit}>
         <input
           ref={fileInputRef}
@@ -302,8 +325,16 @@ function EmptyChatComposer({
             event.target.value = ""
           }}
         />
-        <InputGroup>
-          {files.length > 0 ? (
+        <InputGroup
+          className={cn(
+            "border-border/50 bg-card shadow-sm",
+            "has-[[data-slot=input-group-control]:focus-visible]:border-border",
+            "has-[[data-slot=input-group-control]:focus-visible]:ring-1",
+            "has-[[data-slot=input-group-control]:focus-visible]:ring-ring/20",
+            expanded ? "rounded-xl!" : "rounded-full!",
+          )}
+        >
+          {expanded && files.length > 0 ? (
             <InputGroupAddon align="block-start" className="flex-wrap">
               {files.map((file) => (
                 <Attachment key={file.id} size="sm">
@@ -331,161 +362,14 @@ function EmptyChatComposer({
           ) : null}
           <InputGroupTextarea
             value={input}
-            onChange={(event) => onInputChange(event.target.value)}
-            placeholder="Ask Noema…"
-            aria-label="Message"
-            disabled={busy}
-            className="p-3"
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault()
-                formRef.current?.requestSubmit()
-              }
-            }}
-          />
-          <InputGroupAddon align="block-end">
-            <InputGroupButton
-              size="icon-sm"
-              variant="outline"
-              className="rounded-full"
-              aria-label="Attach files"
-              disabled={busy}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <Plus />
-            </InputGroupButton>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <InputGroupButton
-                    size="sm"
-                    variant="outline"
-                    aria-label={`Model: ${currentModel.name}`}
-                    className="ml-auto"
-                    disabled={busy}
-                  />
-                }
-              >
-                {currentModel.name}
-                <ChevronDown data-icon="inline-end" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-48">
-                <DropdownMenuRadioGroup
-                  value={modelId}
-                  onValueChange={(value) =>
-                    setModelId(value as (typeof CHAT_MODELS)[number]["id"])
-                  }
-                >
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel>OpenAI</DropdownMenuLabel>
-                    {CHAT_MODELS.map((model) => (
-                      <DropdownMenuRadioItem key={model.id} value={model.id}>
-                        {model.name}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuGroup>
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <InputGroupButton
-              type="submit"
-              size="icon-sm"
-              variant="default"
-              className="rounded-full"
-              disabled={!canSend}
-              aria-label="Send"
-            >
-              <ArrowUp />
-            </InputGroupButton>
-          </InputGroupAddon>
-        </InputGroup>
-      </form>
-    </div>
-  )
-}
-
-function SuggestionRow({
-  busy,
-  onSelect,
-}: {
-  busy: boolean
-  onSelect: (label: string) => void
-}) {
-  return (
-    <div className="flex flex-wrap gap-1">
-      {CHAT_SUGGESTIONS.map((label) => (
-        <button
-          key={label}
-          type="button"
-          disabled={busy}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onSelect(label)}
-          className="rounded-full border border-border/60 bg-background/50 px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground disabled:opacity-50"
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-type ChatPromptFormProps = {
-  formRef: React.RefObject<HTMLFormElement | null>
-  input: string
-  onInputChange: (value: string) => void
-  onSubmit: (event: FormEvent) => void
-  busy: boolean
-  className?: string
-}
-
-function ChatPromptForm({
-  formRef,
-  input,
-  onInputChange,
-  onSubmit,
-  busy,
-  className,
-}: ChatPromptFormProps) {
-  const [focused, setFocused] = useState(false)
-  const hasDraft = input.trim().length > 0
-  const expanded = focused || hasDraft
-  const canSend = hasDraft && !busy
-
-  return (
-    <div
-      className={cn("space-y-2", className)}
-      onFocus={() => setFocused(true)}
-      onBlur={(event) => {
-        const next = event.relatedTarget
-        if (next instanceof Node && event.currentTarget.contains(next)) return
-        setFocused(false)
-      }}
-    >
-      {focused ? (
-        <SuggestionRow busy={busy} onSelect={onInputChange} />
-      ) : null}
-      <form ref={formRef} onSubmit={onSubmit}>
-        <InputGroup
-          className={cn(
-            "border-border/50 bg-card shadow-sm",
-            "has-[[data-slot=input-group-control]:focus-visible]:border-border",
-            "has-[[data-slot=input-group-control]:focus-visible]:ring-1",
-            "has-[[data-slot=input-group-control]:focus-visible]:ring-ring/20",
-            expanded ? "rounded-xl!" : "rounded-full!",
-          )}
-        >
-          <InputGroupTextarea
-            value={input}
             rows={expanded ? undefined : 1}
             onChange={(event) => onInputChange(event.target.value)}
             placeholder="Ask Noema…"
             aria-label="Message"
             disabled={busy}
             className={cn(
-              "px-3.5 text-sm",
-              expanded
-                ? "min-h-10 overflow-y-auto py-2.5"
-                : "overflow-hidden py-2 leading-5",
+              "text-sm",
+              expanded ? "min-h-10 overflow-y-auto p-3" : "overflow-hidden px-3.5 py-2 leading-5",
             )}
             style={
               expanded
@@ -509,39 +393,60 @@ function ChatPromptForm({
             }}
           />
           {expanded ? (
-            <InputGroupAddon
-              align="block-end"
-              className="gap-0.5 px-2.5 pt-0.5 pb-2.5"
-            >
-              <Button
+            <InputGroupAddon align="block-end" className="gap-0.5 px-2.5 pt-0.5 pb-2.5">
+              <InputGroupButton
                 type="button"
-                variant="ghost"
-                size="icon-xs"
-                className="size-7 text-muted-foreground"
-                disabled
-                aria-label="Mention a note"
+                size="icon-sm"
+                variant="outline"
+                className="rounded-full"
+                aria-label="Attach files"
+                disabled={busy}
+                onClick={() => fileInputRef.current?.click()}
               >
-                <AtSign className="size-3.5" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                className="size-7 text-muted-foreground"
-                disabled
-                aria-label="Attach"
-              >
-                <Plus className="size-3.5" />
-              </Button>
+                <Plus />
+              </InputGroupButton>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <InputGroupButton
+                      size="sm"
+                      variant="outline"
+                      aria-label={`Model: ${currentModel.name}`}
+                      className="ml-auto"
+                      disabled={busy}
+                    />
+                  }
+                >
+                  {currentModel.name}
+                  <ChevronDown data-icon="inline-end" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-48">
+                  <DropdownMenuRadioGroup
+                    value={modelId}
+                    onValueChange={(value) =>
+                      setModelId(value as (typeof CHAT_MODELS)[number]["id"])
+                    }
+                  >
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel>OpenAI</DropdownMenuLabel>
+                      {CHAT_MODELS.map((model) => (
+                        <DropdownMenuRadioItem key={model.id} value={model.id}>
+                          {model.name}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuGroup>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <InputGroupButton
                 type="submit"
                 size="icon-sm"
                 variant="default"
-                className="ml-auto size-7 shrink-0 rounded-full"
+                className="rounded-full"
                 disabled={!canSend}
                 aria-label="Send"
               >
-                <ArrowUp className="size-3.5" />
+                <ArrowUp />
               </InputGroupButton>
             </InputGroupAddon>
           ) : (
@@ -554,7 +459,7 @@ function ChatPromptForm({
                 disabled={!canSend}
                 aria-label="Send"
               >
-                <ArrowUp className="size-3.5" />
+                <ArrowUp />
               </InputGroupButton>
             </InputGroupAddon>
           )}
