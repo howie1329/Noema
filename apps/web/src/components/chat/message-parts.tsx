@@ -35,6 +35,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
 }
 
+/** Multi-step stream delimiters from the AI SDK — not user-visible content. */
+function isInternalStreamPart(part: UIMessage["parts"][number]): boolean {
+  return typeof part.type === "string" && part.type.startsWith("step-")
+}
+
 function toolLabelFromType(type: string): string {
   const name = type.startsWith("tool-") ? type.slice(5) : type
   return name.replaceAll("_", " ")
@@ -351,6 +356,10 @@ export function MessagePartsRenderer({
       typeof part.type === "string" &&
       part.type.startsWith("source-")
     ) {
+      return null
+    }
+
+    if (isInternalStreamPart(part)) {
       return null
     }
 
