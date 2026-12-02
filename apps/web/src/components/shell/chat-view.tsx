@@ -77,7 +77,7 @@ export function ChatView({
     [ensureChatId, getToken],
   )
 
-  const { messages, sendMessage, status, setMessages, error } = useChat({
+  const { messages, sendMessage, status, setMessages, error, stop } = useChat({
     id: chatId,
     messages: initialMessages,
     transport,
@@ -100,6 +100,9 @@ export function ChatView({
   useCommitDraftChatAfterTurn({ chatId, status, onCommitDraftChat })
 
   const busy = status === "submitted" || status === "streaming"
+  const lastMessage = messages.at(-1)
+  const streamingAssistantId =
+    busy && lastMessage?.role === "assistant" ? lastMessage.id : null
   const showEmpty = !messagesLoading && messages.length === 0
   const showThread = !messagesLoading && messages.length > 0
 
@@ -173,7 +176,13 @@ export function ChatView({
 
           {showThread ? (
             <>
-              <ChatThread messages={messages} busy={busy} surface="thread" />
+              <ChatThread
+                messages={messages}
+                busy={busy}
+                surface="thread"
+                streamingAssistantId={streamingAssistantId}
+                onStop={stop}
+              />
               <div className="shrink-0 border-t border-border/40 px-5 pt-3 pb-4">
                 <ChatComposer
                   formRef={formRef}

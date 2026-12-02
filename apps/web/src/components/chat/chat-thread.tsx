@@ -23,6 +23,8 @@ export type ChatThreadProps = {
   emptyHint?: string
   contentClassName?: string
   className?: string
+  streamingAssistantId?: string | null
+  onStop?: () => void
 }
 
 export function ChatThread({
@@ -33,6 +35,8 @@ export function ChatThread({
   emptyHint,
   contentClassName,
   className,
+  streamingAssistantId,
+  onStop,
 }: ChatThreadProps) {
   if (loading && messages.length === 0) {
     return (
@@ -82,7 +86,15 @@ export function ChatThread({
                 messageId={message.id}
                 scrollAnchor={message.role === "user"}
               >
-                <ChatMessage message={message} surface={surface} />
+                <ChatMessage
+                  message={message}
+                  surface={surface}
+                  showStop={
+                    message.role === "assistant" &&
+                    message.id === streamingAssistantId
+                  }
+                  onStop={onStop}
+                />
               </MessageScrollerItem>
             ))}
           </MessageScrollerContent>

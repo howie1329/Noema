@@ -298,7 +298,7 @@ function LiveChatPanel({
     [ensureChatId, getToken],
   )
 
-  const { messages, sendMessage, status, setMessages, error } = useChat({
+  const { messages, sendMessage, status, setMessages, error, stop } = useChat({
     id: chatId,
     messages: initialMessages,
     transport,
@@ -321,6 +321,9 @@ function LiveChatPanel({
   useCommitDraftChatAfterTurn({ chatId, status, onCommitDraftChat })
 
   const busy = status === "submitted" || status === "streaming"
+  const lastMessage = messages.at(-1)
+  const streamingAssistantId =
+    busy && lastMessage?.role === "assistant" ? lastMessage.id : null
 
   const sendText = async (text: string, files?: File[]) => {
     const trimmed = text.trim()
@@ -369,6 +372,8 @@ function LiveChatPanel({
             busy={busy}
             loading={messagesLoading}
             surface="rail"
+            streamingAssistantId={streamingAssistantId}
+            onStop={stop}
             emptyHint={
               !messagesLoading && messages.length === 0
                 ? "Ask about this note. Replies save to Convex."

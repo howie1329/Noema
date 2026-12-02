@@ -10,6 +10,7 @@ import {
 } from "@workspace/ui/components/message"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { AssistantMessageActions } from "@/components/chat/assistant-message-actions"
 import { MessagePartsRenderer } from "@/components/chat/message-parts"
 
 export type ChatSurface = "hero" | "thread" | "rail"
@@ -17,9 +18,13 @@ export type ChatSurface = "hero" | "thread" | "rail"
 export function ChatMessage({
   message,
   surface = "thread",
+  showStop,
+  onStop,
 }: {
   message: UIMessage
   surface?: ChatSurface
+  showStop?: boolean
+  onStop?: () => void
 }) {
   if (message.role === "user") {
     return (
@@ -44,7 +49,9 @@ export function ChatMessage({
           <Sparkles className="size-3.5" aria-hidden />
         </MessageAvatar>
       ) : null}
-      <MessageContent className={cn(surface === "rail" && "max-w-[95%]")}>
+      <MessageContent
+        className={cn("gap-2", surface === "rail" && "max-w-[95%]")}
+      >
         <MessageHeader
           className={cn(surface === "rail" && "text-[10px] font-medium")}
         >
@@ -57,6 +64,12 @@ export function ChatMessage({
             surface={surface}
           />
         </Bubble>
+        <AssistantMessageActions
+          message={message}
+          showStop={showStop}
+          onStop={onStop}
+          compact={surface === "rail"}
+        />
       </MessageContent>
     </Message>
   )
