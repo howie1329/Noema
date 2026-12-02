@@ -2,6 +2,7 @@ import {
   convertToModelMessages,
   createUIMessageStreamResponse,
   generateId,
+  stepCountIs,
   streamText,
   toUIMessageStream,
   type UIMessage,
@@ -17,6 +18,7 @@ import {
   upsertChatMessage,
   type MessageDoc,
 } from "./convex.js"
+import { createChatTools } from "./chat-tools.js"
 import { autoTitleChatOnFirstUserMessage } from "./chat-titles.js"
 import { getDefaultModelId, isKnownModelId } from "./models.js"
 
@@ -192,9 +194,16 @@ export async function handleChatPost(args: {
 
   const modelMessages = await convertToModelMessages(uiMessages)
 
+  const tools = createChatTools({
+    client,
+    defaultNoteId: chat.noteId,
+  })
+
   const result = streamText({
     model: modelId,
     messages: modelMessages,
+    tools,
+    stopWhen: stepCountIs(4),
     ...(instructions ? { instructions } : {}),
   })
 

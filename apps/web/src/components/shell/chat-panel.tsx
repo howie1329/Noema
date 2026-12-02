@@ -1,39 +1,32 @@
 import { useAuth } from "@clerk/tanstack-react-start"
 import type { Doc, Id } from "@convex/_generated/dataModel"
+import { api } from "@convex/_generated/api"
 import { useChat } from "@ai-sdk/react"
-import type { UIMessage } from "ai"
-import { useConvexAuth } from "convex/react"
-import {
-  ArrowUp,
-  Loader2,
-  Maximize2,
-  MessageSquare,
-  Mic,
-  Plus,
-  Sparkles,
-  X,
-} from "lucide-react"
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react"
+import { useConvexAuth, useMutation, useQuery } from "convex/react"
+import { Loader2, Maximize2, MessageSquare, Sparkles, X } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
+import {
+  MessageScrollerProvider,
+} from "@workspace/ui/components/message-scroller"
 import { cn } from "@workspace/ui/lib/utils"
 
+import {
+  ChatComposer,
+  resolveInitialModelId,
+} from "@/components/chat/chat-composer"
+import { ChatThread } from "@/components/chat/chat-thread"
+import type { ChatModelId } from "@/components/chat/constants"
 import {
   useChatMessages,
   useNoteChats,
 } from "@/hooks/use-workspace-chats"
 import { createAgentChatTransport } from "@/lib/chat-send-transport"
-import { docsToUiMessages, textFromParts } from "@/lib/chat-messages"
+import { docsToUiMessages } from "@/lib/chat-messages"
 import { isDraftChatId } from "@/lib/draft-chat"
-import { CHAT_SUGGESTIONS } from "@/lib/shell-fixtures"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { useCommitDraftChatAfterTurn } from "@/lib/use-commit-draft-chat-after-turn"
 
@@ -267,13 +260,28 @@ function LiveChatPanel({
   onCommitDraftChat?: (draftId: string) => void
 }) {
   const { getToken } = useAuth()
+  const { isAuthenticated } = useConvexAuth()
   const isDraft = isDraftChatId(chatId)
   const persistedChatId = isDraft ? null : (chatId as Id<"chats">)
   const { messages: storedMessages, isLoading: storedLoading } =
     useChatMessages(persistedChatId)
+  const chatDoc = useQuery(
+    api.chats.get,
+    persistedChatId ? { chatId: persistedChatId } : "skip",
+  )
+  const updateChat = useMutation(api.chats.update)
   const messagesLoading = isDraft ? false : storedLoading
   const [input, setInput] = useState("")
   const hydratedChatId = useRef<string | null>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+  const modelIdRef = useRef<ChatModelId>(resolveInitialModelId())
+  const [modelId, setModelId] = useState<ChatModelId>(() => modelIdRef.current)
+
+  useEffect(() => {
+    const next = resolveInitialModelId(chatDoc?.modelId)
+    modelIdRef.current = next
+    setModelId(next)
+  }, [chatDoc?.modelId, chatId])
 
   const initialMessages = useMemo(
     () => docsToUiMessages(storedMessages),
@@ -285,6 +293,7 @@ function LiveChatPanel({
       createAgentChatTransport({
         getToken: () => getToken({ template: "convex" }),
         ensureChatId,
+        getModelId: () => modelIdRef.current,
       }),
     [ensureChatId, getToken],
   )
@@ -313,12 +322,31 @@ function LiveChatPanel({
 
   const busy = status === "submitted" || status === "streaming"
 
-  const onSubmit = async (event: FormEvent) => {
-    event.preventDefault()
-    const text = input.trim()
-    if (!text || busy) return
+  const sendText = async (text: string, files?: File[]) => {
+    const trimmed = text.trim()
+    if (!trimmed || busy) return
     setInput("")
-    await sendMessage({ text })
+    if (files && files.length > 0) {
+      const list = new DataTransfer()
+      for (const file of files) list.items.add(file)
+      await sendMessage({ text: trimmed, files: list.files })
+    } else {
+      await sendMessage({ text: trimmed })
+    }
+  }
+
+  const onModelIdChange = (next: ChatModelId) => {
+    modelIdRef.current = next
+    setModelId(next)
+    if (isDraft || !persistedChatId || !isAuthenticated) return
+    if (chatDoc?.modelId === next) return
+    void (async () => {
+      try {
+        await updateChat({ chatId: persistedChatId, modelId: next })
+      } catch (persistError) {
+        toastConvexError("Couldn't save model", persistError)
+      }
+    })()
   }
 
   return (
@@ -334,31 +362,33 @@ function LiveChatPanel({
         onBack={onBack}
         onExpand={onExpand}
       />
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-3 px-2.5 py-3">
-          {messagesLoading && messages.length === 0 ? (
-            <p className="text-muted-foreground">Loading…</p>
-          ) : null}
-          {messages.map((message) => (
-            <MessageBubble key={message.id} message={message} />
-          ))}
-          {!messagesLoading && messages.length === 0 ? (
-            <p className="text-muted-foreground">
-              Ask about this note. Replies save to Convex.
-            </p>
-          ) : null}
+      <MessageScrollerProvider autoScroll>
+        <div className="flex min-h-0 flex-1 flex-col">
+          <ChatThread
+            messages={messages}
+            busy={busy}
+            loading={messagesLoading}
+            surface="rail"
+            emptyHint={
+              !messagesLoading && messages.length === 0
+                ? "Ask about this note. Replies save to Convex."
+                : undefined
+            }
+          />
         </div>
-      </ScrollArea>
-      <ChatComposer
-        input={input}
-        onInputChange={setInput}
-        onSubmit={onSubmit}
-        busy={busy}
-        suggestions={CHAT_SUGGESTIONS}
-        onSuggestion={(label) => {
-          setInput(label)
-        }}
-      />
+      </MessageScrollerProvider>
+      <div className="shrink-0 border-t border-border/40 px-2.5 pt-2 pb-2.5">
+        <ChatComposer
+          formRef={formRef}
+          input={input}
+          busy={busy}
+          surface="rail"
+          modelId={modelId}
+          onModelIdChange={onModelIdChange}
+          onInputChange={setInput}
+          onSend={sendText}
+        />
+      </div>
     </aside>
   )
 }
@@ -425,100 +455,5 @@ function ChatHeader({
         </Badge>
       </div>
     </>
-  )
-}
-
-function MessageBubble({ message }: { message: UIMessage }) {
-  const text = textFromParts(message.parts)
-  return (
-    <div
-      className={cn(
-        "max-w-[95%] text-xs leading-relaxed",
-        message.role === "user"
-          ? "ml-auto rounded-2xl rounded-br-md bg-foreground/8 px-3 py-2 text-foreground dark:bg-white/10"
-          : "text-foreground/90",
-      )}
-    >
-      {message.role === "assistant" ? (
-        <span className="mb-1 block text-[10px] font-medium text-muted-foreground">
-          Noema
-        </span>
-      ) : null}
-      {text || (message.role === "assistant" ? "…" : null)}
-    </div>
-  )
-}
-
-function ChatComposer({
-  input,
-  onInputChange,
-  onSubmit,
-  busy,
-  suggestions,
-  onSuggestion,
-}: {
-  input: string
-  onInputChange: (value: string) => void
-  onSubmit: (event: FormEvent) => void
-  busy: boolean
-  suggestions: readonly string[]
-  onSuggestion?: (label: string) => void
-}) {
-  return (
-    <div className="shrink-0 border-t border-border/40 px-2.5 pt-2 pb-2.5">
-      <div className="mb-2 flex flex-wrap gap-1">
-        {suggestions.map((label) => (
-          <button
-            key={label}
-            type="button"
-            disabled={busy}
-            onClick={() => onSuggestion?.(label)}
-            className="rounded-full border border-border/60 bg-background/50 px-2 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground disabled:opacity-50"
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <form
-        onSubmit={onSubmit}
-        className="flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2 py-1 shadow-sm dark:bg-black/25"
-      >
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="size-6 shrink-0 text-muted-foreground"
-          aria-label="Attach"
-          disabled
-        >
-          <Plus className="size-3" />
-        </Button>
-        <input
-          value={input}
-          onChange={(event) => onInputChange(event.target.value)}
-          placeholder="Chat, delegate, or search…"
-          className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/80"
-        />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="size-6 shrink-0 text-muted-foreground"
-          aria-label="Dictate"
-          disabled
-        >
-          <Mic className="size-3" />
-        </Button>
-        <Button
-          type="submit"
-          size="icon-xs"
-          className="size-6 shrink-0 rounded-full"
-          aria-label="Send"
-          disabled={busy || !input.trim()}
-        >
-          <ArrowUp className="size-3" />
-        </Button>
-      </form>
-    </div>
   )
 }
