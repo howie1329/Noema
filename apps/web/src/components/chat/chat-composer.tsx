@@ -1,14 +1,30 @@
 import { ArrowUp, ChevronDown, FileText, Plus, X } from "lucide-react"
-import { useRef, useState, type FormEvent, type RefObject } from "react"
-
 import {
-  Attachment,
-  AttachmentAction,
-  AttachmentActions,
-  AttachmentContent,
-  AttachmentMedia,
-  AttachmentTitle,
-} from "@workspace/ui/components/attachment"
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type MouseEvent,
+  type RefObject,
+} from "react"
+import {
+  createTokenInputController,
+  TokenInput,
+  TokenInputEditor,
+  TokenInputToken,
+  TokenInputTokenRemove,
+  toLabel,
+  type TokenInputValue,
+} from "@ui-sdk/react/token-input"
+import {
+  type TriggerMenuDataItem,
+  TriggerMenu,
+  TriggerMenuContent,
+  TriggerMenuItem,
+  TriggerMenuList,
+} from "@ui-sdk/react/trigger-menu"
+
 import { Button } from "@workspace/ui/components/button"
 import {
   DropdownMenu,
@@ -23,7 +39,6 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
-  InputGroupTextarea,
 } from "@workspace/ui/components/input-group"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -35,12 +50,8 @@ import {
   type ChatModelId,
 } from "@/components/chat/constants"
 import type { ChatSurface } from "@/components/chat/chat-message"
-
-type PendingAttachment = {
-  id: string
-  name: string
-  file: File
-}
+import { useWorkspaceNotes } from "@/hooks/use-workspace-notes"
+import { payloadFromTokenValue } from "@/lib/token-input-send"
 
 function ChatSuggestionRow({
   busy,
@@ -59,7 +70,9 @@ function ChatSuggestionRow({
           size="sm"
           className="shrink-0"
           disabled={busy}
-          onMouseDown={(event) => event.preventDefault()}
+          onMouseDown={(event: MouseEvent<HTMLButtonElement>) =>
+            event.preventDefault()
+          }
           onClick={() => onSelect(suggestion)}
         >
           {suggestion}
@@ -73,7 +86,11 @@ export type ChatComposerProps = {
   formRef: RefObject<HTMLFormElement | null>
   input: string
   onInputChange: (value: string) => void
-  onSend: (text: string, files?: File[]) => Promise<void>
+  onSend: (
+    text: string,
+    files?: File[],
+    mentionIds?: string[],
+  ) => Promise<void>
   busy: boolean
   className?: string
   surface?: ChatSurface
@@ -94,20 +111,59 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [focused, setFocused] = useState(false)
-  const [files, setFiles] = useState<PendingAttachment[]>([])
+  const [controller] = useState(() => createTokenInputController())
+  const [value, setValue] = useState<TokenInputValue>([])
+  const { notes } = useWorkspaceNotes()
   const currentModelName = CHAT_MODEL_NAMES[modelId]
-  const hasDraft = input.trim().length > 0
-  const expanded = focused || hasDraft || files.length > 0
+  const payload = payloadFromTokenValue(value)
+  const hasDraft =
+    payload.text.length > 0 || (payload.files?.length ?? 0) > 0
+  const expanded = focused || hasDraft
   const canSend = hasDraft && !busy
   const compact = surface === "rail"
+  const mentionItems = useMemo(
+    () =>
+      notes.map((note) => ({
+        value: note._id,
+        label: note.title.trim() || "Untitled",
+      })),
+    [notes],
+  )
+
+  const applyValue = (next: TokenInputValue) => {
+    setValue(next)
+    onInputChange(toLabel(next))
+  }
+
+  const sendValue = async (next: TokenInputValue) => {
+    const outgoing = payloadFromTokenValue(next)
+    if (
+      (!outgoing.text && (outgoing.files?.length ?? 0) === 0) ||
+      busy
+    ) {
+      return
+    }
+    controller.clear()
+    setValue([])
+    onInputChange("")
+    await onSend(
+      outgoing.text,
+      outgoing.files,
+      outgoing.mentionIds.length > 0 ? outgoing.mentionIds : undefined,
+    )
+  }
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!canSend) return
-    const pending = files.map((item) => item.file)
-    setFiles([])
-    await onSend(input, pending.length > 0 ? pending : undefined)
+    await sendValue(controller.getValue())
   }
+
+  useEffect(() => {
+    if (input !== "") return
+    if (toLabel(controller.getValue()) === "") return
+    controller.clear()
+    setValue([])
+  }, [controller, input])
 
   return (
     <div
@@ -120,7 +176,13 @@ export function ChatComposer({
       }}
     >
       {focused ? (
-        <ChatSuggestionRow busy={busy} onSelect={onInputChange} />
+        <ChatSuggestionRow
+          busy={busy}
+          onSelect={(label) => {
+            controller.setValue([label])
+            applyValue([label])
+          }}
+        />
       ) : null}
       <form ref={formRef} onSubmit={onSubmit}>
         <input
@@ -132,164 +194,188 @@ export function ChatComposer({
           onChange={(event) => {
             const selected = event.target.files
             if (!selected) return
-            setFiles((current) => [
-              ...current,
-              ...Array.from(selected, (file) => ({
-                id: crypto.randomUUID(),
-                name: file.name,
-                file,
-              })),
-            ])
+            for (const file of Array.from(selected)) {
+              controller.insert(
+                {
+                  type: "file",
+                  value: file.name,
+                  label: file.name,
+                  data: { file },
+                },
+                { at: "end" },
+              )
+            }
+            applyValue(controller.getValue())
             event.target.value = ""
           }}
         />
-        <InputGroup
-          className={cn(
-            "border-border/50 bg-card shadow-sm",
-            "has-[[data-slot=input-group-control]:focus-visible]:border-border",
-            "has-[[data-slot=input-group-control]:focus-visible]:ring-1",
-            "has-[[data-slot=input-group-control]:focus-visible]:ring-ring/20",
-            expanded ? "rounded-xl!" : "rounded-full!",
-            compact && "text-xs",
-          )}
-        >
-          {expanded && files.length > 0 ? (
-            <InputGroupAddon align="block-start" className="flex-wrap">
-              {files.map((file) => (
-                <Attachment key={file.id} size="sm">
-                  <AttachmentMedia>
-                    <FileText />
-                  </AttachmentMedia>
-                  <AttachmentContent>
-                    <AttachmentTitle>{file.name}</AttachmentTitle>
-                  </AttachmentContent>
-                  <AttachmentActions>
-                    <AttachmentAction
-                      aria-label={`Remove ${file.name}`}
-                      onClick={() =>
-                        setFiles((current) =>
-                          current.filter((item) => item.id !== file.id),
-                        )
-                      }
-                    >
-                      <X />
-                    </AttachmentAction>
-                  </AttachmentActions>
-                </Attachment>
-              ))}
-            </InputGroupAddon>
-          ) : null}
-          <InputGroupTextarea
-            value={input}
-            rows={expanded ? undefined : 1}
-            onChange={(event) => onInputChange(event.target.value)}
-            placeholder={
-              compact ? "Chat, delegate, or search…" : "Ask Noema…"
-            }
-            aria-label="Message"
-            disabled={busy}
+        <div data-agent-hidden="">
+          <InputGroup
             className={cn(
-              compact ? "text-xs" : "text-sm",
-              expanded
-                ? "min-h-10 overflow-y-auto p-3"
-                : "overflow-hidden px-3.5 py-2 leading-5",
+              "border-border/50 bg-card shadow-sm",
+              "has-[[data-slot=token-input-editor]:focus-visible]:border-border",
+              "has-[[data-slot=token-input-editor]:focus-visible]:ring-1",
+              "has-[[data-slot=token-input-editor]:focus-visible]:ring-ring/20",
+              expanded ? "rounded-xl!" : "rounded-full!",
+              compact && "text-xs",
             )}
-            style={
-              expanded
-                ? {
-                    fieldSizing: "content",
-                    minHeight: "2.5rem",
-                    maxHeight: compact ? "8rem" : "10rem",
-                  }
-                : {
-                    fieldSizing: "fixed",
-                    height: "2.25rem",
-                    minHeight: "2.25rem",
-                    maxHeight: "2.25rem",
-                  }
-            }
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault()
-                formRef.current?.requestSubmit()
-              }
-            }}
-          />
-          {expanded ? (
-            <InputGroupAddon
-              align="block-end"
-              className={cn("gap-0.5 px-2.5 pt-0.5 pb-2.5", compact && "px-2 pb-2")}
-            >
-              <InputGroupButton
-                type="button"
-                size="icon-sm"
-                variant="outline"
-                className="rounded-full"
-                aria-label="Attach files"
-                disabled={busy}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Plus />
-              </InputGroupButton>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <InputGroupButton
-                      size="sm"
-                      variant="outline"
-                      aria-label={`Model: ${currentModelName}`}
-                      className="ml-auto"
-                      disabled={busy}
-                    />
-                  }
+          >
+            <div className="min-w-0 flex-1">
+            <TokenInput
+              controller={controller}
+              disabled={busy}
+              submitShortcut="enter"
+              onValueChange={(next) => applyValue(next)}
+              onSubmit={(next) => {
+                void sendValue(next)
+              }}
+              renderToken={(token) => (
+                <TokenInputToken
+                  className={cn(
+                    "mx-0.5 inline-flex items-center gap-0.5 rounded-md bg-muted px-1.5 py-0.5 align-middle text-xs",
+                  )}
                 >
-                  {currentModelName}
-                  <ChevronDown data-icon="inline-end" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-48">
-                  <DropdownMenuRadioGroup
-                    value={modelId}
-                    onValueChange={(value) =>
-                      onModelIdChange(value as ChatModelId)
+                  {token.type === "file" ? (
+                    <FileText className="size-3" aria-hidden="true" />
+                  ) : null}
+                  {token.label}
+                  <TokenInputTokenRemove className="inline-flex">
+                    <X className="size-3" aria-hidden="true" />
+                  </TokenInputTokenRemove>
+                </TokenInputToken>
+              )}
+            >
+              <TokenInputEditor
+                placeholder={
+                  compact ? "Chat, delegate, or search…" : "Ask Noema…"
+                }
+                aria-label="Message"
+                className={cn(
+                  "min-w-0 flex-1 outline-none",
+                  "data-empty:before:pointer-events-none data-empty:before:text-muted-foreground data-empty:before:content-[attr(aria-placeholder)]",
+                  compact ? "text-xs" : "text-sm",
+                  expanded
+                    ? "min-h-10 overflow-y-auto p-3"
+                    : "overflow-hidden px-3.5 py-2 leading-5",
+                )}
+                style={
+                  expanded
+                    ? {
+                        minHeight: "2.5rem",
+                        maxHeight: compact ? "8rem" : "10rem",
+                      }
+                    : {
+                        height: "2.25rem",
+                        minHeight: "2.25rem",
+                        maxHeight: "2.25rem",
+                      }
+                }
+              />
+              <TriggerMenu
+                triggers={[
+                  {
+                    char: "@",
+                    type: "note",
+                    items: mentionItems,
+                  },
+                ]}
+              >
+                <TriggerMenuContent className="z-50 min-w-48 rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
+                  <TriggerMenuList>
+                    {(state) =>
+                      (state.items as TriggerMenuDataItem[]).map((item) => (
+                        <TriggerMenuItem
+                          key={item.value}
+                          value={item.value}
+                          label={item.label}
+                          className="flex cursor-default items-center rounded-sm px-2 py-1.5 text-xs outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                        >
+                          {item.label}
+                        </TriggerMenuItem>
+                      ))
+                    }
+                  </TriggerMenuList>
+                </TriggerMenuContent>
+              </TriggerMenu>
+            </TokenInput>
+            </div>
+            {expanded ? (
+              <InputGroupAddon
+                align="block-end"
+                className={cn("gap-0.5 px-2.5 pt-0.5 pb-2.5", compact && "px-2 pb-2")}
+              >
+                <InputGroupButton
+                  type="button"
+                  size="icon-sm"
+                  variant="outline"
+                  className="rounded-full"
+                  aria-label="Attach files"
+                  disabled={busy}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Plus />
+                </InputGroupButton>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <InputGroupButton
+                        size="sm"
+                        variant="outline"
+                        aria-label={`Model: ${currentModelName}`}
+                        className="ml-auto"
+                        disabled={busy}
+                      />
                     }
                   >
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel>OpenAI</DropdownMenuLabel>
-                      {CHAT_MODELS.map((model) => (
-                        <DropdownMenuRadioItem key={model.id} value={model.id}>
-                          {model.name}
-                        </DropdownMenuRadioItem>
-                      ))}
-                    </DropdownMenuGroup>
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <InputGroupButton
-                type="submit"
-                size="icon-sm"
-                variant="default"
-                className="rounded-full"
-                disabled={!canSend}
-                aria-label="Send"
-              >
-                <ArrowUp />
-              </InputGroupButton>
-            </InputGroupAddon>
-          ) : (
-            <InputGroupAddon align="inline-end" className="py-0 pr-1.5">
-              <InputGroupButton
-                type="submit"
-                size="icon-sm"
-                variant="default"
-                className="size-7 shrink-0 rounded-full"
-                disabled={!canSend}
-                aria-label="Send"
-              >
-                <ArrowUp />
-              </InputGroupButton>
-            </InputGroupAddon>
-          )}
-        </InputGroup>
+                    {currentModelName}
+                    <ChevronDown data-icon="inline-end" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-48">
+                    <DropdownMenuRadioGroup
+                      value={modelId}
+                      onValueChange={(next: string | null) => {
+                        if (!next) return
+                        onModelIdChange(next as ChatModelId)
+                      }}
+                    >
+                      <DropdownMenuGroup>
+                        <DropdownMenuLabel>OpenAI</DropdownMenuLabel>
+                        {CHAT_MODELS.map((model) => (
+                          <DropdownMenuRadioItem key={model.id} value={model.id}>
+                            {model.name}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuGroup>
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <InputGroupButton
+                  type="submit"
+                  size="icon-sm"
+                  variant="default"
+                  className="rounded-full"
+                  disabled={!canSend}
+                  aria-label="Send"
+                >
+                  <ArrowUp />
+                </InputGroupButton>
+              </InputGroupAddon>
+            ) : (
+              <InputGroupAddon align="inline-end" className="py-0 pr-1.5">
+                <InputGroupButton
+                  type="submit"
+                  size="icon-sm"
+                  variant="default"
+                  className="size-7 shrink-0 rounded-full"
+                  disabled={!canSend}
+                  aria-label="Send"
+                >
+                  <ArrowUp />
+                </InputGroupButton>
+              </InputGroupAddon>
+            )}
+          </InputGroup>
+        </div>
       </form>
     </div>
   )

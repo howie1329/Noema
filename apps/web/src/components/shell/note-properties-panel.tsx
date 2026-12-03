@@ -6,39 +6,58 @@ import {
   normalizeNoteTags,
   normalizeNoteType,
 } from "@convex/lib/note_properties"
+import { Button as UiButton } from "@ui-sdk/react/button"
+import {
+  Combobox,
+  ComboboxChip,
+  ComboboxChipRemove,
+  ComboboxChips,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxItemIndicator,
+  ComboboxLabel,
+  ComboboxList,
+  ComboboxValue,
+} from "@ui-sdk/react/combobox"
+import { Field, FieldLabel } from "@ui-sdk/react/field"
+import { Input } from "@ui-sdk/react/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@ui-sdk/react/select"
 import { useMutation } from "convex/react"
-import { ChevronRight, Plus, X } from "lucide-react"
+import { Check, ChevronRight, X } from "lucide-react"
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react"
 
-import { Badge } from "@workspace/ui/components/badge"
-import { Button } from "@workspace/ui/components/button"
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@workspace/ui/components/collapsible"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-  InputGroupText,
-} from "@workspace/ui/components/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@workspace/ui/components/select"
 import { Separator } from "@workspace/ui/components/separator"
 import { ProjectSelect } from "@/components/shell/project-select"
 import { useWorkspaceProjects } from "@/hooks/use-workspace-projects"
+import {
+  clearStagedField,
+  commitStagePatch,
+  dismissStage,
+  displayedStatus,
+  displayedTags,
+  displayedType,
+  isStageEmpty,
+  stageAgentField,
+  STATUS_NONE,
+  type NotePropertyStage,
+} from "@/lib/note-property-stage"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
-
-const STATUS_NONE = "__none__" as const
 
 const STATUS_LABELS: Record<NoteStatus, string> = {
   draft: "Draft",
@@ -48,7 +67,6 @@ const STATUS_LABELS: Record<NoteStatus, string> = {
   archived: "Archived",
 }
 
-/** Operate chrome: h-8, rounded-md, text-xs — matches DESIGN.md shell density. */
 const CONTROL = "h-8 rounded-md text-xs shadow-none"
 
 function formatTimestamp(ms: number) {
@@ -63,21 +81,26 @@ function PropertyRow({
   htmlFor,
   children,
 }: {
-  label: string
+  label: ReactNode
   htmlFor?: string
   children: ReactNode
 }) {
   return (
-    <div className="grid grid-cols-[6.5rem_1fr] items-start gap-x-3 gap-y-1 font-sans text-xs">
-      <label
-        htmlFor={htmlFor}
-        className="pt-2 text-muted-foreground"
-      >
-        {label}
-      </label>
+    <div className="grid grid-cols-[7.5rem_1fr] items-start gap-x-3 gap-y-1 font-sans text-xs">
+      {typeof label === "string" ? (
+        <label htmlFor={htmlFor} className="pt-2 text-muted-foreground">
+          {label}
+        </label>
+      ) : (
+        <div className="pt-2 text-muted-foreground">{label}</div>
+      )}
       <div className="min-w-0">{children}</div>
     </div>
   )
+}
+
+function isAgentSource(source: string | undefined) {
+  return source === "agent"
 }
 
 type NotePropertiesPanelProps = {
@@ -89,31 +112,29 @@ export function NotePropertiesPanel({ note, noteId }: NotePropertiesPanelProps) 
   const updateNote = useMutation(api.notes.update)
   const { projects } = useWorkspaceProjects()
   const [typeDraft, setTypeDraft] = useState(note.type ?? "")
-  const [tagInput, setTagInput] = useState("")
+  const [stage, setStage] = useState<NotePropertyStage>({})
   const typeFocusedRef = useRef(false)
   const savingRef = useRef(false)
-  const typeId = useId()
-  const tagId = useId()
-  const statusId = useId()
-
   const projectId = useId()
 
   const hasAnyProperty = Boolean(
     note.projectId ||
       note.type ||
       note.status ||
-      (note.tags && note.tags.length > 0),
+      (note.tags && note.tags.length > 0) ||
+      !isStageEmpty(stage),
   )
 
   useEffect(() => {
-    if (!typeFocusedRef.current) {
-      setTypeDraft(note.type ?? "")
-    }
-  }, [note.type, noteId])
+    setStage({})
+    setTypeDraft(note.type ?? "")
+  }, [noteId])
 
   useEffect(() => {
-    setTagInput("")
-  }, [noteId])
+    if (!typeFocusedRef.current && stage.type === undefined) {
+      setTypeDraft(note.type ?? "")
+    }
+  }, [note.type, noteId, stage.type])
 
   const runPropertyUpdate = useCallback(
     async (
@@ -136,6 +157,7 @@ export function NotePropertiesPanel({ note, noteId }: NotePropertiesPanelProps) 
   )
 
   const saveType = useCallback(async () => {
+    if (stage.type !== undefined) return
     const raw = typeDraft.trim()
     const normalized = raw === "" ? undefined : normalizeNoteType(raw)
     const current = note.type
@@ -146,46 +168,25 @@ export function NotePropertiesPanel({ note, noteId }: NotePropertiesPanelProps) 
     await runPropertyUpdate({
       type: raw === "" ? null : raw,
     })
-  }, [note.type, runPropertyUpdate, typeDraft])
+  }, [note.type, runPropertyUpdate, stage.type, typeDraft])
 
-  const saveStatus = useCallback(
-    async (value: string | null) => {
-      if (!value) return
-      const nextStatus =
-        value === STATUS_NONE ? null : (value as NoteStatus)
-      if ((nextStatus ?? undefined) === (note.status ?? undefined)) {
-        return
-      }
-      await runPropertyUpdate({ status: nextStatus })
-    },
-    [note.status, runPropertyUpdate],
-  )
-
-  const addTagFromInput = useCallback(async () => {
-    const raw = tagInput.trim()
-    if (!raw) return
-    const merged = normalizeNoteTags([...(note.tags ?? []), raw])
-    const prev = note.tags ?? []
-    if (
-      merged.length === prev.length &&
-      merged.every((tag, index) => tag === prev[index])
-    ) {
-      setTagInput("")
-      return
+  const acceptStaged = useCallback(async () => {
+    const patch = commitStagePatch(stage)
+    if (Object.keys(patch).length === 0) return
+    await runPropertyUpdate(patch)
+    setStage(dismissStage())
+    if (patch.type !== undefined) {
+      setTypeDraft(patch.type ?? "")
     }
-    setTagInput("")
-    await runPropertyUpdate({ tags: merged })
-  }, [note.tags, runPropertyUpdate, tagInput])
+  }, [runPropertyUpdate, stage])
 
-  const removeTag = useCallback(
-    async (tag: string) => {
-      const next = (note.tags ?? []).filter((t) => t !== tag)
-      await runPropertyUpdate({ tags: next })
-    },
-    [note.tags, runPropertyUpdate],
-  )
-
-  const selectValue = note.status ?? STATUS_NONE
+  const typeValue = displayedType(stage, typeDraft)
+  const statusValue = displayedStatus(note.status, stage)
+  const tagsValue = displayedTags(note.tags, stage)
+  const typeStaged = stage.type !== undefined
+  const statusStaged = stage.status !== undefined
+  const tagsStaged = stage.tags !== undefined
+  const showReview = !isStageEmpty(stage)
 
   return (
     <Collapsible
@@ -219,107 +220,210 @@ export function NotePropertiesPanel({ note, noteId }: NotePropertiesPanelProps) 
             />
           </PropertyRow>
 
-          <PropertyRow label="Type" htmlFor={typeId}>
-            <InputGroup className={cn(CONTROL, "font-mono")}>
-              <InputGroupAddon>
-                <InputGroupText className="text-xs text-muted-foreground">
-                  @
-                </InputGroupText>
-              </InputGroupAddon>
-              <InputGroupInput
-                id={typeId}
-                value={typeDraft}
-                onChange={(event) => setTypeDraft(event.target.value)}
-                onFocus={() => {
-                  typeFocusedRef.current = true
-                }}
-                onBlur={() => {
-                  typeFocusedRef.current = false
-                  void saveType()
-                }}
-                placeholder="type/name"
-                spellCheck={false}
-              />
-            </InputGroup>
-          </PropertyRow>
+          <Field className="grid grid-cols-[7.5rem_1fr] items-start gap-x-3 gap-y-1 font-sans text-xs">
+            <FieldLabel className="pt-2 text-muted-foreground">
+              Note type
+            </FieldLabel>
+            <Input
+              value={typeValue}
+              className={cn(
+                CONTROL,
+                "w-full border bg-background px-2 font-mono",
+                typeStaged && "text-muted-foreground",
+              )}
+              placeholder="type/name"
+              spellCheck={false}
+              onValueChange={(value, details) => {
+                if (isAgentSource(details.source)) {
+                  setStage((current) => stageAgentField(current, "type", value))
+                  return
+                }
+                setTypeDraft(value)
+                if (stage.type !== undefined) {
+                  setStage((current) => clearStagedField(current, "type"))
+                }
+              }}
+              onFocus={() => {
+                typeFocusedRef.current = true
+              }}
+              onBlur={() => {
+                typeFocusedRef.current = false
+                void saveType()
+              }}
+            />
+          </Field>
 
-          <PropertyRow label="Status" htmlFor={statusId}>
+          <PropertyRow label="Note status">
             <Select
-              value={selectValue}
-              onValueChange={(value: string | null) => void saveStatus(value)}
+              value={statusValue}
+              items={[
+                { value: STATUS_NONE, label: "None" },
+                ...NOTE_STATUSES.map((status) => ({
+                  value: status,
+                  label: STATUS_LABELS[status],
+                })),
+              ]}
+              onValueChange={(value, details) => {
+                const next = typeof value === "string" ? value : STATUS_NONE
+                if (isAgentSource(details.source)) {
+                  setStage((current) =>
+                    stageAgentField(current, "status", next),
+                  )
+                  return
+                }
+                if (stage.status !== undefined) {
+                  setStage((current) => clearStagedField(current, "status"))
+                }
+                const nextStatus =
+                  next === STATUS_NONE ? null : (next as NoteStatus)
+                if ((nextStatus ?? undefined) === (note.status ?? undefined)) {
+                  return
+                }
+                void runPropertyUpdate({ status: nextStatus })
+              }}
             >
+              <SelectLabel className="sr-only">Note status</SelectLabel>
               <SelectTrigger
-                id={statusId}
-                size="sm"
-                className={cn(CONTROL, "w-full")}
+                className={cn(
+                  CONTROL,
+                  "flex w-full items-center justify-between border bg-background px-2",
+                  statusStaged && "text-muted-foreground",
+                )}
               >
                 <SelectValue placeholder="None" />
               </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={STATUS_NONE}>None</SelectItem>
-                  {NOTE_STATUSES.map((status) => (
-                    <SelectItem key={status} value={status}>
-                      {STATUS_LABELS[status]}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
+              <SelectContent className="z-50 min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
+                <SelectItem
+                  value={STATUS_NONE}
+                  className="flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-xs outline-none data-highlighted:bg-accent"
+                >
+                  None
+                  <SelectItemIndicator>
+                    <Check className="size-3" />
+                  </SelectItemIndicator>
+                </SelectItem>
+                {NOTE_STATUSES.map((status) => (
+                  <SelectItem
+                    key={status}
+                    value={status}
+                    className="flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-xs outline-none data-highlighted:bg-accent"
+                  >
+                    {STATUS_LABELS[status]}
+                    <SelectItemIndicator>
+                      <Check className="size-3" />
+                    </SelectItemIndicator>
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </PropertyRow>
 
-          <PropertyRow label="Tags" htmlFor={tagId}>
-            <div className="flex flex-col gap-1.5">
-              {note.tags && note.tags.length > 0 ? (
-                <div className="flex flex-wrap gap-1">
-                  {note.tags.map((tag) => (
-                    <Badge
-                      key={tag}
-                      variant="outline"
-                      className="h-5 gap-0.5 py-0 pl-1.5 pr-0.5 text-xs font-normal"
-                    >
-                      {tag}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-5 text-muted-foreground hover:text-foreground"
-                        aria-label={`Remove tag ${tag}`}
-                        onClick={() => void removeTag(tag)}
+          <Combobox
+            multiple
+            allowCustomValue
+            value={tagsValue}
+            itemToLabel={(tag) => tag}
+            onValueChange={(value, details) => {
+              const raw = Array.isArray(value)
+                ? value.map(String)
+                : typeof value === "string"
+                  ? [value]
+                  : []
+              const next = normalizeNoteTags(raw)
+              if (isAgentSource(details.source)) {
+                setStage((current) => stageAgentField(current, "tags", next))
+                return
+              }
+              if (stage.tags !== undefined) {
+                setStage((current) => clearStagedField(current, "tags"))
+              }
+              const currentTags = note.tags ?? []
+              if (
+                next.length === currentTags.length &&
+                next.every((tag, index) => tag === currentTags[index])
+              ) {
+                return
+              }
+              void runPropertyUpdate({ tags: next })
+            }}
+          >
+            <div className="grid grid-cols-[7.5rem_1fr] items-start gap-x-3 gap-y-1 font-sans text-xs">
+              <ComboboxLabel className="pt-2 text-muted-foreground">
+                Note tags
+              </ComboboxLabel>
+              <ComboboxChips
+                className={cn(
+                  CONTROL,
+                  "flex min-h-8 flex-wrap items-center gap-1 border bg-background px-1.5 py-0.5",
+                  tagsStaged && "text-muted-foreground",
+                )}
+              >
+                <ComboboxValue>
+                  {(state) =>
+                    (state.value as string[]).map((tag, index) => (
+                      <ComboboxChip
+                        key={tag}
+                        value={tag}
+                        className="inline-flex h-5 items-center gap-0.5 rounded-md border px-1.5 text-xs font-normal"
                       >
-                        <X />
-                      </Button>
-                    </Badge>
-                  ))}
-                </div>
-              ) : null}
-              <InputGroup className={CONTROL}>
-                <InputGroupInput
-                  id={tagId}
-                  value={tagInput}
-                  onChange={(event) => setTagInput(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault()
-                      void addTagFromInput()
-                    }
-                  }}
-                  onBlur={() => void addTagFromInput()}
+                        {state.labels[index] ?? tag}
+                        <ComboboxChipRemove
+                          aria-label={`Remove tag ${tag}`}
+                          className="inline-flex size-4 items-center justify-center text-muted-foreground"
+                        >
+                          <X className="size-3" />
+                        </ComboboxChipRemove>
+                      </ComboboxChip>
+                    ))
+                  }
+                </ComboboxValue>
+                <ComboboxInput
                   placeholder="Add tag"
+                  className="min-w-16 flex-1 bg-transparent text-xs outline-none"
                 />
-                <InputGroupAddon align="inline-end">
-                  <InputGroupButton
-                    type="button"
-                    size="icon-xs"
-                    aria-label="Add tag"
-                    onClick={() => void addTagFromInput()}
-                  >
-                    <Plus />
-                  </InputGroupButton>
-                </InputGroupAddon>
-              </InputGroup>
+              </ComboboxChips>
             </div>
-          </PropertyRow>
+            <ComboboxContent className="z-50 min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
+              <ComboboxEmpty className="px-2 py-1.5 text-xs text-muted-foreground">
+                Type a tag and press Enter
+              </ComboboxEmpty>
+              <ComboboxList>
+                {tagsValue.map((tag) => (
+                  <ComboboxItem
+                    key={tag}
+                    value={tag}
+                    className="flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-xs outline-none data-highlighted:bg-accent"
+                  >
+                    {tag}
+                    <ComboboxItemIndicator>
+                      <Check className="size-3" />
+                    </ComboboxItemIndicator>
+                  </ComboboxItem>
+                ))}
+              </ComboboxList>
+            </ComboboxContent>
+          </Combobox>
+
+          {showReview ? (
+            <div className="flex justify-end gap-2">
+              <UiButton
+                className="inline-flex h-8 items-center rounded-md border px-3 text-xs"
+                onClick={() => {
+                  setStage(dismissStage())
+                  setTypeDraft(note.type ?? "")
+                }}
+              >
+                Dismiss
+              </UiButton>
+              <UiButton
+                className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs text-primary-foreground"
+                data-agent-confirm="Commit the proposed note properties"
+                onClick={() => void acceptStaged()}
+              >
+                Accept
+              </UiButton>
+            </div>
+          ) : null}
 
           <Separator className="bg-border/80" />
 

@@ -1,29 +1,19 @@
-import { useAuth } from "@clerk/tanstack-react-start"
 import type { Id } from "@convex/_generated/dataModel"
 import { api } from "@convex/_generated/api"
-import { useChat } from "@ai-sdk/react"
 import { Sparkles } from "lucide-react"
-import { useConvexAuth, useMutation, useQuery } from "convex/react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useQuery } from "convex/react"
 
 import {
   MessageScrollerProvider,
 } from "@workspace/ui/components/message-scroller"
 import { cn } from "@workspace/ui/lib/utils"
 
-import {
-  ChatComposer,
-  resolveInitialModelId,
-} from "@/components/chat/chat-composer"
+import { ChatComposer } from "@/components/chat/chat-composer"
 import { ChatThread } from "@/components/chat/chat-thread"
-import type { ChatModelId } from "@/components/chat/constants"
 import { useChatMessages } from "@/hooks/use-workspace-chats"
-import { createAgentChatTransport } from "@/lib/chat-send-transport"
-import { docsToUiMessages } from "@/lib/chat-messages"
+import { useNoemaChat } from "@/hooks/use-noema-chat"
 import { isDraftChatId } from "@/lib/draft-chat"
 import { CONTENT_COLUMN_CLASS } from "@/lib/content-layout"
-import { toastConvexError } from "@/lib/toast-convex-error"
-import { useCommitDraftChatAfterTurn } from "@/lib/use-commit-draft-chat-after-turn"
 
 type ChatViewProps = {
   chatId: string
@@ -38,8 +28,6 @@ export function ChatView({
   ensureChatId,
   onCommitDraftChat,
 }: ChatViewProps) {
-  const { getToken } = useAuth()
-  const { isAuthenticated } = useConvexAuth()
   const isDraft = isDraftChatId(chatId)
   const persistedChatId = isDraft ? null : (chatId as Id<"chats">)
   const { messages: storedMessages, isLoading: storedLoading } =
@@ -48,90 +36,31 @@ export function ChatView({
     api.chats.get,
     persistedChatId ? { chatId: persistedChatId } : "skip",
   )
-  const updateChat = useMutation(api.chats.update)
   const messagesLoading = isDraft ? false : storedLoading
-  const [input, setInput] = useState("")
-  const hydratedChatId = useRef<string | null>(null)
-  const formRef = useRef<HTMLFormElement>(null)
-  const modelIdRef = useRef<ChatModelId>(resolveInitialModelId())
-  const [modelId, setModelId] = useState<ChatModelId>(() => modelIdRef.current)
-
-  useEffect(() => {
-    const next = resolveInitialModelId(chatDoc?.modelId)
-    modelIdRef.current = next
-    setModelId(next)
-  }, [chatDoc?.modelId, chatId])
-
-  const initialMessages = useMemo(
-    () => docsToUiMessages(storedMessages),
-    [storedMessages],
-  )
-
-  const transport = useMemo(
-    () =>
-      createAgentChatTransport({
-        getToken: () => getToken({ template: "convex" }),
-        ensureChatId,
-        getModelId: () => modelIdRef.current,
-      }),
-    [ensureChatId, getToken],
-  )
-
-  const { messages, sendMessage, status, setMessages, error, stop } = useChat({
-    id: chatId,
-    messages: initialMessages,
-    transport,
+  const {
+    input,
+    setInput,
+    formRef,
+    modelId,
+    onModelIdChange,
+    messages,
+    busy,
+    streamingAssistantId,
+    sendText,
+    stop,
+  } = useNoemaChat({
+    chatId,
+    ensureChatId,
+    storedMessages,
+    messagesLoading,
+    persistedChatId,
+    isDraft,
+    chatDoc,
+    onCommitDraftChat,
   })
 
-  useEffect(() => {
-    if (isDraft) return
-    if (messagesLoading) return
-    if (hydratedChatId.current === chatId) return
-    hydratedChatId.current = chatId
-    setMessages(initialMessages)
-  }, [chatId, initialMessages, isDraft, messagesLoading, setMessages])
-
-  useEffect(() => {
-    if (error) {
-      toastConvexError("Chat failed", error)
-    }
-  }, [error])
-
-  useCommitDraftChatAfterTurn({ chatId, status, onCommitDraftChat })
-
-  const busy = status === "submitted" || status === "streaming"
-  const lastMessage = messages.at(-1)
-  const streamingAssistantId =
-    busy && lastMessage?.role === "assistant" ? lastMessage.id : null
   const showEmpty = !messagesLoading && messages.length === 0
   const showThread = !messagesLoading && messages.length > 0
-
-  const sendText = async (text: string, files?: File[]) => {
-    const trimmed = text.trim()
-    if (!trimmed || busy) return
-    setInput("")
-    if (files && files.length > 0) {
-      const list = new DataTransfer()
-      for (const file of files) list.items.add(file)
-      await sendMessage({ text: trimmed, files: list.files })
-    } else {
-      await sendMessage({ text: trimmed })
-    }
-  }
-
-  const onModelIdChange = (next: ChatModelId) => {
-    modelIdRef.current = next
-    setModelId(next)
-    if (isDraft || !persistedChatId || !isAuthenticated) return
-    if (chatDoc?.modelId === next) return
-    void (async () => {
-      try {
-        await updateChat({ chatId: persistedChatId, modelId: next })
-      } catch (persistError) {
-        toastConvexError("Couldn't save model", persistError)
-      }
-    })()
-  }
 
   return (
     <MessageScrollerProvider autoScroll>

@@ -18,9 +18,16 @@ import {
   upsertChatMessage,
   type MessageDoc,
 } from "./convex.js"
+import { createUiSdkAgentTools } from "./agent-tools.js"
 import { createChatTools } from "./chat-tools.js"
 import { autoTitleChatOnFirstUserMessage } from "./chat-titles.js"
 import { getDefaultModelId, isKnownModelId } from "./models.js"
+
+const AGENT_UI_INSTRUCTIONS = [
+  "When the note's type, status, or tags fields are on screen, use snapshot and act to read and change them.",
+  "Use read_note when the note is not mounted.",
+  "Never press a commit control that lacks data-agent-confirm.",
+].join(" ")
 
 const NOTE_BODY_MAX = 8_000
 
@@ -175,29 +182,29 @@ export async function handleChatPost(args: {
     incomingMessage,
   ]
 
-  let instructions: string | undefined
+  let instructions: string | undefined = AGENT_UI_INSTRUCTIONS
   if (chat.noteId) {
     const note = await loadNote(client, chat.noteId)
     if (note) {
-      instructions = buildNoteContextInstructions(note)
+      instructions = `${instructions}\n\n${buildNoteContextInstructions(note)}`
     }
   }
   if (chat.projectId) {
     const project = await loadProject(client, chat.projectId)
     if (project) {
-      const projectBlock = buildProjectContextInstructions(project)
-      instructions = instructions
-        ? `${instructions}\n\n---\n\n${projectBlock}`
-        : projectBlock
+      instructions = `${instructions}\n\n---\n\n${buildProjectContextInstructions(project)}`
     }
   }
 
   const modelMessages = await convertToModelMessages(uiMessages)
 
-  const tools = createChatTools({
-    client,
-    defaultNoteId: chat.noteId,
-  })
+  const tools = {
+    ...createChatTools({
+      client,
+      defaultNoteId: chat.noteId,
+    }),
+    ...createUiSdkAgentTools(),
+  }
 
   const result = streamText({
     model: modelId,

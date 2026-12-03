@@ -5,6 +5,7 @@ import { useConvexAuth, useMutation } from "convex/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
+import { AgentConfirmHost } from "@/components/shell/agent-confirm-host"
 import { AppSidebar } from "@/components/shell/app-sidebar"
 import { ChatPanel } from "@/components/shell/chat-panel"
 import { MainArea } from "@/components/shell/main-area"
@@ -934,7 +935,8 @@ function WorkspaceShellBody({
     : undefined
 
   return (
-    <div className="shell-unified-window flex h-dvh w-full min-w-0">
+    <AgentConfirmHost>
+      <div className="shell-unified-window flex h-dvh w-full min-w-0">
       {sidebarOpen ? (
         <aside
           className={cn(
@@ -1050,6 +1052,7 @@ function WorkspaceShellBody({
           onCommitDraftChat={commitDraftChatPromotion}
         />
       ) : null}
-    </div>
+      </div>
+    </AgentConfirmHost>
   )
 }
