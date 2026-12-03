@@ -1,212 +1,208 @@
-# Chat UI SDK — design
+# Chat + UI SDK — design
 
 Date: 2026-12-02  
 Status: draft (awaiting user review)  
-Branch context: `feat/chat-refine` already adopted the shadcn primitives for the thread chrome; this spec is the remaining mapping.
+Source: [ui-sdk.dev](https://ui-sdk.dev) (Vercel Labs, beta)
+
+Correction: an earlier draft of this file treated “UI SDK” as shadcn AI Elements. That was the wrong product. This spec is about **@ui-sdk/core / @ui-sdk/react**: reusable **behaviors** that agents compose into components, and a **bridge** (`snapshot` / `act` / `query`) so an agent can operate those components without screenshots.
 
 ## Goal
 
-Finish moving Ask Noema from a custom `UIMessage` renderer onto **shadcn/ui AI Elements** — the UI SDK that sits on Vercel AI SDK `UIMessage` parts. Keep Convex persistence and the Hono run as they are. Treat chat as a typed, interactive protocol, not a markdown dump with JSON tool traces.
+Move Ask Noema onto UI SDK in two ways that compound:
 
-This is a product-and-architecture spec. It does not schedule a single implementation PR for every pattern below.
+1. **The person** gets a Token Input as the one Ask bar (text + `@` notes + `/` commands + files + model), with keyboard-first behavior instead of a plain textarea.
+2. **The assistant** gets client tools that read and drive the same controls the person uses — fill note properties, press Accept on a proposal, set composer tokens — through the UI SDK agent bridge, while the model still runs on Hono.
 
-## What “UI SDK” means here
+Keep Convex persistence, Hono `streamText`, and the existing shadcn thread chrome (Message, Bubble, Trace, MessageScroller). UI SDK is the layer for **operable controls**, not a replacement for how assistant markdown renders.
 
-Locked interpretation: **shadcn/ui AI Elements** (patterns composed from `@workspace/ui` + `@shadcn/react`), driven by AI SDK 6 `UIMessage` parts.
+This is a product-and-architecture spec. It does not schedule a rewrite of the app shell.
 
-Not these, for this pass:
+## What UI SDK is
 
-| Candidate | Why not the chat surface |
+From [ui-sdk.dev](https://ui-sdk.dev): a library of behaviors (popup, selection, typeahead, roving focus, reorder, resize, viewport, virtualizer, …) written once in `@ui-sdk/core` and rendered in React (and other frameworks). Agents are taught to **build** new primitives from those behaviors, and to **use** what they build.
+
+Three pieces matter for Noema:
+
+| Piece | Role |
 | --- | --- |
-| Vercel `elements.ai-sdk.dev` | Deprecated end of November 2026; shadcn is the replacement, and this repo already copied the replacement primitives |
-| `assistant-ui` | A second chat framework on top of `useChat`; fights Noema chrome and the existing shadcn thread |
-| Tiptap UI / Tiptap AI Toolkit | Right for **in-note** edit review later; wrong as the chat thread. Paid Pro toolkit also fights the hand-code + budget rules |
-| Clerk UI | Auth theming only |
+| Behaviors + `definePrimitive` | Keyboard, focus, ARIA, drag — the hard part of a control, owned by the SDK |
+| Shipped components | Token Input, Command, Combobox, Field, Button, Resizable, Scroll Area, Trigger Menu, … |
+| Agent bridge | `createAgent()` → `snapshot()`, `act({ steps })`, `query()`. Optional WebMCP for a browser-built-in agent |
 
-AI Elements are copy-in patterns, not an npm chat widget. The code stays in this repo. The value is the **shared shape**: every agent step is a `Trace` line; every turn is a `Message`; write actions pause as `Confirmation`; sources are `source-url` parts.
+The homepage claim that matters here: agents **read the page and work the controls directly, without screenshots** — faster and cheaper than vision-based computer use.
 
-## Current state
+The snapshot **only includes UI SDK components**. A plain `<button>` or shadcn Input is invisible to the agent. Anything the assistant should operate has to be a UI SDK primitive (shipped or `definePrimitive`).
 
-`feat/chat-refine` already has the chrome:
-
-| Layer | What exists |
-| --- | --- |
-| Run | Hono `streamText` → `toUIMessageStream` / `createUIMessageStreamResponse`; Convex rows are `UIMessage`-shaped |
-| Client | `@ai-sdk/react` `useChat` + `DefaultChatTransport` in both `ChatView` and `LiveChatPanel` |
-| Thread | `MessageScroller` (`@shadcn/react/message-scroller`), `Message`, `Bubble`, `MessageFooter` |
-| Composer | Input Group + Attachment + model menu — the Prompt Input pattern, with Noema compact/expand behavior |
-| Parts | Custom `message-parts.tsx`: fence-split text, JSON `<pre>` for tools, Trace-wrapped reasoning/sources |
-
-Gaps that keep it from being a UI SDK:
-
-- Assistant text is `whitespace-pre-wrap` plus a regex fence splitter. No streaming markdown, lists, links, or inline code.
-- Installed `CodeBlock` is only used when a fence matches; the rest of the reply is plain text.
-- Tool parts are grouped into a generic “Used …” Trace and dump `input`/`output` as JSON. `read_note` is not a note card.
-- `approval-requested` is mapped to a Trace `pending` status, not a Confirmation Item with Approve / Deny.
-- `source-*` parts are skipped in the main pass and reattached as a URL list. Titles and inline citations are unused.
-- `ChatView` and `LiveChatPanel` duplicate `useChat` wiring.
-- Message actions are copy + stop. Product already asked for edit, regenerate, and “Save to note.”
-- Tools are untyped on the client (`UIMessage` with default generics), so part rendering cannot exhaustively switch on `tool-read_note`.
+UI SDK is in **beta**. APIs can change. Adopt it behind a small surface, not as a wholesale replacement for `@workspace/ui`.
 
 ## Why this is better for the AI
 
-The model already speaks in parts. The UI SDK is the other half of that language. Without it, the agent can only talk in text; with it, the agent can **do things the user can answer**.
+Today the assistant **talks about** the workspace. `read_note` returns markdown; the person still clicks. That is a description of the UI, not a hold on it.
 
-1. **Typed tool parts are widgets, not logs.** `tool-read_note` / `tool-update_note` / `tool-web_search` become distinct React branches (`tool-${name}`). The model’s structured output is the component’s props. That is the Phil Pitus generative-UI path named in the product brief.
-2. **Approval is a protocol, not a prompt.** AI SDK `needsApproval` + `addToolApprovalResponse` + `lastAssistantMessageIsCompleteWithApprovalResponses` pauses the run until the person clicks. This is how chat-originated `update_note` obeys “propose freely, commit only on accept” without a second ad-hoc review widget inside the bubble.
-3. **Data parts let the agent emit UI that is not a tool.** `data-task`, `data-proposal`, `data-citation` stream as first-class parts with stable ids (the SDK replaces a data part with the same id). A plan, a ghost-block preview, or a “Used 3 notes” chip does not have to be smuggled through markdown.
-4. **Sources are model output.** `sendSources: true` (or explicit `source-url` writes) survive persistence because `parts` is already opaque JSON. The UI SDK just renders them. Today those parts are dropped from the visible thread except as a trailing URL list.
-5. **The agent can ask, not only answer.** Questionnaire / choice parts turn ambiguous asks into clicks that become the next user message. That is cheaper and more reliable than hoping the person types “option 2.”
-6. **Client tools close the note loop.** A tool with no server `execute` runs in the browser (`onToolCall`). That is the slot for “open this note,” “scroll to this heading,” or later Tiptap `executeTool` — the model names the action, the editor performs it, the result goes back into the same turn.
+With the bridge, the assistant **uses** the workspace the same way the person does.
 
-The AI does not get smarter because the buttons are prettier. It gets a **return channel** (approve, pick, open, save) that is as structured as the tool call it made.
+1. **Client tools, server model.** Official pattern: declare `agentTools` (`snapshot`, `act`, `query`) on Hono **without** `execute`. The UI message stream delivers the calls to the browser; `useChat({ onToolCall })` runs `agent.act` / `snapshot` / `query` and `addToolOutput`. Fits the locked rule: models stay on the agent server; the page owns DOM.
+2. **Structured page, not pixels.** `snapshot()` returns `{ ref, component, label, value, actions }`. `act` is `{ ref: "Note type", action: "setValue", args: ["decision"] }`. No screenshot, no coordinate click, no “click the third gray chip.” Cheaper tokens, fewer mistakes, works with the screen reader name we already owe people.
+3. **The same sovereignty rule, as a protocol.** `data-agent-confirm="Accept this proposed type"` pauses until the person agrees (`allow` on `createAgent`). Write tools do not silently commit. `details.source === "agent"` on change callbacks lets the app cancel an illegal value. This is “propose freely, commit only on accept,” implemented as UI permissions instead of a second review system that only exists in chat text.
+4. **`stageChanges` is the proposal preview.** Experimental history helpers apply suggested values on the real controls and `revert()` if the person says no. That is provisional properties and light structure **on the note**, not a markdown suggestion in the bubble.
+5. **`undoSource("agent")`.** One action undoes the agent’s field changes and keeps the person’s later edits. Matches “dismiss / undo a proposal pass.”
+6. **Chat widgets the agent can drive.** A Confirmation, a context chip, a “Save to note” control only join the bridge if they are UI SDK primitives. Then a later turn can `press` Accept without inventing a tool per widget.
+7. **Not WebMCP for v1.** `registerTools` would let ChatGPT’s in-browser agent drive Noema. Trust, privacy, and “one AI input” all argue against exposing the workspace to a third-party browser agent in v1. Keep the bridge for **our** Hono assistant only.
+
+What the model still cannot drive: Tiptap note body. The editor is not a UI SDK primitive. Body edits stay on the existing path (chat tool → ghost blocks). Do not install Tiptap Pro AI Toolkit for this spec.
 
 ## Why this is better for the person
 
-1. **Readable streaming.** Streamdown (the AI Elements markdown path) renders tokens as they arrive: headings, lists, links, tables, code routed to `CodeBlock`. The current fence splitter only helps once a closing ` ``` ` exists, so mid-stream code and lists look like garbage.
-2. **Activity that collapses.** Tool / Task / Reasoning open while running and close when done, unless the person opened them. JSON dumps stay hidden behind a one-line “Read the note.”
-3. **Trust for writes.** Approve / Deny on `update_note` and similar write tools matches the sovereignty rule. Deny streams `output-denied`; the model continues without having edited anything.
-4. **Citations you can check.** Inline citation chips in the sentence, plus a “Used N sources” Trace. Note citations can deep-link into the editor instead of a URL.
-5. **Actions on the turn.** Copy, stop, retry (`regenerate({ messageId })`), edit the last user bubble back into the field, Save to note. `MessageFooter` is already the slot.
-6. **One thread language in rail and full chat.** Same parts renderer, same scroller, same composer contract. Only density (`surface="rail"`) changes.
-7. **Less custom surface area.** New tools inherit Tool + Confirmation + typed output widgets instead of another branch in a 550-line parts file.
+1. **One Ask bar, actually one.** Product rule: there is only ever one AI input. UI SDK **Token Input** is that field: mixed text + tokens (files, `@` notes, `#` tags, model), with **Trigger Menu** on `@` / `/`. Tokens move, delete, and copy as one piece. The current composer is a textarea plus a hidden file input; mentions and commands are not first-class.
+2. **Keyboard-first, for real.** Behaviors own arrow keys, typeahead, one Tab stop, focus recovery. That is the Tolaria feel the brief named, without hand-rolling listbox/combobox ARIA in every widget.
+3. **The assistant leaves fingerprints you can reverse.** Agent-sourced changes are visible (`details.source`), confirmable, and undoable. The person is not watching a black-box `update_note` mutation.
+4. **Same control, two operators.** A note-type Select the person uses is the Select the assistant `setValue`s. No parallel “AI form” and “human form.”
+5. **Composer density can stay Noema.** Token Input is unstyled parts. Keep the compact/expand rail chrome, Attachment-like token chips, and violet-only-for-AI. Do not ship the stock marketing Token Input look.
+6. **Later, not this pass:** Command (palette), Resizable (pane stacks), Scroll Area follow-to-end (thread), Waterfall (tool traces). Those are good fits; they are not required to prove the bridge.
+
+## Current stack vs UI SDK
+
+| Layer | Today | After this spec |
+| --- | --- | --- |
+| Transcript | shadcn Message / Bubble / Trace / MessageScroller | Unchanged |
+| Composer | Input Group + textarea + file input | Token Input + Trigger Menu, still in the rail/full layouts |
+| Note properties | shadcn Field / Input | UI SDK Field + Select/Combobox so they appear in `snapshot` |
+| Proposal Accept | Not shipped | UI SDK Button with `data-agent-confirm` |
+| Agent tools | `read_note` on Hono | `read_note` **plus** client `snapshot` / `act` / `query` |
+| Note body | Tiptap Markdown | Unchanged; ghost blocks still the body-commit path |
+| App shell | shadcn Sidebar in floating cards | Unchanged (hand-coded shell stays) |
+
+Two UI kits coexist on purpose. shadcn remains chrome and transcript. UI SDK is added for controls the assistant must see.
 
 ## Approaches
 
-### A — Finish shadcn AI Elements on the existing run (recommended)
+### A — Dual stack: Token Input + bridge on the surfaces that matter (recommended)
 
-Keep Hono + Convex + `useChat`. Replace the custom parts renderer with explicit AI Elements patterns. Add `Item` + `HoverCard` (and Streamdown) as needed. Type `NoemaUIMessage` from the server tool set.
+Install `@ui-sdk/react` + `@ui-sdk/core`. Keep `@workspace/ui` / shadcn. Replace the Ask composer with Token Input. Wire `createAgent` + `agentTools` into the existing `useChat` transport. Convert **note properties** (and later proposal Accept) to UI SDK so `act` can fill them. Mark commit controls with `data-agent-confirm`. Hide secrets with `data-agent-secret` / `data-agent-hidden` (Clerk, recovery, API keys).
 
-**For:** Matches the locked stack and the work already on `feat/chat-refine`. Copy-in code we own. Directly enables HITL, citations, and generative widgets. Lowest risk to persistence.
+**For:** Matches Hono-owns-models. Proves the “agent uses the page” loop on a small surface. Human win (Token Input) ships even if the bridge is flaky. Reversible (beta). Does not throw away `feat/chat-refine` transcript work.
 
-**Against:** We still write the mapping. We do not get a drop-in chatbot template (TanStack Start ≠ the Next.js template).
+**Against:** Two component systems. Note body still not agent-operable. Must style Token Input to look like Noema.
 
-### B — Adopt `assistant-ui` (or similar) as the chat runtime
+### B — Rebuild the shell in UI SDK
 
-Replace thread, composer, and part rendering with an external chat SDK that already speaks AI SDK.
+Replace shadcn Sidebar, tabs, panes, chat thread with UI SDK Command, Tabs, Resizable, Scroll Area, etc.
 
-**For:** Faster “complete chatbot” if we accepted its chrome.
+**For:** One kit; more of the page is in the snapshot.
 
-**Against:** Third runtime next to shadcn + TanStack Start. Restyling to Noema’s floating rail, compact composer, and violet-only-for-AI rule is a project of its own. Does not help in-note review.
+**Against:** Conflicts with “hand-code the ShadCN Sidebar.” Beta blast radius. Transcript patterns (MessageScroller, Trace) already work. Months of restyle for little extra agent value if the assistant’s job is notes + properties + review, not chrome.
 
-### C — Make Tiptap the chat surface
+### C — Bridge only, no new components
 
-Render each message as a Tiptap document; give the model Tiptap AI Toolkit tools (`tiptapRead` / `tiptapEdit`).
+Add `createAgent` and hope the assistant can drive today’s shadcn Inputs.
 
-**For:** Document-aware edits; closest to the killer in-note feature.
+**For:** Tiny diff.
 
-**Against:** Chat is not a document. Toolkit is Pro (budget + “hand-code the flagship widget”). Markdown is the note source of truth; putting chat bodies in ProseMirror fights that. Wrong layer for web search, memory, and project tools.
+**Against:** Snapshot is empty. The docs are explicit: a plain input is not a component. This does not work.
 
-**Recommendation:** **A** for chat. Keep Tiptap on the note. When chat proposes a body edit, the Confirmation (or a `data-proposal` card) is the chat-side affordance; the ghost block in the note is the commit surface — one review system, two views, as already locked in the proposal/review spec.
+**Recommendation:** **A.**
 
 ## Design
 
 ### Architecture
 
 ```
-UIMessage parts (AI SDK)
-        │
-        ▼
- Noema part mapper  ── typed switch on part.type
-        │
-        ├─ text            → Streamdown + CodeBlock
-        ├─ reasoning       → Reasoning (Trace)
-        ├─ tool-*          → Tool (Trace) or Confirmation (Item) if approval-requested
-        ├─ tool-read_note  → note card (generative widget) once output-available
-        ├─ source-url      → Sources + optional Inline Citation
-        ├─ file            → Attachment
-        ├─ data-task       → Task (later)
-        └─ data-proposal   → proposal card → ghost blocks on the note (later)
-        │
-        ▼
- Message / MessageScroller / Prompt Input   (@workspace/ui)
+Person ──► Token Input (Ask bar) ──► useChat ──► Hono streamText
+                                              │
+                                              ├─ server tools (read_note, …)
+                                              └─ agentTools without execute
+                                                    │
+                                                    ▼  UI message stream
+                                              onToolCall in the browser
+                                                    │
+                                                    ▼
+                                              createAgent()
+                                                 snapshot / act / query
+                                                    │
+                                                    ▼
+                              UI SDK controls on the page
+                              (note type, tags, Accept, composer tokens)
+                                                    │
+                              data-agent-confirm ──► person ──► allow()
 ```
 
-Hono still owns the run. The mapper lives in `apps/web/src/components/chat/`. Shared primitives stay in `packages/ui`. Do not introduce a `components/ai-elements` tree; compose from `@workspace/ui` the way Chat / Message / Prompt Input already do.
+### Composer (human path)
 
-### Typed message
+- Replace `ChatComposer`’s textarea with `TokenInput` + `TokenInputEditor`.
+- Trigger Menu: `@` → notes (and later chats/artifacts); `/` → commands. Deterministic routing stays first, as the brief already locked.
+- File tokens from attach / paste. Model can remain a Token Input token or the existing dropdown — pick one control, do not show both.
+- `submitShortcut: "enter"` (Shift+Enter newline) to match current behavior.
+- Value is `TokenInputValue` (text + tokens). Sending to Hono still produces a user `UIMessage`; tokens become `file` parts and/or metadata (`mentions: noteId[]`) so the server can scope context. Do not send a parallel undocumented format.
 
-Define one message type from the server tool set and use it on both sides:
+### Agent path
 
-```ts
-type NoemaUIMessage = UIMessage<NoemaMeta, NoemaDataParts, InferUITools<typeof tools>>
-```
+- Browser: one `createAgent({ allow })` for the signed-in shell.
+- `allow`: refuse unknown actions; if `step.confirm`, show Noema UI (not `window.confirm`) and wait; abort with the chat Stop signal.
+- Hono: merge `agentTools` into `streamText({ tools })` with no `execute`. Confirm `@ui-sdk/react/agent` is safe to import from Node (schemas only). If it pulls DOM, copy the three JSON schemas into `apps/server` and keep the client as source of truth.
+- Client `useChat`: `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls`; `onToolCall` dispatches to `agent.snapshot` / `act` / `query`.
+- Instructions: prefer `act` on visible labelled controls for in-page edits (properties, chips, Accept). Use `read_note` / other server tools when the note is not on screen or the body is needed. Never `act` a commit control that lacks `data-agent-confirm`.
 
-- `NoemaMeta`: optional `modelId`, reasoning duration, cost — only what we persist today plus what a footer needs.
-- `NoemaDataParts`: start empty; add `task` / `proposal` when those features ship.
-- Client `useChat<NoemaUIMessage>()` and the parts mapper share this type so `part.type === "tool-read_note"` is exhaustive.
+### What the assistant may operate (v1 of the bridge)
 
-Opaque Convex `parts` JSON stays. Types are a compiler contract, not a schema migration.
+| Surface | Primitive | Agent action |
+| --- | --- | --- |
+| Ask bar | Token Input | `setValue` (tokens + text) — optional; person-owned by default, hide with `data-agent-hidden` if we do not want the model typing into the composer |
+| Note type / status / tags | Field + Select / Combobox | `setValue` → still **provisional** until Accept |
+| Accept / Dismiss proposal | Button | `press` with `data-agent-confirm` |
+| Open note / focus pane | Button | `press` (no confirm) |
 
-### Part → pattern map (this pass vs later)
+Default: **do not** let the agent type into the Ask bar (`data-agent-hidden` on the composer). The person owns the prompt. The agent owns **workspace controls**. Revisit if we want “rewrite my draft in the field.”
 
-| UIMessage part | AI Elements pattern | This pass | Later |
-| --- | --- | --- | --- |
-| `text` | Streamdown + Code Block | Yes | — |
-| `file` | Attachment | Already | Image preview |
-| `reasoning` | Reasoning (Trace, open while streaming) | Yes | Duration metadata |
-| `tool-*` (generic) | Tool (Trace) | Yes | — |
-| `tool-read_note` output | Note card widget | Yes (first generative widget) | Open-in-editor action |
-| `tool-*` `approval-requested` | Confirmation (Item) | Yes for any write tool we add | `update_note` |
-| `source-url` / `source-document` | Sources | Yes | Inline Citation in Streamdown |
-| `step-*` | Hidden | Already | — |
-| `data-task` | Task | No | Multi-step workspace jobs |
-| `data-proposal` | Custom card → ghost blocks | No | Killer in-note review |
-| Questionnaire | Choice chips | No | Ambiguous command-bar routing |
+### Permissions map (product rule → UI SDK)
 
-### Confirmation and sovereignty
+| Product rule | UI SDK mechanism |
+| --- | --- |
+| Commit only on accept | `data-agent-confirm` on Accept / save / delete |
+| Provisional properties unused until accepted | `act` may set the control; Convex write stays `proposed` until Accept |
+| Body edits via ghost blocks | Not in the bridge; Tiptap stays off-snapshot |
+| Hide secrets | `data-agent-secret` / `data-agent-hidden` |
+| Undo a proposal pass | `createHistory` + `undoSource("agent")` or `stageChanges().revert()` (experimental — use only after a spike) |
 
-When a tool mutates workspace truth (`update_note`, later `forgetMemory`, `create_project_from_chat`):
+### Styling and packages
 
-1. Server tool sets `needsApproval: true` (or equivalent AI SDK 6 approval config).
-2. Part arrives as `approval-requested`.
-3. UI renders Confirmation **outside** Trace (AI Elements rule: a pending approval is a prompt, not activity).
-4. `addToolApprovalResponse({ id, approved })`.
-5. `useChat({ sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses })`.
-6. Approve → tool executes on Hono → output widget. Deny → `output-denied` → model continues.
+- Unstyled UI SDK parts; Tailwind + existing Noema tokens. No second visual language.
+- Add via pnpm in `apps/web` (`@ui-sdk/react`, `@ui-sdk/core`). Do not put UI SDK in `packages/ui` until a second app needs it.
+- Install the skill: `npx skills@latest add vercel-labs/ui --skill ui-sdk`. Point AGENTS.md at `node_modules/@ui-sdk/react/docs/llms.txt` and the core skill.
+- React 19 is already satisfied.
 
-Read tools (`read_note`, `search_workspace`, `web_search`) do not ask. This is the chat-side half of “commit only on accept.” The note-side half remains ghost blocks; chat Confirmation must not silently apply body text.
+### Testing the loop
 
-### Composer and actions
+Prove with the note-properties Select, not the whole shell:
 
-Keep the current compact/expand Prompt Input. Do not replace it with the stock always-expanded demo. Add:
+1. Open a note, Ask Noema: “Mark this as a decision.”
+2. Model `snapshot`s, sees “Note type”, `act`s `setValue` → `decision` (provisional).
+3. Model `press`es Accept → `allow` shows confirm → person accepts → property commits.
+4. Stop during `allow` aborts the step.
 
-- Stop on the composer while `status === "streaming"` (in addition to the message footer).
-- Retry via `regenerate` on assistant `MessageFooter`.
-- Edit last user message: put text back in the field (AI Elements Message “Edit”).
-- Save to note: out of this pass’s renderer work; the footer slot is reserved.
-
-### Shared hook
-
-Extract the duplicated `useChat` + hydrate + model persist + draft commit from `ChatView` and `LiveChatPanel` into one hook (for example `useNoemaChat`). Surfaces stay presentational.
-
-### Tiptap (non-goal for the thread, reserved for notes)
-
-Do not render chat messages as Tiptap documents. Do not install `@tiptap-pro/client-ai-toolkit` for this spec.
-
-When in-note review ships, chat may call a **client** tool that applies a proposal to the focused editor. That is Approach A’s client-tool slot, not Approach C. Markdown remains the note source of truth; ghost blocks are review UI on top of it.
+If that loop is slow or the beta bridge misfires, Token Input can still ship alone.
 
 ## Out of scope
 
-- Changing Convex message schema or Hono persistence timing
-- Model catalog UX beyond the existing picker
-- Web search / memory / Composio tools themselves (only how their parts render once they exist)
-- Command bar unification
-- Cost meter, checkpoints, queue, subagents, terminal, file tree
-- Replacing `@ai-sdk/react`
+- Replacing shadcn sidebar, tabs, Message, Trace, MessageScroller
+- WebMCP / ChatGPT site tools against a logged-in Noema
+- Tiptap body as a UI SDK primitive
+- Replacing `read_note` (still needed when the note is not mounted)
+- Migrating every `@workspace/ui` component
+- Waterfall / Command / Resizable as a prerequisite
 
 ## Implementation slices (when approved)
 
-1. **Mapper + Streamdown + CodeBlock** — readable assistant text; keep current tool Trace.
-2. **`NoemaUIMessage` + Tool/Reasoning/Sources patterns** — drop JSON `<pre>` as the default; typed `read_note` card.
-3. **`useNoemaChat`** — one hook, both surfaces; enable `regenerate` / edit.
-4. **Confirmation** — add `Item`; wire approval on the first write tool (likely `update_note` when that tool exists).
-5. **Inline citations + Save to note** — after sources look right.
+1. **Install + skill + AGENTS.md note.** No UI change.
+2. **Token Input composer** in rail + full chat. Human-only. Keep send → `UIMessage` contract.
+3. **`createAgent` + client tools** on `useChat` / Hono, with `allow` always-deny except a debug Select. Prove snapshot/act round-trip.
+4. **Note properties as UI SDK fields** + `data-agent-confirm` on Accept. The loop in “Testing.”
+5. **History / `stageChanges` spike** for provisional preview; keep or drop based on beta quality.
 
-Each slice should be independently shippable on the rail and full thread.
+Each slice ships without the next.
 
 ## Open questions
 
-1. Streamdown vs a smaller markdown renderer: prefer Streamdown because AI Elements Message documents it; switch only if the TanStack Start bundle cost is unacceptable.
-2. Whether `read_note` output is a compact card in the rail (title + snippet + “Open”) or the same card as full chat.
-3. Exact approval copy for `update_note` vs jumping straight to in-note ghost blocks with no chat Confirmation. Recommendation: Confirmation in chat **and** ghost blocks on the note for body edits; Confirmation-only for non-body writes (properties, memory).
+1. **May the agent type in the Ask bar?** Recommendation: no (`data-agent-hidden`). The person always authors the prompt.
+2. **`agentTools` on Hono:** import from `@ui-sdk/react/agent` vs vendored schemas. Decide in slice 3 by trying the import in `apps/server`.
+3. **Model token in Token Input vs dropdown.** Recommendation: keep the existing model dropdown for now; Token Input owns `@` / `/` / files.
+4. **`stageChanges` vs Accept button.** Recommendation: `act` sets provisional values; Accept remains an explicit control with `data-agent-confirm`. Use `stageChanges` only if provisional styling is easier that way after a spike.
