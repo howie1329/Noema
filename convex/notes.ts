@@ -19,6 +19,7 @@ import {
   ProjectAssignError,
   requireAssignableProject,
 } from "./lib/project_assign"
+import { sortSidebarNotes } from "./lib/sidebar_order"
 import { syncChatsProjectForNote } from "./lib/sync_note_project_chats"
 
 const noteDoc = v.object({
@@ -31,6 +32,7 @@ const noteDoc = v.object({
   status: v.optional(noteStatus),
   tags: v.optional(v.array(v.string())),
   projectId: v.optional(v.id("projects")),
+  sidebarOrder: v.optional(v.number()),
   updatedAt: v.number(),
 })
 
@@ -126,14 +128,44 @@ export const listByProject = query({
       return []
     }
     const limit = Math.min(Math.max(args.limit ?? 8, 1), 100)
-    return await ctx.db
+    const fetched = await ctx.db
       .query("notes")
       .withIndex("by_projectId_and_updatedAt", (q) =>
         q.eq("projectId", args.projectId),
       )
       .order("desc")
       .filter((q) => q.eq(q.field("userId"), user._id))
-      .take(limit)
+      .take(Math.min(limit * 4, 100))
+    return sortSidebarNotes(fetched).slice(0, limit)
+  },
+})
+
+export const countsByProject = query({
+  args: {},
+  returns: v.array(
+    v.object({
+      projectId: v.id("projects"),
+      count: v.number(),
+    }),
+  ),
+  handler: async (ctx) => {
+    const user = await getCurrentUserIfExists(ctx)
+    if (!user) {
+      return []
+    }
+    const notes = await ctx.db
+      .query("notes")
+      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .collect()
+    const counts = new Map<Id<"projects">, number>()
+    for (const note of notes) {
+      if (note.projectId === undefined) continue
+      counts.set(note.projectId, (counts.get(note.projectId) ?? 0) + 1)
+    }
+    return [...counts.entries()].map(([projectId, count]) => ({
+      projectId,
+      count,
+    }))
   },
 })
 
@@ -234,6 +266,71 @@ export const update = mutation({
         user._id,
         fields.projectId,
       )
+    }
+    return null
+  },
+})
+
+export const moveInSidebar = mutation({
+  args: {
+    noteId: v.id("notes"),
+    projectId: v.union(v.id("projects"), v.null()),
+    siblingOrders: v.optional(
+      v.array(
+        v.object({
+          noteId: v.id("notes"),
+          sidebarOrder: v.number(),
+        }),
+      ),
+    ),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    const existing = await requireOwnedNote(ctx, args.noteId, user._id)
+
+    let nextProjectId: Id<"projects"> | undefined
+    if (args.projectId === null) {
+      nextProjectId = undefined
+    } else {
+      await resolveProjectIdForWrite(ctx, user._id, args.projectId)
+      nextProjectId = args.projectId
+    }
+
+    const projectChanged =
+      (existing.projectId ?? null) !== (nextProjectId ?? null)
+
+    const next: Doc<"notes"> = { ...existing }
+    if (nextProjectId !== undefined) {
+      next.projectId = nextProjectId
+    } else {
+      delete next.projectId
+    }
+
+    const selfOrder = args.siblingOrders?.find(
+      (sibling) => sibling.noteId === args.noteId,
+    )
+    if (selfOrder) {
+      next.sidebarOrder = selfOrder.sidebarOrder
+    } else if (args.projectId === null) {
+      delete next.sidebarOrder
+    }
+
+    await ctx.db.replace(args.noteId, next)
+
+    if (args.siblingOrders) {
+      for (const sibling of args.siblingOrders) {
+        if (sibling.noteId === args.noteId) continue
+        const doc = await ctx.db.get("notes", sibling.noteId)
+        if (!doc || doc.userId !== user._id) continue
+        await ctx.db.patch(sibling.noteId, {
+          sidebarOrder: sibling.sidebarOrder,
+        })
+      }
+    }
+
+    if (projectChanged) {
+      await syncChatsProjectForNote(ctx, args.noteId, user._id, nextProjectId)
     }
     return null
   },

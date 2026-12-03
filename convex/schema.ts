@@ -46,6 +46,7 @@ export default defineSchema({
     status: v.optional(noteStatus),
     tags: v.optional(v.array(v.string())),
     projectId: v.optional(v.id("projects")),
+    sidebarOrder: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_userId", ["userId"])

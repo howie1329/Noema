@@ -9,8 +9,16 @@ import {
 } from "../../../../convex/lib/note_properties.ts"
 
 function existingNote(
-  partial: Partial<Pick<Doc<"notes">, "title" | "body" | "type" | "status" | "tags">> = {},
-): Pick<Doc<"notes">, "userId" | "title" | "body" | "type" | "status" | "tags"> {
+  partial: Partial<
+    Pick<
+      Doc<"notes">,
+      "title" | "body" | "type" | "status" | "tags" | "projectId" | "sidebarOrder"
+    >
+  > = {},
+): Pick<
+  Doc<"notes">,
+  "userId" | "title" | "body" | "type" | "status" | "tags" | "projectId" | "sidebarOrder"
+> {
   return {
     userId: "users_1" as Id<"users">,
     title: partial.title ?? "Title",
@@ -18,6 +26,8 @@ function existingNote(
     type: partial.type,
     status: partial.status,
     tags: partial.tags,
+    projectId: partial.projectId,
+    sidebarOrder: partial.sidebarOrder,
   }
 }
 
@@ -91,5 +101,21 @@ describe("buildNoteFields", () => {
     assert.equal(result.type, "foo")
     assert.equal(result.status, "draft")
     assert.deepEqual(result.tags, ["x"])
+  })
+
+  it("preserves sidebarOrder when the patch omits it", () => {
+    const result = buildNoteFields(
+      existingNote({ sidebarOrder: 3 }),
+      { updatedAt: 1 },
+    )
+    assert.equal(result.sidebarOrder, 3)
+  })
+
+  it("clears sidebarOrder via null", () => {
+    const result = buildNoteFields(
+      existingNote({ sidebarOrder: 3 }),
+      { sidebarOrder: null, updatedAt: 1 },
+    )
+    assert.equal("sidebarOrder" in result, false)
   })
 })
