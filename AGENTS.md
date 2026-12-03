@@ -62,6 +62,10 @@ Optional later:
 3. Summarize what changed and how to verify it.
 <!-- agentkit:end agents -->
 
+## UI SDK
+
+Sidebar trees and other ui-sdk work: follow `.agents/skills/ui-sdk/SKILL.md` if it is installed, and read `apps/web/node_modules/@ui-sdk/react/docs/llms.txt`. To build a new component, search `apps/web/node_modules/@ui-sdk/react/docs/core.md` by heading, and read `rendering.md` next to it.
+
 ## Agent skills
 
 ### Issue tracker
