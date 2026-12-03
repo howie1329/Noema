@@ -217,17 +217,13 @@ export const projectsTree = definePrimitive({
           ? "Collapse project"
           : "Expand project",
       }),
-      press: ({ api, key }, event) => {
-        event?.stopPropagation()
-        api.toggleExpand(key, event)
-      },
       on: {
         pointerdown: (event) => {
-          event.preventDefault()
           event.stopPropagation()
         },
-        click: (event) => {
+        click: (event, { api, key }) => {
           event.stopPropagation()
+          api.toggleExpand(key, event)
         },
       },
     }),

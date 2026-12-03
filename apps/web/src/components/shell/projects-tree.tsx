@@ -19,14 +19,13 @@ import {
 } from "@/components/shell/projects-tree-primitive"
 import {
   applyMenuAssign,
-  applyTreeMove,
+  commitTreeMove,
   noteKey,
   parseTreeKey,
   projectKey,
   showAllKey,
   toTreeRows,
   TREE_CHILD_CAP,
-  withoutLooseNotes,
   type SidebarMovePatch,
   type TreeRow,
 } from "@/lib/sidebar-project-tree"
@@ -118,7 +117,6 @@ function NoteMoveMenu({
             className="ml-auto size-5 shrink-0 rounded-sm text-muted-foreground opacity-100 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
             aria-label="Move note"
             onPointerDown={(event) => {
-              event.preventDefault()
               event.stopPropagation()
             }}
             onClick={(event) => event.stopPropagation()}
@@ -266,22 +264,25 @@ export function ProjectsTree({
     nextRows: TreeRow[],
     details: ProjectsTreeRowsChangeDetails,
   ) {
-    const patch = applyTreeMove(
-      {
-        key: details.key,
-        parent: details.parent,
-        index: details.index,
-      },
-      nextRows,
-    )
-    if (!patch) {
+    const key = details.key
+    if (!key) {
       details.cancel()
       return
     }
-    const next = withoutLooseNotes(nextRows)
-    setDraftRows(next)
+    const committed = commitTreeMove(key, nextRows)
+    if (!committed) {
+      details.cancel()
+      return
+    }
+    setDraftRows(committed.rows)
+    if (committed.patch.projectId) {
+      const projectId = committed.patch.projectId
+      setExpandedIds((ids) =>
+        ids.includes(projectId) ? ids : [...ids, projectId],
+      )
+    }
     if (!onMoveNote) return
-    void onMoveNote(patch).catch((error) => {
+    void onMoveNote(committed.patch).catch((error) => {
       setDraftRows(null)
       toastConvexError("Couldn't move note", error)
     })
@@ -354,7 +355,7 @@ export function ProjectsTree({
                 >
                   <parts.Indicator
                     value={row.key}
-                    className="flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                    className="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                   >
                     <ChevronRight
                       className={cn(

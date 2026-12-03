@@ -153,6 +153,70 @@ export function placeOfRow(key: string, rows: TreeRow[]): TreeMove | null {
   return { key, parent, index: childIndex }
 }
 
+export function treeMoveFromRows(key: string, rows: TreeRow[]): TreeMove | null {
+  const place = placeOfRow(key, rows)
+  if (!place) return null
+  if (place.parent !== null) return place
+
+  const index = rows.findIndex((row) => row.key === key)
+  if (index > 0) {
+    const previous = rows[index - 1]
+    if (previous.depth === 0) {
+      const parsed = parseTreeKey(previous.key)
+      if (parsed?.kind === "project") {
+        return { key, parent: previous.key, index: 0 }
+      }
+    }
+  }
+  return place
+}
+
+function nestNoteUnderProject(
+  rows: TreeRow[],
+  movingKey: string,
+  parentKey: string,
+  childIndex: number,
+): TreeRow[] {
+  const without = rows.filter((row) => row.key !== movingKey)
+  const parentIndex = without.findIndex((row) => row.key === parentKey)
+  if (parentIndex < 0) return without
+  let insertAt = parentIndex + 1
+  let seen = 0
+  while (insertAt < without.length && without[insertAt].depth > 0) {
+    const parsed = parseTreeKey(without[insertAt].key)
+    if (parsed?.kind === "note") {
+      if (seen === childIndex) break
+      seen += 1
+    }
+    insertAt += 1
+  }
+  const next = [...without]
+  next.splice(insertAt, 0, { key: movingKey, depth: 1 })
+  return next
+}
+
+export function commitTreeMove(
+  key: string,
+  rows: TreeRow[],
+): { patch: SidebarMovePatch; rows: TreeRow[] } | null {
+  const move = treeMoveFromRows(key, rows)
+  if (!move) return null
+  const patch = applyTreeMove(move, rows)
+  if (!patch) return null
+  if (patch.projectId === null) {
+    return { patch, rows: withoutLooseNotes(rows) }
+  }
+  return {
+    patch,
+    rows: nestNoteUnderProject(
+      rows,
+      key,
+      projectKey(patch.projectId),
+      move.index,
+    ),
+  }
+}
+
 export function applyTreeMove(
   move: TreeMove,
   rows: TreeRow[],

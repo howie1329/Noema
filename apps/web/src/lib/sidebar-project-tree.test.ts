@@ -4,14 +4,16 @@ import { describe, it } from "node:test"
 import {
   applyMenuAssign,
   applyTreeMove,
+  commitTreeMove,
   inheritProjectId,
-  placeOfRow,
   isTreePickupDisabled,
   noteKey,
   parseTreeKey,
+  placeOfRow,
   projectKey,
   showAllKey,
   toTreeRows,
+  treeMoveFromRows,
   withoutLooseNotes,
 } from "./sidebar-project-tree.ts"
 
@@ -236,5 +238,55 @@ describe("applyTreeMove", () => {
       ),
       null,
     )
+  })
+})
+
+describe("treeMoveFromRows", () => {
+  it("treats a depth-0 note sitting on a project row as a drop onto that project", () => {
+    const dropped = [
+      { key: projectKey("p1"), depth: 0 },
+      { key: projectKey("p2"), depth: 0 },
+      { key: noteKey("a"), depth: 0 },
+    ]
+    assert.deepEqual(treeMoveFromRows(noteKey("a"), dropped), {
+      key: noteKey("a"),
+      parent: projectKey("p2"),
+      index: 0,
+    })
+  })
+
+  it("keeps a depth-0 note after another project's children as loose", () => {
+    const dropped = [
+      { key: projectKey("p1"), depth: 0 },
+      { key: projectKey("p2"), depth: 0 },
+      { key: noteKey("c"), depth: 1 },
+      { key: noteKey("a"), depth: 0 },
+    ]
+    assert.deepEqual(treeMoveFromRows(noteKey("a"), dropped), {
+      key: noteKey("a"),
+      parent: null,
+      index: 0,
+    })
+  })
+})
+
+describe("commitTreeMove", () => {
+  it("nests a note dropped onto a collapsed project so it stays visible", () => {
+    const dropped = [
+      { key: projectKey("p1"), depth: 0 },
+      { key: projectKey("p2"), depth: 0 },
+      { key: noteKey("a"), depth: 0 },
+    ]
+    const committed = commitTreeMove(noteKey("a"), dropped)
+    assert.deepEqual(committed?.patch, {
+      noteId: "a",
+      projectId: "p2",
+      siblingOrders: [{ noteId: "a", sidebarOrder: 0 }],
+    })
+    assert.deepEqual(committed?.rows, [
+      { key: projectKey("p1"), depth: 0 },
+      { key: projectKey("p2"), depth: 0 },
+      { key: noteKey("a"), depth: 1 },
+    ])
   })
 })
