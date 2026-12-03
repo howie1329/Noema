@@ -19,7 +19,7 @@ import { shadcn } from "@clerk/ui/themes"
 
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@workspace/ui/components/sonner"
-import appCss from "@workspace/ui/globals.css?url"
+import appCss from "@/styles/app.css?url"
 
 const fetchClerkAuth = createServerFn({ method: "GET" }).handler(async () => {
   const { userId, getToken, isAuthenticated } = await auth()

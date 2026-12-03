@@ -64,6 +64,10 @@ Optional later:
 
 ## Agent skills
 
+### UI SDK
+
+Before using `@ui-sdk/react` or `@ui-sdk/core`, follow the `ui-sdk` skill (`.agents/skills/ui-sdk/SKILL.md` or `node_modules/@ui-sdk/core/skills/ui-sdk/SKILL.md`) and read `node_modules/@ui-sdk/react/docs/llms.txt`. To build a new component, search `node_modules/@ui-sdk/react/docs/core.md` by heading, then read `rendering.md` next to it.
+
 ### Issue tracker
 
 Local markdown under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
