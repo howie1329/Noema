@@ -1,7 +1,7 @@
 # Sidebar as the project backbone — design
 
 Date: 2026-12-02  
-Status: Draft for review (direction A vs B still open)  
+Status: Approved (Direction A)  
 Source: sidebar backbone conversation; UI SDK as the interaction kernel
 
 Companion mockups:

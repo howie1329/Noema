@@ -13,6 +13,7 @@ import type * as health from "../health.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_note_properties from "../lib/note_properties.js";
 import type * as lib_project_assign from "../lib/project_assign.js";
+import type * as lib_sidebar_order from "../lib/sidebar_order.js";
 import type * as lib_sync_note_project_chats from "../lib/sync_note_project_chats.js";
 import type * as messages from "../messages.js";
 import type * as notes from "../notes.js";
@@ -31,6 +32,7 @@ declare const fullApi: ApiFromModules<{
   "lib/auth": typeof lib_auth;
   "lib/note_properties": typeof lib_note_properties;
   "lib/project_assign": typeof lib_project_assign;
+  "lib/sidebar_order": typeof lib_sidebar_order;
   "lib/sync_note_project_chats": typeof lib_sync_note_project_chats;
   messages: typeof messages;
   notes: typeof notes;

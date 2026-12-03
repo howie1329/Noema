@@ -2,12 +2,17 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
 import {
+  applyMenuAssign,
   applyTreeMove,
+  inheritProjectId,
+  placeOfRow,
+  isTreePickupDisabled,
   noteKey,
   parseTreeKey,
   projectKey,
   showAllKey,
   toTreeRows,
+  withoutLooseNotes,
 } from "./sidebar-project-tree.ts"
 
 describe("tree keys", () => {
@@ -25,6 +30,88 @@ describe("tree keys", () => {
       id: "proj_1",
     })
     assert.equal(parseTreeKey("other"), null)
+  })
+})
+
+describe("inheritProjectId", () => {
+  it("prefers the focused project tab over the note", () => {
+    assert.equal(
+      inheritProjectId({
+        focusedProjectId: "p1",
+        focusedNoteProjectId: "p2",
+      }),
+      "p1",
+    )
+  })
+
+  it("uses the focused note's project when no project tab is focused", () => {
+    assert.equal(
+      inheritProjectId({
+        focusedProjectId: null,
+        focusedNoteProjectId: "p2",
+      }),
+      "p2",
+    )
+  })
+
+  it("returns undefined when neither has a project", () => {
+    assert.equal(
+      inheritProjectId({
+        focusedProjectId: null,
+        focusedNoteProjectId: undefined,
+      }),
+      undefined,
+    )
+  })
+})
+
+describe("pickup and loose rows", () => {
+  it("only notes can be picked up", () => {
+    assert.equal(isTreePickupDisabled(noteKey("n1")), false)
+    assert.equal(isTreePickupDisabled(projectKey("p1")), true)
+    assert.equal(isTreePickupDisabled(showAllKey("p1")), true)
+  })
+
+  it("drops depth-0 notes from the tree after an outdent", () => {
+    const rows = [
+      { key: projectKey("p1"), depth: 0 },
+      { key: noteKey("n1"), depth: 0 },
+      { key: projectKey("p2"), depth: 0 },
+    ]
+    assert.deepEqual(withoutLooseNotes(rows), [
+      { key: projectKey("p1"), depth: 0 },
+      { key: projectKey("p2"), depth: 0 },
+    ])
+  })
+})
+
+describe("applyMenuAssign", () => {
+  const rows = toTreeRows({
+    projects: [{ _id: "p1" }, { _id: "p2" }],
+    notesByProject: {
+      p1: [{ _id: "a" }],
+      p2: [{ _id: "c" }],
+    },
+    counts: { p1: 1, p2: 1 },
+  })
+
+  it("appends a note onto the destination project", () => {
+    assert.deepEqual(applyMenuAssign("a", "p2", rows), {
+      noteId: "a",
+      projectId: "p2",
+      siblingOrders: [
+        { noteId: "c", sidebarOrder: 0 },
+        { noteId: "a", sidebarOrder: 1 },
+      ],
+    })
+  })
+
+  it("clears the project when moving to Loose", () => {
+    assert.deepEqual(applyMenuAssign("a", null, rows), {
+      noteId: "a",
+      projectId: null,
+      siblingOrders: [],
+    })
   })
 })
 
@@ -126,6 +213,19 @@ describe("applyTreeMove", () => {
       ),
       null,
     )
+  })
+
+  it("infers parent and index from the flattened rows", () => {
+    assert.deepEqual(placeOfRow(noteKey("b"), rows), {
+      key: noteKey("b"),
+      parent: projectKey("p1"),
+      index: 1,
+    })
+    assert.deepEqual(placeOfRow(noteKey("a"), rows), {
+      key: noteKey("a"),
+      parent: projectKey("p1"),
+      index: 0,
+    })
   })
 
   it("refuses nesting a note under a note", () => {
