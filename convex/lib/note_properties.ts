@@ -48,7 +48,14 @@ export function normalizeNoteTags(input: string[]): string[] {
 
 export type NoteExistingFields = Pick<
   Doc<"notes">,
-  "userId" | "title" | "body" | "type" | "status" | "tags" | "projectId"
+  | "userId"
+  | "title"
+  | "body"
+  | "type"
+  | "status"
+  | "tags"
+  | "projectId"
+  | "sidebarOrder"
 >
 
 export type NoteFieldPatch = {
@@ -58,6 +65,7 @@ export type NoteFieldPatch = {
   status?: NoteStatus | null
   tags?: string[]
   projectId?: Id<"projects"> | null
+  sidebarOrder?: number | null
   updatedAt: number
 }
 
@@ -70,6 +78,7 @@ export type NoteWriteFields = {
   status?: NoteStatus
   tags?: string[]
   projectId?: Id<"projects">
+  sidebarOrder?: number
 }
 
 function applyOptionalStringField(
@@ -145,6 +154,23 @@ function applyOptionalTagsField(
   }
 }
 
+function applyOptionalSidebarOrderField(
+  result: NoteWriteFields,
+  existing: number | undefined,
+  patchValue: number | null | undefined,
+): void {
+  if (patchValue === undefined) {
+    if (existing !== undefined) {
+      result.sidebarOrder = existing
+    }
+    return
+  }
+  if (patchValue === null) {
+    return
+  }
+  result.sidebarOrder = patchValue
+}
+
 export function buildNoteFields(
   existing: NoteExistingFields,
   patch: NoteFieldPatch,
@@ -162,6 +188,11 @@ export function buildNoteFields(
   applyOptionalStatusField(result, existing.status, patch.status)
   applyOptionalTagsField(result, existing.tags, patch.tags)
   applyOptionalProjectIdField(result, existing.projectId, patch.projectId)
+  applyOptionalSidebarOrderField(
+    result,
+    existing.sidebarOrder,
+    patch.sidebarOrder,
+  )
 
   return result
 }
