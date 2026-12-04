@@ -165,6 +165,40 @@ export async function patchChatMessage(
   return await client.mutation(updateMessageByUiId, args)
 }
 
+export type CreateNoteEditProposalResult =
+  | { ok: true; proposalId: string }
+  | {
+      ok: false
+      error: "missing" | "ambiguous" | "empty" | "too_long" | "no_note"
+    }
+
+const createNoteEditProposalRef = makeFunctionReference<
+  "mutation",
+  {
+    chatId: string
+    messageUiId: string
+    toolCallId: string
+    oldText: string
+    newText: string
+    reason: string
+  },
+  CreateNoteEditProposalResult
+>("noteEditProposals:create")
+
+export async function createNoteEditProposal(
+  client: ConvexHttpClient,
+  args: {
+    chatId: string
+    messageUiId: string
+    toolCallId: string
+    oldText: string
+    newText: string
+    reason: string
+  },
+): Promise<CreateNoteEditProposalResult> {
+  return await client.mutation(createNoteEditProposalRef, args)
+}
+
 export async function patchChatTitle(
   client: ConvexHttpClient,
   args: { chatId: string; title: string },

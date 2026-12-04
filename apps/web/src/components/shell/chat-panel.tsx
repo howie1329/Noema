@@ -31,6 +31,7 @@ import {
   useNoteChats,
 } from "@/hooks/use-workspace-chats"
 import { createAgentChatTransport } from "@/lib/chat-send-transport"
+import { AssistantMessageBody } from "@/components/shell/assistant-message-body"
 import { docsToUiMessages, textFromParts } from "@/lib/chat-messages"
 import { isDraftChatId } from "@/lib/draft-chat"
 import { CHAT_SUGGESTIONS } from "@/lib/shell-fixtures"
@@ -340,7 +341,15 @@ function LiveChatPanel({
             <p className="text-muted-foreground">Loading…</p>
           ) : null}
           {messages.map((message) => (
-            <MessageBubble key={message.id} message={message} />
+            <MessageBubble
+              key={message.id}
+              message={message}
+              chatBusy={busy}
+              onExplain={(text) => {
+                if (busy) return
+                void sendMessage({ text })
+              }}
+            />
           ))}
           {!messagesLoading && messages.length === 0 ? (
             <p className="text-muted-foreground">
@@ -428,7 +437,15 @@ function ChatHeader({
   )
 }
 
-function MessageBubble({ message }: { message: UIMessage }) {
+function MessageBubble({
+  message,
+  chatBusy,
+  onExplain,
+}: {
+  message: UIMessage
+  chatBusy: boolean
+  onExplain: (text: string) => void
+}) {
   const text = textFromParts(message.parts)
   return (
     <div
@@ -444,7 +461,16 @@ function MessageBubble({ message }: { message: UIMessage }) {
           Noema
         </span>
       ) : null}
-      {text || (message.role === "assistant" ? "…" : null)}
+      {message.role === "assistant" ? (
+        <AssistantMessageBody
+          parts={message.parts}
+          chatBusy={chatBusy}
+          compact
+          onExplain={onExplain}
+        />
+      ) : (
+        text
+      )}
     </div>
   )
 }

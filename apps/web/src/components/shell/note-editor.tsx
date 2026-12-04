@@ -23,6 +23,7 @@ import { NOTE_EDITOR_COLUMN_CLASS } from "@/lib/content-layout"
 import { countWords, formatEditedAgo } from "@/lib/note-meta"
 import type { DraftTabController } from "@/lib/draft-note"
 import { maybeSuggestAiTitle } from "@/lib/note-title-assistant"
+import { registerOpenNoteEditor } from "@/lib/open-note-editor"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -93,6 +94,7 @@ function NoteEditorContent({
   const savedSnapshot = useRef({ title: note.title, body: note.body })
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const syncedFromServerNoteId = useRef<Id<"notes"> | null>(null)
+  const lastSeenServerBodyRef = useRef<string | null>(null)
   const titleRef = useRef(title)
   const editorRef = useRef<Editor | null>(null)
   const latestBodyMarkdownRef = useRef(note.body)
@@ -173,9 +175,9 @@ function NoteEditorContent({
   editorRef.current = editor
 
   const readBodyMarkdown = useCallback((): string => {
-    const editor = editorRef.current
-    if (editor && !editor.isDestroyed) {
-      const markdown = editor.getMarkdown()
+    const instance = editorRef.current
+    if (instance && !instance.isDestroyed) {
+      const markdown = instance.getMarkdown()
       latestBodyMarkdownRef.current = markdown
       return markdown
     }
@@ -254,13 +256,25 @@ function NoteEditorContent({
     ],
   )
 
+  const persistTailRef = useRef<Promise<void>>(Promise.resolve())
+  const persistDraftRef = useRef(persistDraft)
+  persistDraftRef.current = persistDraft
+
+  const enqueueDraft = useCallback((targetNoteId: Id<"notes">) => {
+    const run = persistTailRef.current
+      .catch(() => undefined)
+      .then(() => persistDraftRef.current(targetNoteId))
+    persistTailRef.current = run
+    return run
+  }, [])
+
   const flushSave = useCallback(async () => {
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current)
       debounceTimer.current = null
     }
-    await persistDraft(noteId)
-  }, [noteId, persistDraft])
+    await enqueueDraft(noteId)
+  }, [enqueueDraft, noteId])
 
   const scheduleSave = useCallback(() => {
     setLastEditedAt(Date.now())
@@ -283,16 +297,40 @@ function NoteEditorContent({
 
   useEffect(() => {
     if (!editor || note._id !== noteId) return
-    if (syncedFromServerNoteId.current === noteId) return
 
-    editor.commands.setContent(note.body, { contentType: "markdown" })
-    setTitle(note.title)
-    savedSnapshot.current = { title: note.title, body: note.body }
-    latestBodyMarkdownRef.current = note.body
-    syncedFromServerNoteId.current = noteId
-    setWordCount(countWords(note.body))
+    const adoptBody = (body: string) => {
+      editor.commands.setContent(body, {
+        contentType: "markdown",
+        emitUpdate: false,
+      })
+      const markdown = editor.getMarkdown()
+      savedSnapshot.current = {
+        title: savedSnapshot.current.title,
+        body: markdown,
+      }
+      latestBodyMarkdownRef.current = markdown
+      lastSeenServerBodyRef.current = body
+      setWordCount(countWords(markdown))
+    }
+
+    if (syncedFromServerNoteId.current !== noteId) {
+      adoptBody(note.body)
+      savedSnapshot.current = {
+        title: note.title,
+        body: savedSnapshot.current.body,
+      }
+      setTitle(note.title)
+      syncedFromServerNoteId.current = noteId
+      setLastEditedAt(note.updatedAt)
+      reportSaveStatus("saved")
+      return
+    }
+
+    if (note.body === lastSeenServerBodyRef.current) return
+    if (editor.getMarkdown() !== savedSnapshot.current.body) return
+
+    adoptBody(note.body)
     setLastEditedAt(note.updatedAt)
-    reportSaveStatus("saved")
   }, [editor, note, noteId, reportSaveStatus])
 
   useEffect(() => {
@@ -309,6 +347,11 @@ function NoteEditorContent({
       editor.off("update", onEditorUpdate)
     }
   }, [editor])
+
+  useEffect(() => {
+    registerOpenNoteEditor(noteId, { flush: () => flushSave() })
+    return () => registerOpenNoteEditor(noteId, null)
+  }, [flushSave, noteId])
 
   useEffect(() => {
     if (!registerTabController) return
@@ -339,9 +382,9 @@ function NoteEditorContent({
         return
       }
       readBodyMarkdown()
-      void persistDraft(noteIdAtMount)
+      void enqueueDraft(noteIdAtMount)
     }
-  }, [noteId, persistDraft, readBodyMarkdown])
+  }, [enqueueDraft, noteId, readBodyMarkdown])
 
   const displayEditedAt = Math.max(lastEditedAt, note.updatedAt)
   const editedLabel = useMemo(

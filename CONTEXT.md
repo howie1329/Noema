@@ -50,6 +50,10 @@ _Avoid_: Hash tags in the body, provisional tags (until autofill UI exists)
 An in-note AI proposed edit shown as a reviewable diff or suggestion with Accept, Reject, or Explain; not part of committed note body until accepted.
 _Avoid_: Autocomplete, ghost text (reserved for optional inline autocomplete), silent apply
 
+**Note edit proposal**:
+A chat-proposed change to one span of a note’s Markdown body. It stays on the assistant message until the person accepts or rejects it. Accept writes that span; reject leaves the note unchanged.
+_Avoid_: Ghost block (the in-note rendering of the same proposal), silent apply
+
 **Provisional property**:
 A model-suggested note property (for example type or tags) shown in a muted review state until the person accepts it; unused for context, search, memory, or edges until accepted.
 _Avoid_: Draft field, soft tag (unless distinguishing UI copy)

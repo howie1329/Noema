@@ -2,6 +2,7 @@ import {
   convertToModelMessages,
   createUIMessageStreamResponse,
   generateId,
+  isStepCount,
   streamText,
   toUIMessageStream,
   type UIMessage,
@@ -19,6 +20,10 @@ import {
 } from "./convex.js"
 import { autoTitleChatOnFirstUserMessage } from "./chat-titles.js"
 import { getDefaultModelId, isKnownModelId } from "./models.js"
+import {
+  PROPOSE_NOTE_EDIT_INSTRUCTIONS,
+  createProposeNoteEditTool,
+} from "./propose-note-edit.js"
 
 const NOTE_BODY_MAX = 8_000
 
@@ -48,6 +53,7 @@ function buildNoteContextInstructions(note: {
   return [
     `The user is chatting in the context of their note "${note.title.trim() || "Untitled"}".`,
     "Use the note below when it helps answer their question.",
+    PROPOSE_NOTE_EDIT_INSTRUCTIONS,
     "",
     "---",
     "",
@@ -190,12 +196,26 @@ export async function handleChatPost(args: {
     }
   }
 
-  const modelMessages = await convertToModelMessages(uiMessages)
+  const tools = chat.noteId
+    ? {
+        proposeNoteEdit: createProposeNoteEditTool({
+          client,
+          chatId,
+          messageUiId: assistantUiId,
+        }),
+      }
+    : undefined
+
+  const modelMessages = await convertToModelMessages(uiMessages, {
+    ...(tools ? { tools } : {}),
+    ignoreIncompleteToolCalls: true,
+  })
 
   const result = streamText({
     model: modelId,
     messages: modelMessages,
     ...(instructions ? { instructions } : {}),
+    ...(tools ? { tools, stopWhen: isStepCount(2) } : {}),
   })
 
   // Ensure persistence completes even if the browser disconnects.

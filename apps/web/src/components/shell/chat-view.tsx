@@ -37,6 +37,7 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { useChatMessages } from "@/hooks/use-workspace-chats"
 import { createAgentChatTransport } from "@/lib/chat-send-transport"
+import { AssistantMessageBody } from "@/components/shell/assistant-message-body"
 import { docsToUiMessages, textFromParts } from "@/lib/chat-messages"
 import { isDraftChatId } from "@/lib/draft-chat"
 import { CONTENT_COLUMN_CLASS } from "@/lib/content-layout"
@@ -174,7 +175,14 @@ export function ChatView({
                           messageId={message.id}
                           scrollAnchor={message.role === "user"}
                         >
-                          <ChatMessage message={message} />
+                          <ChatMessage
+                            message={message}
+                            chatBusy={busy}
+                            onExplain={(text) => {
+                              if (busy) return
+                              void sendMessage({ text })
+                            }}
+                          />
                         </MessageScrollerItem>
                       ))}
                     </MessageScrollerContent>
@@ -315,10 +323,17 @@ function ChatPromptForm({
   )
 }
 
-function ChatMessage({ message }: { message: UIMessage }) {
-  const text = textFromParts(message.parts)
-
+function ChatMessage({
+  message,
+  chatBusy,
+  onExplain,
+}: {
+  message: UIMessage
+  chatBusy: boolean
+  onExplain: (text: string) => void
+}) {
   if (message.role === "user") {
+    const text = textFromParts(message.parts)
     return (
       <Message align="end">
         <MessageContent>
@@ -338,8 +353,12 @@ function ChatMessage({ message }: { message: UIMessage }) {
       <MessageContent>
         <MessageHeader>Noema</MessageHeader>
         <Bubble variant="ghost">
-          <BubbleContent className="whitespace-pre-wrap text-foreground/90">
-            {text || "…"}
+          <BubbleContent>
+            <AssistantMessageBody
+              parts={message.parts}
+              chatBusy={chatBusy}
+              onExplain={onExplain}
+            />
           </BubbleContent>
         </Bubble>
       </MessageContent>
