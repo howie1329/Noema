@@ -4,10 +4,13 @@ import { v } from "convex/values"
 import { noteStatus } from "./lib/note_properties"
 
 const noteEditProposalStatus = v.union(
+  v.literal("pending"),
   v.literal("proposed"),
   v.literal("accepted"),
   v.literal("rejected"),
   v.literal("stale"),
+  v.literal("failed"),
+  v.literal("dismissed"),
 )
 
 const messageRole = v.union(
@@ -90,12 +93,15 @@ export default defineSchema({
   noteEditProposals: defineTable({
     userId: v.id("users"),
     noteId: v.id("notes"),
-    chatId: v.id("chats"),
-    messageUiId: v.string(),
-    toolCallId: v.string(),
-    oldText: v.string(),
-    newText: v.string(),
-    reason: v.string(),
+    chatId: v.optional(v.id("chats")),
+    messageUiId: v.optional(v.string()),
+    toolCallId: v.optional(v.string()),
+    origin: v.optional(v.union(v.literal("chat"), v.literal("note"))),
+    requestText: v.optional(v.string()),
+    anchorSnippet: v.optional(v.string()),
+    oldText: v.optional(v.string()),
+    newText: v.optional(v.string()),
+    reason: v.optional(v.string()),
     status: noteEditProposalStatus,
     updatedAt: v.number(),
   })

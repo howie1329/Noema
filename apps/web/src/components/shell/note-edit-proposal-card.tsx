@@ -85,7 +85,19 @@ export function NoteEditProposalCard({
       </p>
     )
   }
+  if (proposal.status === "pending") {
+    return <NoteEditProposalPending compact={compact} />
+  }
+  if (proposal.status === "failed") {
+    return <NoteEditProposalFailed compact={compact} />
+  }
+  if (proposal.status === "dismissed") {
+    return null
+  }
 
+  const oldText = proposal.oldText ?? ""
+  const newText = proposal.newText ?? ""
+  const reason = proposal.reason ?? ""
   const canReview = proposal.status === "proposed"
   const canExplain = proposal.status === "proposed" || proposal.status === "stale"
 
@@ -122,9 +134,9 @@ export function NoteEditProposalCard({
         compact ? "text-[11px]" : "text-xs",
       )}
     >
-      <p className="leading-relaxed text-violet-950 dark:text-violet-50">{proposal.reason}</p>
-      <SpanPreview label="Before" text={proposal.oldText} emptyLabel="End of the note" />
-      <SpanPreview label="After" text={proposal.newText} emptyLabel="Remove this span" />
+      <p className="leading-relaxed text-violet-950 dark:text-violet-50">{reason}</p>
+      <SpanPreview label="Before" text={oldText} emptyLabel="End of the note" />
+      <SpanPreview label="After" text={newText} emptyLabel="Remove this span" />
       {proposal.status === "accepted" ? (
         <p className="text-violet-800 dark:text-violet-200">Accepted</p>
       ) : null}
@@ -166,7 +178,15 @@ export function NoteEditProposalCard({
               size="xs"
               variant="ghost"
               disabled={locked}
-              onClick={() => onExplain(explainProposalPrompt(proposal))}
+              onClick={() =>
+                onExplain(
+                  explainProposalPrompt({
+                    reason,
+                    oldText,
+                    newText,
+                  }),
+                )
+              }
             >
               Explain
             </Button>

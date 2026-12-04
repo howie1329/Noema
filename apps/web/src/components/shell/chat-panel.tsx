@@ -52,6 +52,8 @@ type ChatPanelProps = {
   onExpand?: () => void
   ensureChatId: (id: string) => Promise<string>
   onCommitDraftChat: (draftId: string) => void
+  pendingExplain?: { id: number; text: string } | null
+  onExplainConsumed?: () => void
 }
 
 export function ChatPanel({
@@ -68,6 +70,8 @@ export function ChatPanel({
   onExpand,
   ensureChatId,
   onCommitDraftChat,
+  pendingExplain = null,
+  onExplainConsumed,
 }: ChatPanelProps) {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
 
@@ -132,6 +136,8 @@ export function ChatPanel({
         }
         ensureChatId={ensureChatId}
         onCommitDraftChat={onCommitDraftChat}
+        pendingExplain={pendingExplain}
+        onExplainConsumed={onExplainConsumed}
       />
     )
   }
@@ -257,6 +263,8 @@ function LiveChatPanel({
   onExpand,
   ensureChatId,
   onCommitDraftChat,
+  pendingExplain = null,
+  onExplainConsumed,
 }: {
   chatId: string
   scopeLabel: string
@@ -266,6 +274,8 @@ function LiveChatPanel({
   onExpand?: () => void
   ensureChatId: (id: string) => Promise<string>
   onCommitDraftChat?: (draftId: string) => void
+  pendingExplain?: { id: number; text: string } | null
+  onExplainConsumed?: () => void
 }) {
   const { getToken } = useAuth()
   const isDraft = isDraftChatId(chatId)
@@ -275,6 +285,8 @@ function LiveChatPanel({
   const messagesLoading = isDraft ? false : storedLoading
   const [input, setInput] = useState("")
   const hydratedChatId = useRef<string | null>(null)
+  const [hydrated, setHydrated] = useState(isDraft)
+  const explainSentId = useRef<number | null>(null)
 
   const initialMessages = useMemo(
     () => docsToUiMessages(storedMessages),
@@ -302,6 +314,7 @@ function LiveChatPanel({
     if (hydratedChatId.current === chatId) return
     hydratedChatId.current = chatId
     setMessages(initialMessages)
+    setHydrated(true)
   }, [chatId, initialMessages, isDraft, messagesLoading, setMessages])
 
   useEffect(() => {
@@ -313,6 +326,24 @@ function LiveChatPanel({
   useCommitDraftChatAfterTurn({ chatId, status, onCommitDraftChat })
 
   const busy = status === "submitted" || status === "streaming"
+
+  useEffect(() => {
+    if (!pendingExplain || !onExplainConsumed) return
+    if (messagesLoading || !hydrated || busy) return
+    if (explainSentId.current === pendingExplain.id) return
+    explainSentId.current = pendingExplain.id
+    onExplainConsumed()
+    void sendMessage({ text: pendingExplain.text }).catch((explainError: unknown) => {
+      toastConvexError("Couldn't explain the edit", explainError)
+    })
+  }, [
+    busy,
+    hydrated,
+    messagesLoading,
+    onExplainConsumed,
+    pendingExplain,
+    sendMessage,
+  ])
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault()

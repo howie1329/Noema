@@ -2,6 +2,7 @@ import { jsonSchema, tool } from "ai"
 
 import {
   createNoteEditProposal,
+  fillNoteAsk,
   type CreateNoteEditProposalResult,
 } from "./convex.js"
 import type { ConvexHttpClient } from "convex/browser"
@@ -40,6 +41,25 @@ const proposeNoteEditInputSchema = jsonSchema<{
     },
   },
 })
+
+export function createFillNoteAskTool(args: {
+  client: ConvexHttpClient
+  proposalId: string
+}) {
+  return tool({
+    description:
+      "Propose one Markdown span change for this in-note ask. Stores the review proposal and does not change the note.",
+    inputSchema: proposeNoteEditInputSchema,
+    execute: async (input): Promise<CreateNoteEditProposalResult> => {
+      return await fillNoteAsk(args.client, {
+        proposalId: args.proposalId,
+        oldText: input.oldText,
+        newText: input.newText,
+        reason: input.reason,
+      })
+    },
+  })
+}
 
 export function createProposeNoteEditTool(args: {
   client: ConvexHttpClient

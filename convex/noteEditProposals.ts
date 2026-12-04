@@ -15,11 +15,16 @@ import {
 import { buildNoteFields } from "./lib/note_properties"
 
 const proposalStatus = v.union(
+  v.literal("pending"),
   v.literal("proposed"),
   v.literal("accepted"),
   v.literal("rejected"),
   v.literal("stale"),
+  v.literal("failed"),
+  v.literal("dismissed"),
 )
+
+const proposalOrigin = v.union(v.literal("chat"), v.literal("note"))
 
 const spanError = v.union(
   v.literal("missing"),
@@ -27,6 +32,7 @@ const spanError = v.union(
   v.literal("empty"),
   v.literal("too_long"),
   v.literal("no_note"),
+  v.literal("closed"),
 )
 
 const proposalDoc = v.object({
@@ -34,12 +40,15 @@ const proposalDoc = v.object({
   _creationTime: v.number(),
   userId: v.id("users"),
   noteId: v.id("notes"),
-  chatId: v.id("chats"),
-  messageUiId: v.string(),
-  toolCallId: v.string(),
-  oldText: v.string(),
-  newText: v.string(),
-  reason: v.string(),
+  chatId: v.optional(v.id("chats")),
+  messageUiId: v.optional(v.string()),
+  toolCallId: v.optional(v.string()),
+  origin: v.optional(proposalOrigin),
+  requestText: v.optional(v.string()),
+  anchorSnippet: v.optional(v.string()),
+  oldText: v.optional(v.string()),
+  newText: v.optional(v.string()),
+  reason: v.optional(v.string()),
   status: proposalStatus,
   updatedAt: v.number(),
 })
@@ -91,11 +100,28 @@ async function requireOwnedProposal(
   return proposal
 }
 
-type ProposalStatus = "proposed" | "accepted" | "rejected" | "stale"
+type ProposalStatus =
+  | "pending"
+  | "proposed"
+  | "accepted"
+  | "rejected"
+  | "stale"
+  | "failed"
+  | "dismissed"
 
-function spanFailure(status: NoteSpanError | "no_note"): {
+const OPEN_NOTE_ASK_STATUSES = new Set<ProposalStatus>([
+  "pending",
+  "proposed",
+  "failed",
+  "stale",
+])
+
+const REQUEST_TEXT_MAX = 4_000
+const ANCHOR_SNIPPET_MAX = 500
+
+function spanFailure(status: NoteSpanError | "no_note" | "closed"): {
   ok: false
-  error: NoteSpanError | "no_note"
+  error: NoteSpanError | "no_note" | "closed"
 } {
   return { ok: false as const, error: status }
 }
@@ -146,6 +172,7 @@ export const create = mutation({
       chatId: args.chatId,
       messageUiId: args.messageUiId,
       toolCallId: args.toolCallId,
+      origin: "chat",
       oldText: args.oldText,
       newText: args.newText,
       reason: args.reason,
@@ -183,7 +210,11 @@ export const accept = mutation({
     }
 
     const note = await requireOwnedNote(ctx, proposal.noteId, user._id)
-    const applied = applyNoteSpan(note.body, proposal.oldText, proposal.newText)
+    const applied = applyNoteSpan(
+      note.body,
+      proposal.oldText ?? "",
+      proposal.newText ?? "",
+    )
     const now = Date.now()
     if (applied.status !== "applied") {
       await ctx.db.patch(proposal._id, { status: "stale", updatedAt: now })
@@ -211,5 +242,135 @@ export const reject = mutation({
       updatedAt: Date.now(),
     })
     return proposalResult("rejected")
+  },
+})
+
+export const beginNoteAsk = mutation({
+  args: {
+    noteId: v.id("notes"),
+    requestText: v.string(),
+    anchorSnippet: v.string(),
+  },
+  returns: v.id("noteEditProposals"),
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    await requireOwnedNote(ctx, args.noteId, user._id)
+    const requestText = args.requestText.trim()
+    if (!requestText) {
+      throw new Error("Request is empty")
+    }
+    return await ctx.db.insert("noteEditProposals", {
+      userId: user._id,
+      noteId: args.noteId,
+      origin: "note",
+      requestText: requestText.slice(0, REQUEST_TEXT_MAX),
+      anchorSnippet: args.anchorSnippet.trim().slice(0, ANCHOR_SNIPPET_MAX),
+      status: "pending",
+      updatedAt: Date.now(),
+    })
+  },
+})
+
+export const fill = mutation({
+  args: {
+    proposalId: v.id("noteEditProposals"),
+    oldText: v.string(),
+    newText: v.string(),
+    reason: v.string(),
+  },
+  returns: createResult,
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    const proposal = await requireOwnedProposal(ctx, args.proposalId, user._id)
+    if (proposal.status === "proposed") {
+      return { ok: true as const, proposalId: proposal._id }
+    }
+    if (proposal.status !== "pending") {
+      return spanFailure("closed")
+    }
+    if (args.reason.length > NOTE_EDIT_REASON_MAX) {
+      return spanFailure("too_long")
+    }
+    const note = await requireOwnedNote(ctx, proposal.noteId, user._id)
+    const applied = applyNoteSpan(note.body, args.oldText, args.newText)
+    if (applied.status !== "applied") {
+      return spanFailure(applied.status)
+    }
+    await ctx.db.patch(proposal._id, {
+      oldText: args.oldText,
+      newText: args.newText,
+      reason: args.reason,
+      status: "proposed",
+      updatedAt: Date.now(),
+    })
+    return { ok: true as const, proposalId: proposal._id }
+  },
+})
+
+export const fail = mutation({
+  args: { proposalId: v.id("noteEditProposals") },
+  returns: v.object({ status: proposalStatus }),
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    const proposal = await requireOwnedProposal(ctx, args.proposalId, user._id)
+    if (proposal.status !== "pending") {
+      return proposalResult(proposal.status)
+    }
+    await ctx.db.patch(proposal._id, {
+      status: "failed",
+      updatedAt: Date.now(),
+    })
+    return proposalResult("failed")
+  },
+})
+
+export const dismiss = mutation({
+  args: { proposalId: v.id("noteEditProposals") },
+  returns: v.object({ status: proposalStatus }),
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    const proposal = await requireOwnedProposal(ctx, args.proposalId, user._id)
+    if (proposal.status === "proposed") {
+      await ctx.db.patch(proposal._id, {
+        status: "rejected",
+        updatedAt: Date.now(),
+      })
+      return proposalResult("rejected")
+    }
+    if (
+      proposal.status === "pending" ||
+      proposal.status === "failed" ||
+      proposal.status === "stale"
+    ) {
+      await ctx.db.patch(proposal._id, {
+        status: "dismissed",
+        updatedAt: Date.now(),
+      })
+      return proposalResult("dismissed")
+    }
+    return proposalResult(proposal.status)
+  },
+})
+
+export const listOpenByNote = query({
+  args: { noteId: v.id("notes") },
+  returns: v.array(proposalDoc),
+  handler: async (ctx, args) => {
+    const user = await getCurrentUserIfExists(ctx)
+    if (!user) {
+      return []
+    }
+    const note = await ctx.db.get("notes", args.noteId)
+    if (!note || note.userId !== user._id) {
+      return []
+    }
+    const rows = await ctx.db
+      .query("noteEditProposals")
+      .withIndex("by_noteId_and_updatedAt", (q) => q.eq("noteId", args.noteId))
+      .order("desc")
+      .take(50)
+    return rows.filter(
+      (row) => row.origin === "note" && OPEN_NOTE_ASK_STATUSES.has(row.status),
+    )
   },
 })

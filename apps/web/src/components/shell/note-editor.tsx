@@ -27,8 +27,16 @@ import { registerOpenNoteEditor } from "@/lib/open-note-editor"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
+import {
+  collectNoemaAskIds,
+  createNoemaAskExtension,
+  reinsertOpenNoemaAsks,
+  type NoemaAskActions,
+} from "@/components/shell/editor/noema-ask-extension"
+import { NoteDocument } from "@/components/shell/editor/noema-ask-node"
 import { SlashCommand } from "@/components/shell/editor/slash-command-extension"
 import { NotePropertiesPanel } from "@/components/shell/note-properties-panel"
+import { postNoteAsk } from "@/lib/post-note-ask"
 
 import "./note-editor.css"
 
@@ -87,6 +95,36 @@ function NoteEditorContent({
   const { isAuthenticated } = useConvexAuth()
   const { getToken } = useAuth()
   const updateNote = useMutation(api.notes.update)
+  const beginNoteAsk = useMutation(api.noteEditProposals.beginNoteAsk)
+  const failNoteAsk = useMutation(api.noteEditProposals.fail)
+  const dismissNoteAsk = useMutation(api.noteEditProposals.dismiss)
+  const openAsks = useQuery(api.noteEditProposals.listOpenByNote, { noteId })
+  const openAsksRef = useRef(openAsks)
+  openAsksRef.current = openAsks
+  const askIdsRef = useRef<Set<string>>(new Set())
+  const dismissNoteAskRef = useRef(dismissNoteAsk)
+  dismissNoteAskRef.current = dismissNoteAsk
+  const askActionsRef = useRef<NoemaAskActions | null>(null)
+  askActionsRef.current = {
+    begin: async ({ requestText, anchorSnippet }) => {
+      return await beginNoteAsk({ noteId, requestText, anchorSnippet })
+    },
+    fail: async (proposalId) => {
+      await failNoteAsk({ proposalId: proposalId as Id<"noteEditProposals"> })
+    },
+    post: async (proposalId) => {
+      const token = await getToken({ template: "convex" })
+      const posted = token
+        ? await postNoteAsk({ proposalId, token })
+        : false
+      if (!posted) {
+        await failNoteAsk({ proposalId: proposalId as Id<"noteEditProposals"> })
+      }
+    },
+    onError: (error) => {
+      toastConvexError("Couldn't ask Noema", error)
+    },
+  }
   const userEditedTitleRef = useRef(initialUserEditedTitle || note.title.trim().length > 0)
   const aiTitleAttemptedRef = useRef(initialAiTitleAttempted)
 
@@ -152,9 +190,11 @@ function NoteEditorContent({
     {
       immediatelyRender: false,
       extensions: [
-        StarterKit,
+        StarterKit.configure({ document: false }),
+        NoteDocument,
         Markdown,
         SlashCommand,
+        createNoemaAskExtension(askActionsRef),
         Placeholder.configure({
           placeholder: "Start writing…",
           emptyEditorClass: "is-editor-empty",
@@ -303,6 +343,17 @@ function NoteEditorContent({
         contentType: "markdown",
         emitUpdate: false,
       })
+      const asks = openAsksRef.current
+      if (asks) {
+        reinsertOpenNoemaAsks(
+          editor,
+          asks.map((ask) => ({
+            proposalId: ask._id,
+            anchorSnippet: ask.anchorSnippet,
+          })),
+        )
+      }
+      askIdsRef.current = collectNoemaAskIds(editor)
       const markdown = editor.getMarkdown()
       savedSnapshot.current = {
         title: savedSnapshot.current.title,
@@ -334,12 +385,45 @@ function NoteEditorContent({
   }, [editor, note, noteId, reportSaveStatus])
 
   useEffect(() => {
+    askIdsRef.current = new Set()
+  }, [noteId])
+
+  useEffect(() => {
+    if (!editor || openAsks === undefined) return
+    if (syncedFromServerNoteId.current !== noteId) return
+    if (editor.getMarkdown() !== savedSnapshot.current.body) return
+    reinsertOpenNoemaAsks(
+      editor,
+      openAsks.map((ask) => ({
+        proposalId: ask._id,
+        anchorSnippet: ask.anchorSnippet,
+      })),
+    )
+    askIdsRef.current = collectNoemaAskIds(editor)
+  }, [editor, noteId, openAsks])
+
+  useEffect(() => {
     if (!editor) return
 
-    const onEditorUpdate = () => {
+    const onEditorUpdate = ({
+      transaction,
+    }: {
+      transaction: { getMeta: (key: string) => unknown }
+    }) => {
+      const nextIds = collectNoemaAskIds(editor)
+      if (!transaction.getMeta("noemaAsk")) {
+        for (const id of askIdsRef.current) {
+          if (!nextIds.has(id)) {
+            void dismissNoteAskRef.current({
+              proposalId: id as Id<"noteEditProposals">,
+            })
+          }
+        }
+        scheduleSaveRef.current?.()
+      }
+      askIdsRef.current = nextIds
       latestBodyMarkdownRef.current = editor.getMarkdown()
       setWordCount(countWords(latestBodyMarkdownRef.current))
-      scheduleSaveRef.current?.()
     }
 
     editor.on("update", onEditorUpdate)
