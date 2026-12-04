@@ -2,7 +2,7 @@ import {
   convertToModelMessages,
   createUIMessageStreamResponse,
   generateId,
-  isStepCount,
+  stepCountIs,
   streamText,
   toUIMessageStream,
   type UIMessage,
@@ -18,6 +18,7 @@ import {
   upsertChatMessage,
   type MessageDoc,
 } from "./convex.js"
+import { createChatTools } from "./chat-tools.js"
 import { autoTitleChatOnFirstUserMessage } from "./chat-titles.js"
 import { getDefaultModelId, isKnownModelId } from "./models.js"
 import {
@@ -196,26 +197,33 @@ export async function handleChatPost(args: {
     }
   }
 
-  const tools = chat.noteId
-    ? {
-        proposeNoteEdit: createProposeNoteEditTool({
-          client,
-          chatId,
-          messageUiId: assistantUiId,
-        }),
-      }
-    : undefined
+  const tools = {
+    ...createChatTools({
+      client,
+      defaultNoteId: chat.noteId,
+    }),
+    ...(chat.noteId
+      ? {
+          proposeNoteEdit: createProposeNoteEditTool({
+            client,
+            chatId,
+            messageUiId: assistantUiId,
+          }),
+        }
+      : {}),
+  }
 
   const modelMessages = await convertToModelMessages(uiMessages, {
-    ...(tools ? { tools } : {}),
+    tools,
     ignoreIncompleteToolCalls: true,
   })
 
   const result = streamText({
     model: modelId,
     messages: modelMessages,
+    tools,
+    stopWhen: stepCountIs(4),
     ...(instructions ? { instructions } : {}),
-    ...(tools ? { tools, stopWhen: isStepCount(2) } : {}),
   })
 
   // Ensure persistence completes even if the browser disconnects.
