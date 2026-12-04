@@ -48,9 +48,11 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
 
 import { ModeToggle } from "@/components/mode-toggle"
+import { ProjectsTree } from "@/components/shell/projects-tree"
 import { SidebarListErrorBoundary } from "@/components/shell/sidebar-list-error-boundary"
 import { SidebarListStatus } from "@/components/shell/sidebar-list-status"
 import { recentChats, recentNotes } from "@/lib/sidebar-recent"
+import type { SidebarMovePatch } from "@/lib/sidebar-project-tree"
 
 import type { Doc, Id } from "@convex/_generated/dataModel"
 
@@ -89,6 +91,7 @@ type AppSidebarProps = {
   onSelectProject: (projectId: Id<"projects">) => void
   onCreateProject: (name: string) => Promise<void>
   createProjectPending: boolean
+  onMoveNote?: (patch: SidebarMovePatch) => Promise<void>
 }
 
 type ListChromeState = "signed-out" | "loading" | "empty" | "ready"
@@ -211,6 +214,7 @@ function HomeModeContent({
   onSelectProject,
   onCreateProject,
   createProjectPending,
+  onMoveNote,
   notes,
   notesLoading,
   notesEmpty,
@@ -233,6 +237,7 @@ function HomeModeContent({
   onSelectProject: (projectId: Id<"projects">) => void
   onCreateProject: (name: string) => Promise<void>
   createProjectPending: boolean
+  onMoveNote?: (patch: SidebarMovePatch) => Promise<void>
   convexAuthLoading: boolean
   isAuthenticated: boolean
   notes: Doc<"notes">[]
@@ -302,16 +307,18 @@ function HomeModeContent({
           </Button>
         </div>
         <SidebarGroupContent>
-          <SidebarMenu className="gap-0.5">
-            {projectsState === "signed-out" || projectsState === "loading" ? (
+          {projectsState === "signed-out" || projectsState === "loading" ? (
+            <SidebarMenu className="gap-0.5">
               <SidebarListStatus
                 state={projectsState}
                 kind="home-notes"
                 onRetry={() => undefined}
               />
-            ) : (
-              <>
-                {isDraftingProject ? (
+            </SidebarMenu>
+          ) : (
+            <>
+              {isDraftingProject ? (
+                <SidebarMenu className="gap-0.5">
                   <ProjectDraftRow
                     disabled={createProjectPending}
                     onCancel={() => setIsDraftingProject(false)}
@@ -320,23 +327,29 @@ function HomeModeContent({
                       setIsDraftingProject(false)
                     }}
                   />
-                ) : null}
-                {projects.map((project) => (
-                  <ProjectSidebarRow
-                    key={project._id}
-                    project={project}
-                    isActive={focusedProjectId === project._id}
-                    onSelect={() => onSelectProject(project._id)}
-                  />
-                ))}
-                {projects.length === 0 && !isDraftingProject ? (
-                  <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                    No projects yet. Use + to add one.
-                  </p>
-                ) : null}
-              </>
-            )}
-          </SidebarMenu>
+                </SidebarMenu>
+              ) : null}
+              {projects.length > 0 ? (
+                <ProjectsTree
+                  projects={projects}
+                  focusedProjectId={focusedProjectId}
+                  focusedNoteId={focusedNoteId}
+                  focusedNoteProjectId={
+                    notes.find((note) => note._id === focusedNoteId)
+                      ?.projectId
+                  }
+                  onSelectProject={onSelectProject}
+                  onSelectNote={onSelectNote}
+                  onMoveNote={onMoveNote}
+                />
+              ) : null}
+              {projects.length === 0 && !isDraftingProject ? (
+                <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                  No projects yet. Use + to add one.
+                </p>
+              ) : null}
+            </>
+          )}
         </SidebarGroupContent>
       </SidebarGroup>
 
@@ -643,6 +656,7 @@ export function AppSidebar({
   onSelectProject,
   onCreateProject,
   createProjectPending,
+  onMoveNote,
 }: AppSidebarProps) {
   const { signOut } = useClerk()
   const navigate = useNavigate()
@@ -803,6 +817,7 @@ export function AppSidebar({
               onSelectProject={onSelectProject}
               onCreateProject={onCreateProject}
               createProjectPending={createProjectPending}
+              onMoveNote={onMoveNote}
               notes={notes}
               notesLoading={notesLoading}
               notesEmpty={notesEmpty}
