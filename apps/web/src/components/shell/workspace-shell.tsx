@@ -28,6 +28,7 @@ import {
   sidebarActiveChatId,
   stagingNoteIdForChat,
 } from "@/lib/panel-chat"
+import { inheritProjectId, type SidebarMovePatch } from "@/lib/sidebar-project-tree"
 import { toastConvexAuthMismatch, toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -149,6 +150,7 @@ function WorkspaceShellBody({
   const { isAuthenticated, isLoading: convexAuthLoading } = useConvexAuth()
   const createNoteMutation = useMutation(api.notes.create)
   const updateNoteMutation = useMutation(api.notes.update)
+  const moveNoteInSidebarMutation = useMutation(api.notes.moveInSidebar)
   const removeNoteMutation = useMutation(api.notes.remove)
   const createChatMutation = useMutation(api.chats.create)
   const removeChatMutation = useMutation(api.chats.remove)
@@ -428,16 +430,43 @@ function WorkspaceShellBody({
     [getToken, updateNoteMutation],
   )
 
+  const inheritedProjectId = useMemo(() => {
+    const id = inheritProjectId({
+      focusedProjectId,
+      focusedNoteProjectId: focusedNoteId
+        ? notesById[focusedNoteId].projectId
+        : undefined,
+    })
+    return id ? (id as Id<"projects">) : undefined
+  }, [focusedNoteId, focusedProjectId, notesById])
+
   const createNote = useCallback(() => {
     if (!isAuthenticated) {
       toastConvexError("Couldn't create note", new Error("Not signed in to Convex"))
       return
     }
-    const session = createDraftSession()
+    const session = createDraftSession(inheritedProjectId)
     setDraftNotes((prev) => ({ ...prev, [session.draftId]: session }))
     setMode("library")
     setFocusedId(session.draftId)
-  }, [isAuthenticated])
+  }, [inheritedProjectId, isAuthenticated])
+
+  const moveNoteInSidebar = useCallback(
+    async (patch: SidebarMovePatch) => {
+      if (!isAuthenticated) {
+        throw new Error("Not signed in to Convex")
+      }
+      await moveNoteInSidebarMutation({
+        noteId: patch.noteId as Id<"notes">,
+        projectId: patch.projectId as Id<"projects"> | null,
+        siblingOrders: patch.siblingOrders.map((sibling) => ({
+          noteId: sibling.noteId as Id<"notes">,
+          sidebarOrder: sibling.sidebarOrder,
+        })),
+      })
+    },
+    [isAuthenticated, moveNoteInSidebarMutation],
+  )
 
   const commitDraftChatPromotion = useCallback((draftId: string) => {
     if (!isDraftChatId(draftId)) return
@@ -536,6 +565,9 @@ function WorkspaceShellBody({
           projectId = note.projectId
         }
       }
+      if (projectId === undefined && !options?.noteId) {
+        projectId = inheritedProjectId
+      }
       const session = createDraftChatSession({
         noteId: options?.noteId,
         projectId,
@@ -552,7 +584,7 @@ function WorkspaceShellBody({
       }
       return session.draftId
     },
-    [clearExpandState, isAuthenticated, notesById],
+    [clearExpandState, inheritedProjectId, isAuthenticated, notesById],
   )
 
   explainRef.current = (noteId, text) => {
@@ -1022,6 +1054,7 @@ function WorkspaceShellBody({
             onSelectProject={selectProject}
             onCreateProject={createProject}
             createProjectPending={isCreatingProject}
+            onMoveNote={moveNoteInSidebar}
           />
         </aside>
       ) : null}

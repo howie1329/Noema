@@ -32,12 +32,15 @@
     "@tiptap/react": "3.35.1",
     "@tiptap/starter-kit": "3.35.1",
     "@tiptap/suggestion": "3.35.1",
+    "@ui-sdk/core": "0.1.0-beta.23",
+    "@ui-sdk/react": "0.1.0-beta.23",
     "@workspace/ui": "workspace:*",
     "ai": "^7.0.184",
     "convex": "^1.51.0",
     "lucide-react": "^1.76.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "shiki": "^4.6.0",
     "tailwindcss": "^4"
   },
   "devDependencies": {

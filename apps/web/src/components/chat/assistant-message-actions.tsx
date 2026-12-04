@@ -1,0 +1,71 @@
+import type { UIMessage } from "ai"
+import { Check, Copy, Square } from "lucide-react"
+import { useEffect, useState } from "react"
+
+import { Button } from "@workspace/ui/components/button"
+import { MessageFooter } from "@workspace/ui/components/message"
+import { cn } from "@workspace/ui/lib/utils"
+
+import { textFromParts } from "@/lib/chat-messages"
+
+type AssistantMessageActionsProps = {
+  message: UIMessage
+  showStop?: boolean
+  onStop?: () => void
+  compact?: boolean
+}
+
+export function AssistantMessageActions({
+  message,
+  showStop,
+  onStop,
+  compact,
+}: AssistantMessageActionsProps) {
+  const [copied, setCopied] = useState(false)
+  const copyText = textFromParts(message.parts)
+  const canCopy = copyText.trim().length > 0
+
+  useEffect(() => {
+    if (!copied) return
+    const timeout = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(timeout)
+  }, [copied])
+
+  const iconSize = compact ? "icon-xs" : "icon-sm"
+
+  return (
+    <MessageFooter className={cn("gap-0.5 px-0", compact && "text-[10px]")}>
+      <Button
+        type="button"
+        variant="ghost"
+        size={iconSize}
+        className="text-muted-foreground"
+        disabled={!canCopy}
+        aria-label={copied ? "Copied" : "Copy"}
+        onClick={() => {
+          void navigator.clipboard
+            .writeText(copyText)
+            .then(() => setCopied(true))
+            .catch(() => {})
+        }}
+      >
+        {copied ? <Check /> : <Copy />}
+      </Button>
+      {showStop ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size={iconSize}
+          className="text-muted-foreground"
+          aria-label="Stop"
+          onClick={() => onStop?.()}
+        >
+          <Square />
+        </Button>
+      ) : null}
+      <span aria-live="polite" className="sr-only">
+        {copied ? "Copied to clipboard" : ""}
+      </span>
+    </MessageFooter>
+  )
+}
