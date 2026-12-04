@@ -4,6 +4,7 @@ import Placeholder from "@tiptap/extension-placeholder"
 import { Markdown } from "@tiptap/markdown"
 import type { Editor } from "@tiptap/react"
 import { EditorContent, useEditor } from "@tiptap/react"
+import { TextSelection } from "@tiptap/pm/state"
 import StarterKit from "@tiptap/starter-kit"
 import { useAuth } from "@clerk/tanstack-react-start"
 import { useConvexAuth, useMutation, useQuery } from "convex/react"
@@ -20,6 +21,7 @@ import {
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { NOTE_EDITOR_COLUMN_CLASS } from "@/lib/content-layout"
+import { serverBodySync } from "@/lib/note-body-sync"
 import { countWords, formatEditedAgo } from "@/lib/note-meta"
 import type { DraftTabController } from "@/lib/draft-note"
 import { maybeSuggestAiTitle } from "@/lib/note-title-assistant"
@@ -55,6 +57,47 @@ type NoteEditorProps = {
 }
 
 const SAVE_DEBOUNCE_MS = 500
+
+function editorScrollViewport(editor: Editor): HTMLElement | null {
+  const viewport = editor.view.dom.closest("[data-slot='scroll-area-viewport']")
+  return viewport instanceof HTMLElement ? viewport : null
+}
+
+function rememberEditorPlace(editor: Editor) {
+  const viewport = editorScrollViewport(editor)
+  return {
+    from: editor.state.selection.from,
+    to: editor.state.selection.to,
+    scrollTop: viewport?.scrollTop ?? null,
+    viewport,
+  }
+}
+
+function restoreEditorPlace(
+  editor: Editor,
+  place: ReturnType<typeof rememberEditorPlace>,
+) {
+  const doc = editor.state.doc
+  const clamp = (pos: number) => Math.max(0, Math.min(pos, doc.content.size))
+  try {
+    const selection = TextSelection.between(
+      doc.resolve(clamp(place.from)),
+      doc.resolve(clamp(place.to)),
+    )
+    editor.view.dispatch(
+      editor.state.tr.setSelection(selection).setMeta("preventUpdate", true),
+    )
+  } catch {
+    // The rebuilt note has no caret at the previous position.
+  }
+  if (!place.viewport || place.scrollTop === null) return
+  const viewport = place.viewport
+  const top = place.scrollTop
+  viewport.scrollTop = top
+  requestAnimationFrame(() => {
+    viewport.scrollTop = top
+  })
+}
 
 function NoteEditorSkeleton() {
   return (
@@ -339,6 +382,7 @@ function NoteEditorContent({
     if (!editor || note._id !== noteId) return
 
     const adoptBody = (body: string) => {
+      const place = rememberEditorPlace(editor)
       editor.commands.setContent(body, {
         contentType: "markdown",
         emitUpdate: false,
@@ -353,6 +397,7 @@ function NoteEditorContent({
           })),
         )
       }
+      restoreEditorPlace(editor, place)
       askIdsRef.current = collectNoemaAskIds(editor)
       const markdown = editor.getMarkdown()
       savedSnapshot.current = {
@@ -377,8 +422,17 @@ function NoteEditorContent({
       return
     }
 
-    if (note.body === lastSeenServerBodyRef.current) return
-    if (editor.getMarkdown() !== savedSnapshot.current.body) return
+    const sync = serverBodySync({
+      live: editor.getMarkdown(),
+      snapshot: savedSnapshot.current.body,
+      serverBody: note.body,
+      lastSeen: lastSeenServerBodyRef.current,
+    })
+    if (sync === "ignore") return
+    if (sync === "echo") {
+      lastSeenServerBodyRef.current = note.body
+      return
+    }
 
     adoptBody(note.body)
     setLastEditedAt(note.updatedAt)

@@ -87,12 +87,17 @@ export function reinsertOpenNoemaAsks(editor: Editor, asks: OpenNoemaAsk[]) {
   inserts.sort((a, b) => b.pos - a.pos)
 
   const type = editor.schema.nodes[NOEMA_ASK_NODE]
+  const viewport = editor.view.dom.closest("[data-slot='scroll-area-viewport']")
+  const scrollTop = viewport instanceof HTMLElement ? viewport.scrollTop : null
   let tr = editor.state.tr
   for (const insert of inserts) {
     tr = tr.insert(insert.pos, type.create({ proposalId: insert.proposalId }))
   }
   tr.setMeta("noemaAsk", true)
   editor.view.dispatch(tr)
+  if (viewport instanceof HTMLElement && scrollTop !== null) {
+    viewport.scrollTop = scrollTop
+  }
 }
 
 function previousAnchor(doc: ProseMirrorNode, from: number): string {
