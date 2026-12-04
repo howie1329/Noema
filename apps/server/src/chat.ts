@@ -21,6 +21,10 @@ import {
 import { createChatTools } from "./chat-tools.js"
 import { autoTitleChatOnFirstUserMessage } from "./chat-titles.js"
 import { getDefaultModelId, isKnownModelId } from "./models.js"
+import {
+  PROPOSE_NOTE_EDIT_INSTRUCTIONS,
+  createProposeNoteEditTool,
+} from "./propose-note-edit.js"
 
 const NOTE_BODY_MAX = 8_000
 
@@ -50,6 +54,7 @@ function buildNoteContextInstructions(note: {
   return [
     `The user is chatting in the context of their note "${note.title.trim() || "Untitled"}".`,
     "Use the note below when it helps answer their question.",
+    PROPOSE_NOTE_EDIT_INSTRUCTIONS,
     "",
     "---",
     "",
@@ -192,11 +197,25 @@ export async function handleChatPost(args: {
     }
   }
 
-  const modelMessages = await convertToModelMessages(uiMessages)
+  const tools = {
+    ...createChatTools({
+      client,
+      defaultNoteId: chat.noteId,
+    }),
+    ...(chat.noteId
+      ? {
+          proposeNoteEdit: createProposeNoteEditTool({
+            client,
+            chatId,
+            messageUiId: assistantUiId,
+          }),
+        }
+      : {}),
+  }
 
-  const tools = createChatTools({
-    client,
-    defaultNoteId: chat.noteId,
+  const modelMessages = await convertToModelMessages(uiMessages, {
+    tools,
+    ignoreIncompleteToolCalls: true,
   })
 
   const result = streamText({

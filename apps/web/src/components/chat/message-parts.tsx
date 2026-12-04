@@ -22,6 +22,12 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 
 import { HighlightedCodeBlock } from "@/components/chat/highlighted-code-block"
+import {
+  NoteEditProposalCard,
+  NoteEditProposalFailed,
+  NoteEditProposalPending,
+} from "@/components/shell/note-edit-proposal-card"
+import { readProposeNoteEditPart } from "@/lib/note-edit-proposal"
 
 type ChatSurface = "hero" | "thread" | "rail"
 
@@ -30,6 +36,8 @@ type MessagePartsRendererProps = {
   role: UIMessage["role"]
   surface?: ChatSurface
   className?: string
+  chatBusy?: boolean
+  onExplain?: (text: string) => void
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -344,6 +352,12 @@ function partitionToolTaskBlocks(
       continue
     }
 
+    if (isRecord(part) && part.type === "tool-proposeNoteEdit") {
+      blocks.push({ kind: "single", index, part })
+      index += 1
+      continue
+    }
+
     if (
       isRecord(part) &&
       typeof part.type === "string" &&
@@ -384,12 +398,50 @@ function partitionToolTaskBlocks(
   return blocks
 }
 
+function renderProposalPart(
+  part: UIMessage["parts"][number],
+  index: number,
+  surface: ChatSurface,
+  chatBusy: boolean,
+  onExplain: (text: string) => void,
+) {
+  const proposal = readProposeNoteEditPart(part, index)
+  if (!proposal) return null
+  const compact = surface === "rail"
+  if (proposal.kind === "pending") {
+    return <NoteEditProposalPending key={proposal.key} compact={compact} />
+  }
+  if (proposal.kind === "failed") {
+    return <NoteEditProposalFailed key={proposal.key} compact={compact} />
+  }
+  return (
+    <NoteEditProposalCard
+      key={proposal.key}
+      proposalId={proposal.proposalId}
+      chatBusy={chatBusy}
+      compact={compact}
+      onExplain={onExplain}
+    />
+  )
+}
+
 function renderSinglePart(
   part: UIMessage["parts"][number],
   index: number,
   role: UIMessage["role"],
   surface: ChatSurface,
+  chatBusy: boolean,
+  onExplain?: (text: string) => void,
 ) {
+  const proposal = renderProposalPart(
+    part,
+    index,
+    surface,
+    chatBusy,
+    onExplain ?? (() => undefined),
+  )
+  if (proposal) return proposal
+
   if (part.type === "text") {
     if (role === "user") {
       return <UserTextPart key={index} text={part.text} />
@@ -508,6 +560,8 @@ export function MessagePartsRenderer({
   role,
   surface = "thread",
   className,
+  chatBusy = false,
+  onExplain,
 }: MessagePartsRendererProps) {
   const sourceParts = parts.filter(
     (part) => isRecord(part) && String(part.type).startsWith("source-"),
@@ -526,13 +580,20 @@ export function MessagePartsRenderer({
           if (isInternalStreamPart(part)) {
             return null
           }
-          return renderSinglePart(part, index, role, surface)
+          return renderSinglePart(part, index, role, surface, chatBusy, onExplain)
         })
       : partitionToolTaskBlocks(parts).map((block) => {
           if (block.kind === "tools") {
             return <ToolTask key={block.key} tools={block.tools} />
           }
-          return renderSinglePart(block.part, block.index, role, surface)
+          return renderSinglePart(
+            block.part,
+            block.index,
+            role,
+            surface,
+            chatBusy,
+            onExplain,
+          )
         })
 
   const hasVisible = rendered.some((node) => node !== null)

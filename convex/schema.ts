@@ -3,6 +3,16 @@ import { v } from "convex/values"
 
 import { noteStatus } from "./lib/note_properties"
 
+const noteEditProposalStatus = v.union(
+  v.literal("pending"),
+  v.literal("proposed"),
+  v.literal("accepted"),
+  v.literal("rejected"),
+  v.literal("stale"),
+  v.literal("failed"),
+  v.literal("dismissed"),
+)
+
 const messageRole = v.union(
   v.literal("system"),
   v.literal("user"),
@@ -81,4 +91,22 @@ export default defineSchema({
   })
     .index("by_chatId", ["chatId"])
     .index("by_chatId_and_uiId", ["chatId", "uiId"]),
+  noteEditProposals: defineTable({
+    userId: v.id("users"),
+    noteId: v.id("notes"),
+    chatId: v.optional(v.id("chats")),
+    messageUiId: v.optional(v.string()),
+    toolCallId: v.optional(v.string()),
+    origin: v.optional(v.union(v.literal("chat"), v.literal("note"))),
+    requestText: v.optional(v.string()),
+    anchorSnippet: v.optional(v.string()),
+    oldText: v.optional(v.string()),
+    newText: v.optional(v.string()),
+    reason: v.optional(v.string()),
+    status: noteEditProposalStatus,
+    updatedAt: v.number(),
+  })
+    .index("by_chatId", ["chatId"])
+    .index("by_noteId_and_updatedAt", ["noteId", "updatedAt"])
+    .index("by_toolCallId", ["toolCallId"]),
 })

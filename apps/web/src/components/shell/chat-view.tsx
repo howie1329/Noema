@@ -182,6 +182,10 @@ export function ChatView({
                 surface="thread"
                 streamingAssistantId={streamingAssistantId}
                 onStop={stop}
+                onExplain={(text) => {
+                  if (busy) return
+                  void sendMessage({ text })
+                }}
               />
               <div className="shrink-0 border-t border-border/40 px-5 pt-3 pb-4">
                 <ChatComposer

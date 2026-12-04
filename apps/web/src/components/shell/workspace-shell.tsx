@@ -41,6 +41,7 @@ import {
   type DraftTabController,
 } from "@/lib/draft-note"
 import { resolveNoteTitleForClose } from "@/lib/note-title-assistant"
+import { registerNoteExplain } from "@/lib/open-note-explain"
 import type { OpenTab, ShellMode } from "@/lib/shell-fixtures"
 
 function createOpenTab(itemId: string): OpenTab {
@@ -165,6 +166,15 @@ function WorkspaceShellBody({
     useState<Id<"chats"> | null>(null)
   /** Right Ask Noema rail only; main pane chat uses `focusedChatId`. */
   const [panelChatId, setPanelChatId] = useState<string | null>(null)
+  const [pendingExplain, setPendingExplain] = useState<{
+    id: number
+    chatId: string
+    text: string
+  } | null>(null)
+  const explainSeq = useRef(0)
+  const explainRef = useRef<(noteId: Id<"notes">, text: string) => void>(
+    () => undefined,
+  )
   const [returnNoteId, setReturnNoteId] = useState<Id<"notes"> | null>(null)
   const [expandedChatId, setExpandedChatId] = useState<Id<"chats"> | null>(
     null,
@@ -572,9 +582,47 @@ function WorkspaceShellBody({
         setFocusedId(session.draftId)
         setChatOpen(false)
       }
+      return session.draftId
     },
     [clearExpandState, inheritedProjectId, isAuthenticated, notesById],
   )
+
+  explainRef.current = (noteId, text) => {
+    if (!isAuthenticated) return
+    let chatId: string | null = null
+    if (
+      panelChatId &&
+      isDraftChatId(panelChatId) &&
+      panelChatId in draftChats
+    ) {
+      const draft = draftChats[panelChatId]
+      if (draft.noteId === noteId) chatId = panelChatId
+    } else if (panelChatId && panelChatId in chatsById) {
+      const chat = chatsById[panelChatId as Id<"chats">]
+      if (chat.noteId === noteId) chatId = panelChatId
+    }
+    if (!chatId) {
+      const created = createChat({ noteId })
+      if (!created) return
+      chatId = created
+    } else {
+      setPanelChatId(chatId)
+      setChatOpen(true)
+    }
+    setPendingExplain({
+      id: explainSeq.current + 1,
+      chatId,
+      text,
+    })
+    explainSeq.current += 1
+  }
+
+  useEffect(() => {
+    registerNoteExplain((noteId, text) => {
+      explainRef.current(noteId as Id<"notes">, text)
+    })
+    return () => registerNoteExplain(null)
+  }, [])
 
   const createProject = useCallback(
     async (name: string) => {
@@ -1081,6 +1129,12 @@ function WorkspaceShellBody({
           onExpand={expandPanelChat}
           ensureChatId={ensureChatId}
           onCommitDraftChat={commitDraftChatPromotion}
+          pendingExplain={
+            pendingExplain && pendingExplain.chatId === effectivePanelChatId
+              ? { id: pendingExplain.id, text: pendingExplain.text }
+              : null
+          }
+          onExplainConsumed={() => setPendingExplain(null)}
         />
       ) : null}
     </div>

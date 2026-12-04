@@ -25,6 +25,7 @@ export type ChatThreadProps = {
   className?: string
   streamingAssistantId?: string | null
   onStop?: () => void
+  onExplain?: (text: string) => void
 }
 
 export function ChatThread({
@@ -37,6 +38,7 @@ export function ChatThread({
   className,
   streamingAssistantId,
   onStop,
+  onExplain,
 }: ChatThreadProps) {
   if (loading && messages.length === 0) {
     return (
@@ -94,6 +96,8 @@ export function ChatThread({
                     message.id === streamingAssistantId
                   }
                   onStop={onStop}
+                  chatBusy={busy}
+                  onExplain={onExplain}
                 />
               </MessageScrollerItem>
             ))}

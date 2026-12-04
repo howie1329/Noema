@@ -4,6 +4,7 @@ import Placeholder from "@tiptap/extension-placeholder"
 import { Markdown } from "@tiptap/markdown"
 import type { Editor } from "@tiptap/react"
 import { EditorContent, useEditor } from "@tiptap/react"
+import { TextSelection } from "@tiptap/pm/state"
 import StarterKit from "@tiptap/starter-kit"
 import { useAuth } from "@clerk/tanstack-react-start"
 import { useConvexAuth, useMutation, useQuery } from "convex/react"
@@ -20,14 +21,24 @@ import {
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { NOTE_EDITOR_COLUMN_CLASS } from "@/lib/content-layout"
+import { serverBodySync } from "@/lib/note-body-sync"
 import { countWords, formatEditedAgo } from "@/lib/note-meta"
 import type { DraftTabController } from "@/lib/draft-note"
 import { maybeSuggestAiTitle } from "@/lib/note-title-assistant"
+import { registerOpenNoteEditor } from "@/lib/open-note-editor"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
+import {
+  collectNoemaAskIds,
+  createNoemaAskExtension,
+  reinsertOpenNoemaAsks,
+  type NoemaAskActions,
+} from "@/components/shell/editor/noema-ask-extension"
+import { NoteDocument } from "@/components/shell/editor/noema-ask-node"
 import { SlashCommand } from "@/components/shell/editor/slash-command-extension"
 import { NotePropertiesPanel } from "@/components/shell/note-properties-panel"
+import { postNoteAsk } from "@/lib/post-note-ask"
 
 import "./note-editor.css"
 
@@ -46,6 +57,47 @@ type NoteEditorProps = {
 }
 
 const SAVE_DEBOUNCE_MS = 500
+
+function editorScrollViewport(editor: Editor): HTMLElement | null {
+  const viewport = editor.view.dom.closest("[data-slot='scroll-area-viewport']")
+  return viewport instanceof HTMLElement ? viewport : null
+}
+
+function rememberEditorPlace(editor: Editor) {
+  const viewport = editorScrollViewport(editor)
+  return {
+    from: editor.state.selection.from,
+    to: editor.state.selection.to,
+    scrollTop: viewport?.scrollTop ?? null,
+    viewport,
+  }
+}
+
+function restoreEditorPlace(
+  editor: Editor,
+  place: ReturnType<typeof rememberEditorPlace>,
+) {
+  const doc = editor.state.doc
+  const clamp = (pos: number) => Math.max(0, Math.min(pos, doc.content.size))
+  try {
+    const selection = TextSelection.between(
+      doc.resolve(clamp(place.from)),
+      doc.resolve(clamp(place.to)),
+    )
+    editor.view.dispatch(
+      editor.state.tr.setSelection(selection).setMeta("preventUpdate", true),
+    )
+  } catch {
+    // The rebuilt note has no caret at the previous position.
+  }
+  if (!place.viewport || place.scrollTop === null) return
+  const viewport = place.viewport
+  const top = place.scrollTop
+  viewport.scrollTop = top
+  requestAnimationFrame(() => {
+    viewport.scrollTop = top
+  })
+}
 
 function NoteEditorSkeleton() {
   return (
@@ -86,6 +138,36 @@ function NoteEditorContent({
   const { isAuthenticated } = useConvexAuth()
   const { getToken } = useAuth()
   const updateNote = useMutation(api.notes.update)
+  const beginNoteAsk = useMutation(api.noteEditProposals.beginNoteAsk)
+  const failNoteAsk = useMutation(api.noteEditProposals.fail)
+  const dismissNoteAsk = useMutation(api.noteEditProposals.dismiss)
+  const openAsks = useQuery(api.noteEditProposals.listOpenByNote, { noteId })
+  const openAsksRef = useRef(openAsks)
+  openAsksRef.current = openAsks
+  const askIdsRef = useRef<Set<string>>(new Set())
+  const dismissNoteAskRef = useRef(dismissNoteAsk)
+  dismissNoteAskRef.current = dismissNoteAsk
+  const askActionsRef = useRef<NoemaAskActions | null>(null)
+  askActionsRef.current = {
+    begin: async ({ requestText, anchorSnippet }) => {
+      return await beginNoteAsk({ noteId, requestText, anchorSnippet })
+    },
+    fail: async (proposalId) => {
+      await failNoteAsk({ proposalId: proposalId as Id<"noteEditProposals"> })
+    },
+    post: async (proposalId) => {
+      const token = await getToken({ template: "convex" })
+      const posted = token
+        ? await postNoteAsk({ proposalId, token })
+        : false
+      if (!posted) {
+        await failNoteAsk({ proposalId: proposalId as Id<"noteEditProposals"> })
+      }
+    },
+    onError: (error) => {
+      toastConvexError("Couldn't ask Noema", error)
+    },
+  }
   const userEditedTitleRef = useRef(initialUserEditedTitle || note.title.trim().length > 0)
   const aiTitleAttemptedRef = useRef(initialAiTitleAttempted)
 
@@ -93,6 +175,7 @@ function NoteEditorContent({
   const savedSnapshot = useRef({ title: note.title, body: note.body })
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const syncedFromServerNoteId = useRef<Id<"notes"> | null>(null)
+  const lastSeenServerBodyRef = useRef<string | null>(null)
   const titleRef = useRef(title)
   const editorRef = useRef<Editor | null>(null)
   const latestBodyMarkdownRef = useRef(note.body)
@@ -150,9 +233,11 @@ function NoteEditorContent({
     {
       immediatelyRender: false,
       extensions: [
-        StarterKit,
+        StarterKit.configure({ document: false }),
+        NoteDocument,
         Markdown,
         SlashCommand,
+        createNoemaAskExtension(askActionsRef),
         Placeholder.configure({
           placeholder: "Start writing…",
           emptyEditorClass: "is-editor-empty",
@@ -173,9 +258,9 @@ function NoteEditorContent({
   editorRef.current = editor
 
   const readBodyMarkdown = useCallback((): string => {
-    const editor = editorRef.current
-    if (editor && !editor.isDestroyed) {
-      const markdown = editor.getMarkdown()
+    const instance = editorRef.current
+    if (instance && !instance.isDestroyed) {
+      const markdown = instance.getMarkdown()
       latestBodyMarkdownRef.current = markdown
       return markdown
     }
@@ -254,13 +339,25 @@ function NoteEditorContent({
     ],
   )
 
+  const persistTailRef = useRef<Promise<void>>(Promise.resolve())
+  const persistDraftRef = useRef(persistDraft)
+  persistDraftRef.current = persistDraft
+
+  const enqueueDraft = useCallback((targetNoteId: Id<"notes">) => {
+    const run = persistTailRef.current
+      .catch(() => undefined)
+      .then(() => persistDraftRef.current(targetNoteId))
+    persistTailRef.current = run
+    return run
+  }, [])
+
   const flushSave = useCallback(async () => {
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current)
       debounceTimer.current = null
     }
-    await persistDraft(noteId)
-  }, [noteId, persistDraft])
+    await enqueueDraft(noteId)
+  }, [enqueueDraft, noteId])
 
   const scheduleSave = useCallback(() => {
     setLastEditedAt(Date.now())
@@ -283,25 +380,104 @@ function NoteEditorContent({
 
   useEffect(() => {
     if (!editor || note._id !== noteId) return
-    if (syncedFromServerNoteId.current === noteId) return
 
-    editor.commands.setContent(note.body, { contentType: "markdown" })
-    setTitle(note.title)
-    savedSnapshot.current = { title: note.title, body: note.body }
-    latestBodyMarkdownRef.current = note.body
-    syncedFromServerNoteId.current = noteId
-    setWordCount(countWords(note.body))
+    const adoptBody = (body: string) => {
+      const place = rememberEditorPlace(editor)
+      editor.commands.setContent(body, {
+        contentType: "markdown",
+        emitUpdate: false,
+      })
+      const asks = openAsksRef.current
+      if (asks) {
+        reinsertOpenNoemaAsks(
+          editor,
+          asks.map((ask) => ({
+            proposalId: ask._id,
+            anchorSnippet: ask.anchorSnippet,
+          })),
+        )
+      }
+      restoreEditorPlace(editor, place)
+      askIdsRef.current = collectNoemaAskIds(editor)
+      const markdown = editor.getMarkdown()
+      savedSnapshot.current = {
+        title: savedSnapshot.current.title,
+        body: markdown,
+      }
+      latestBodyMarkdownRef.current = markdown
+      lastSeenServerBodyRef.current = body
+      setWordCount(countWords(markdown))
+    }
+
+    if (syncedFromServerNoteId.current !== noteId) {
+      adoptBody(note.body)
+      savedSnapshot.current = {
+        title: note.title,
+        body: savedSnapshot.current.body,
+      }
+      setTitle(note.title)
+      syncedFromServerNoteId.current = noteId
+      setLastEditedAt(note.updatedAt)
+      reportSaveStatus("saved")
+      return
+    }
+
+    const sync = serverBodySync({
+      live: editor.getMarkdown(),
+      snapshot: savedSnapshot.current.body,
+      serverBody: note.body,
+      lastSeen: lastSeenServerBodyRef.current,
+    })
+    if (sync === "ignore") return
+    if (sync === "echo") {
+      lastSeenServerBodyRef.current = note.body
+      return
+    }
+
+    adoptBody(note.body)
     setLastEditedAt(note.updatedAt)
-    reportSaveStatus("saved")
   }, [editor, note, noteId, reportSaveStatus])
+
+  useEffect(() => {
+    askIdsRef.current = new Set()
+  }, [noteId])
+
+  useEffect(() => {
+    if (!editor || openAsks === undefined) return
+    if (syncedFromServerNoteId.current !== noteId) return
+    if (editor.getMarkdown() !== savedSnapshot.current.body) return
+    reinsertOpenNoemaAsks(
+      editor,
+      openAsks.map((ask) => ({
+        proposalId: ask._id,
+        anchorSnippet: ask.anchorSnippet,
+      })),
+    )
+    askIdsRef.current = collectNoemaAskIds(editor)
+  }, [editor, noteId, openAsks])
 
   useEffect(() => {
     if (!editor) return
 
-    const onEditorUpdate = () => {
+    const onEditorUpdate = ({
+      transaction,
+    }: {
+      transaction: { getMeta: (key: string) => unknown }
+    }) => {
+      const nextIds = collectNoemaAskIds(editor)
+      if (!transaction.getMeta("noemaAsk")) {
+        for (const id of askIdsRef.current) {
+          if (!nextIds.has(id)) {
+            void dismissNoteAskRef.current({
+              proposalId: id as Id<"noteEditProposals">,
+            })
+          }
+        }
+        scheduleSaveRef.current?.()
+      }
+      askIdsRef.current = nextIds
       latestBodyMarkdownRef.current = editor.getMarkdown()
       setWordCount(countWords(latestBodyMarkdownRef.current))
-      scheduleSaveRef.current?.()
     }
 
     editor.on("update", onEditorUpdate)
@@ -309,6 +485,11 @@ function NoteEditorContent({
       editor.off("update", onEditorUpdate)
     }
   }, [editor])
+
+  useEffect(() => {
+    registerOpenNoteEditor(noteId, { flush: () => flushSave() })
+    return () => registerOpenNoteEditor(noteId, null)
+  }, [flushSave, noteId])
 
   useEffect(() => {
     if (!registerTabController) return
@@ -339,9 +520,9 @@ function NoteEditorContent({
         return
       }
       readBodyMarkdown()
-      void persistDraft(noteIdAtMount)
+      void enqueueDraft(noteIdAtMount)
     }
-  }, [noteId, persistDraft, readBodyMarkdown])
+  }, [enqueueDraft, noteId, readBodyMarkdown])
 
   const displayEditedAt = Math.max(lastEditedAt, note.updatedAt)
   const editedLabel = useMemo(

@@ -165,6 +165,104 @@ export async function patchChatMessage(
   return await client.mutation(updateMessageByUiId, args)
 }
 
+export type CreateNoteEditProposalResult =
+  | { ok: true; proposalId: string }
+  | {
+      ok: false
+      error:
+        | "missing"
+        | "ambiguous"
+        | "empty"
+        | "too_long"
+        | "no_note"
+        | "closed"
+    }
+
+export type NoteEditProposalDoc = {
+  _id: string
+  noteId: string
+  origin?: "chat" | "note"
+  requestText?: string
+  anchorSnippet?: string
+  status: string
+}
+
+const createNoteEditProposalRef = makeFunctionReference<
+  "mutation",
+  {
+    chatId: string
+    messageUiId: string
+    toolCallId: string
+    oldText: string
+    newText: string
+    reason: string
+  },
+  CreateNoteEditProposalResult
+>("noteEditProposals:create")
+
+const getNoteEditProposalRef = makeFunctionReference<
+  "query",
+  { proposalId: string },
+  NoteEditProposalDoc | null
+>("noteEditProposals:get")
+
+const fillNoteAskRef = makeFunctionReference<
+  "mutation",
+  {
+    proposalId: string
+    oldText: string
+    newText: string
+    reason: string
+  },
+  CreateNoteEditProposalResult
+>("noteEditProposals:fill")
+
+const failNoteAskRef = makeFunctionReference<
+  "mutation",
+  { proposalId: string },
+  { status: string }
+>("noteEditProposals:fail")
+
+export async function loadNoteEditProposal(
+  client: ConvexHttpClient,
+  proposalId: string,
+): Promise<NoteEditProposalDoc | null> {
+  return await client.query(getNoteEditProposalRef, { proposalId })
+}
+
+export async function fillNoteAsk(
+  client: ConvexHttpClient,
+  args: {
+    proposalId: string
+    oldText: string
+    newText: string
+    reason: string
+  },
+): Promise<CreateNoteEditProposalResult> {
+  return await client.mutation(fillNoteAskRef, args)
+}
+
+export async function failNoteAsk(
+  client: ConvexHttpClient,
+  proposalId: string,
+): Promise<{ status: string }> {
+  return await client.mutation(failNoteAskRef, { proposalId })
+}
+
+export async function createNoteEditProposal(
+  client: ConvexHttpClient,
+  args: {
+    chatId: string
+    messageUiId: string
+    toolCallId: string
+    oldText: string
+    newText: string
+    reason: string
+  },
+): Promise<CreateNoteEditProposalResult> {
+  return await client.mutation(createNoteEditProposalRef, args)
+}
+
 export async function patchChatTitle(
   client: ConvexHttpClient,
   args: { chatId: string; title: string },

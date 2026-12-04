@@ -44,6 +44,8 @@ type ChatPanelProps = {
   onExpand?: () => void
   ensureChatId: (id: string) => Promise<string>
   onCommitDraftChat: (draftId: string) => void
+  pendingExplain?: { id: number; text: string } | null
+  onExplainConsumed?: () => void
 }
 
 export function ChatPanel({
@@ -60,6 +62,8 @@ export function ChatPanel({
   onExpand,
   ensureChatId,
   onCommitDraftChat,
+  pendingExplain = null,
+  onExplainConsumed,
 }: ChatPanelProps) {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
 
@@ -124,6 +128,8 @@ export function ChatPanel({
         }
         ensureChatId={ensureChatId}
         onCommitDraftChat={onCommitDraftChat}
+        pendingExplain={pendingExplain}
+        onExplainConsumed={onExplainConsumed}
       />
     )
   }
@@ -249,6 +255,8 @@ function LiveChatPanel({
   onExpand,
   ensureChatId,
   onCommitDraftChat,
+  pendingExplain = null,
+  onExplainConsumed,
 }: {
   chatId: string
   scopeLabel: string
@@ -258,6 +266,8 @@ function LiveChatPanel({
   onExpand?: () => void
   ensureChatId: (id: string) => Promise<string>
   onCommitDraftChat?: (draftId: string) => void
+  pendingExplain?: { id: number; text: string } | null
+  onExplainConsumed?: () => void
 }) {
   const { getToken } = useAuth()
   const { isAuthenticated } = useConvexAuth()
@@ -273,6 +283,8 @@ function LiveChatPanel({
   const messagesLoading = isDraft ? false : storedLoading
   const [input, setInput] = useState("")
   const hydratedChatId = useRef<string | null>(null)
+  const [hydrated, setHydrated] = useState(isDraft)
+  const explainSentId = useRef<number | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
   const modelIdRef = useRef<ChatModelId>(resolveInitialModelId())
   const [modelId, setModelId] = useState<ChatModelId>(() => modelIdRef.current)
@@ -310,6 +322,7 @@ function LiveChatPanel({
     if (hydratedChatId.current === chatId) return
     hydratedChatId.current = chatId
     setMessages(initialMessages)
+    setHydrated(true)
   }, [chatId, initialMessages, isDraft, messagesLoading, setMessages])
 
   useEffect(() => {
@@ -324,6 +337,24 @@ function LiveChatPanel({
   const lastMessage = messages.at(-1)
   const streamingAssistantId =
     busy && lastMessage?.role === "assistant" ? lastMessage.id : null
+
+  useEffect(() => {
+    if (!pendingExplain || !onExplainConsumed) return
+    if (messagesLoading || !hydrated || busy) return
+    if (explainSentId.current === pendingExplain.id) return
+    explainSentId.current = pendingExplain.id
+    onExplainConsumed()
+    void sendMessage({ text: pendingExplain.text }).catch((explainError: unknown) => {
+      toastConvexError("Couldn't explain the edit", explainError)
+    })
+  }, [
+    busy,
+    hydrated,
+    messagesLoading,
+    onExplainConsumed,
+    pendingExplain,
+    sendMessage,
+  ])
 
   const sendText = async (text: string, files?: File[]) => {
     const trimmed = text.trim()
@@ -374,6 +405,10 @@ function LiveChatPanel({
             surface="rail"
             streamingAssistantId={streamingAssistantId}
             onStop={stop}
+            onExplain={(text) => {
+              if (busy) return
+              void sendMessage({ text })
+            }}
             emptyHint={
               !messagesLoading && messages.length === 0
                 ? "Ask about this note. Replies save to Convex."

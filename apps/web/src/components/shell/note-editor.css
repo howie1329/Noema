@@ -44,6 +44,10 @@
   background: hsl(var(--muted) / 0.85);
 }
 
+.note-tiptap-editor .noema-ask {
+  cursor: default;
+}
+
 .note-tiptap-editor p {
   margin: 0.55em 0;
 }

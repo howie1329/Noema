@@ -20,11 +20,15 @@ export function ChatMessage({
   surface = "thread",
   showStop,
   onStop,
+  chatBusy = false,
+  onExplain,
 }: {
   message: UIMessage
   surface?: ChatSurface
   showStop?: boolean
   onStop?: () => void
+  chatBusy?: boolean
+  onExplain?: (text: string) => void
 }) {
   if (message.role === "user") {
     return (
@@ -62,6 +66,8 @@ export function ChatMessage({
             parts={message.parts}
             role="assistant"
             surface={surface}
+            chatBusy={chatBusy}
+            onExplain={onExplain}
           />
         </Bubble>
         <AssistantMessageActions
