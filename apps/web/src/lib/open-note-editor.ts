@@ -1,8 +1,14 @@
-type OpenNoteEditor = {
+import type { AiEditSpan } from "@/lib/ai-edit-splice"
+
+export type OpenNoteEditor = {
   flush: () => Promise<void>
+  applyAiEdit: (edit: { editId: string; edits: AiEditSpan[] }) => Promise<void>
+  showChanges: (edits: AiEditSpan[]) => void
 }
 
 const openNoteEditors = new Map<string, OpenNoteEditor>()
+const pendingShows = new Map<string, AiEditSpan[]>()
+const claimedEdits = new Set<string>()
 
 export function registerOpenNoteEditor(
   noteId: string,
@@ -15,8 +21,28 @@ export function registerOpenNoteEditor(
   openNoteEditors.delete(noteId)
 }
 
+export function getOpenNoteEditor(noteId: string): OpenNoteEditor | null {
+  return openNoteEditors.get(noteId) ?? null
+}
+
 export async function flushOpenNoteEditor(noteId: string): Promise<void> {
   const editor = openNoteEditors.get(noteId)
   if (!editor) return
   await editor.flush()
+}
+
+export function claimAiEdit(editId: string): boolean {
+  if (claimedEdits.has(editId)) return false
+  claimedEdits.add(editId)
+  return true
+}
+
+export function queueAiEditHighlight(noteId: string, edits: AiEditSpan[]) {
+  pendingShows.set(noteId, edits)
+}
+
+export function takeAiEditHighlight(noteId: string): AiEditSpan[] | null {
+  const edits = pendingShows.get(noteId) ?? null
+  if (edits) pendingShows.delete(noteId)
+  return edits
 }

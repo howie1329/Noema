@@ -23,10 +23,16 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { HighlightedCodeBlock } from "@/components/chat/highlighted-code-block"
 import {
+  NoteEditAppliedCard,
+  NoteEditAppliedFailed,
+  NoteEditAppliedPending,
+} from "@/components/chat/note-edit-applied-card"
+import {
   NoteEditProposalCard,
   NoteEditProposalFailed,
   NoteEditProposalPending,
 } from "@/components/shell/note-edit-proposal-card"
+import { readEditNotePart } from "@/lib/ai-edit"
 import { readProposeNoteEditPart } from "@/lib/note-edit-proposal"
 
 type ChatSurface = "hero" | "thread" | "rail"
@@ -59,7 +65,8 @@ function toolTraceStatus(
 ): "running" | "error" | "pending" | undefined {
   if (typeof state !== "string") return undefined
   if (state === "output-error") return "error"
-  if (state === "input-streaming" || state === "input-available") return "running"
+  if (state === "input-streaming" || state === "input-available")
+    return "running"
   if (state === "approval-requested" || state === "approval-responded") {
     return "pending"
   }
@@ -88,7 +95,8 @@ function formatToolDetail(part: Record<string, unknown>): string {
 
 function splitTextWithFences(text: string) {
   const segments: Array<
-    { kind: "text"; value: string } | { kind: "code"; lang: string; value: string }
+    | { kind: "text"; value: string }
+    | { kind: "code"; lang: string; value: string }
   > = []
   const fence = /```(\w*)\n([\s\S]*?)```/g
   let lastIndex = 0
@@ -159,7 +167,9 @@ function AssistantTextPart({
 
 function UserTextPart({ text }: { text: string }) {
   return (
-    <BubbleContent className="whitespace-pre-wrap text-sm">{text}</BubbleContent>
+    <BubbleContent className="whitespace-pre-wrap text-sm">
+      {text}
+    </BubbleContent>
   )
 }
 
@@ -316,7 +326,10 @@ function ToolTask({ tools }: { tools: Record<string, unknown>[] }) {
         <TraceCollapsibleContent>
           <Trace>
             {tools.map((part) => (
-              <ToolTaskStep key={String(part.toolCallId ?? part.type)} part={part} />
+              <ToolTaskStep
+                key={String(part.toolCallId ?? part.type)}
+                part={part}
+              />
             ))}
           </Trace>
         </TraceCollapsibleContent>
@@ -329,9 +342,7 @@ type PartBlock =
   | { kind: "single"; index: number; part: UIMessage["parts"][number] }
   | { kind: "tools"; key: string; tools: Record<string, unknown>[] }
 
-function partitionToolTaskBlocks(
-  parts: UIMessage["parts"],
-): PartBlock[] {
+function partitionToolTaskBlocks(parts: UIMessage["parts"]): PartBlock[] {
   const blocks: PartBlock[] = []
   let index = 0
 
@@ -352,7 +363,10 @@ function partitionToolTaskBlocks(
       continue
     }
 
-    if (isRecord(part) && part.type === "tool-proposeNoteEdit") {
+    if (
+      isRecord(part) &&
+      (part.type === "tool-proposeNoteEdit" || part.type === "tool-editNote")
+    ) {
       blocks.push({ kind: "single", index, part })
       index += 1
       continue
@@ -398,6 +412,29 @@ function partitionToolTaskBlocks(
   return blocks
 }
 
+function renderEditPart(
+  part: UIMessage["parts"][number],
+  index: number,
+  surface: ChatSurface,
+) {
+  const edit = readEditNotePart(part, index)
+  if (!edit) return null
+  const compact = surface === "rail"
+  if (edit.kind === "pending") {
+    return <NoteEditAppliedPending key={edit.key} compact={compact} />
+  }
+  if (edit.kind === "failed") {
+    return <NoteEditAppliedFailed key={edit.key} compact={compact} />
+  }
+  return (
+    <NoteEditAppliedCard
+      key={edit.key}
+      editId={edit.editId}
+      compact={compact}
+    />
+  )
+}
+
 function renderProposalPart(
   part: UIMessage["parts"][number],
   index: number,
@@ -433,6 +470,9 @@ function renderSinglePart(
   chatBusy: boolean,
   onExplain?: (text: string) => void,
 ) {
+  const edit = renderEditPart(part, index, surface)
+  if (edit) return edit
+
   const proposal = renderProposalPart(
     part,
     index,
@@ -446,9 +486,7 @@ function renderSinglePart(
     if (role === "user") {
       return <UserTextPart key={index} text={part.text} />
     }
-    return (
-      <AssistantTextPart key={index} text={part.text} surface={surface} />
-    )
+    return <AssistantTextPart key={index} text={part.text} surface={surface} />
   }
 
   if (part.type === "file") {
@@ -551,7 +589,9 @@ function FallbackPart({ part }: { part: unknown }) {
         : ""
   if (!snippet) return null
   return (
-    <p className="text-xs text-muted-foreground whitespace-pre-wrap">{snippet}</p>
+    <p className="text-xs text-muted-foreground whitespace-pre-wrap">
+      {snippet}
+    </p>
   )
 }
 
@@ -580,7 +620,14 @@ export function MessagePartsRenderer({
           if (isInternalStreamPart(part)) {
             return null
           }
-          return renderSinglePart(part, index, role, surface, chatBusy, onExplain)
+          return renderSinglePart(
+            part,
+            index,
+            role,
+            surface,
+            chatBusy,
+            onExplain,
+          )
         })
       : partitionToolTaskBlocks(parts).map((block) => {
           if (block.kind === "tools") {

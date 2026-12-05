@@ -8,10 +8,7 @@ import {
   applyNoteSpan,
   type NoteSpanError,
 } from "./lib/apply_note_span"
-import {
-  getCurrentUserIfExists,
-  requireCurrentUser,
-} from "./lib/auth"
+import { getCurrentUserIfExists, requireCurrentUser } from "./lib/auth"
 import { buildNoteFields } from "./lib/note_properties"
 
 const proposalStatus = v.union(
@@ -50,6 +47,7 @@ const proposalDoc = v.object({
   newText: v.optional(v.string()),
   reason: v.optional(v.string()),
   status: proposalStatus,
+  aiEditId: v.optional(v.id("aiEdits")),
   updatedAt: v.number(),
 })
 
@@ -349,6 +347,27 @@ export const dismiss = mutation({
       return proposalResult("dismissed")
     }
     return proposalResult(proposal.status)
+  },
+})
+
+export const attachAiEdit = mutation({
+  args: {
+    proposalId: v.id("noteEditProposals"),
+    editId: v.id("aiEdits"),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    const proposal = await requireOwnedProposal(ctx, args.proposalId, user._id)
+    const edit = await ctx.db.get("aiEdits", args.editId)
+    if (!edit || edit.userId !== user._id || edit.noteId !== proposal.noteId) {
+      throw new Error("Edit not found")
+    }
+    await ctx.db.patch(proposal._id, {
+      aiEditId: args.editId,
+      updatedAt: Date.now(),
+    })
+    return null
   },
 })
 
