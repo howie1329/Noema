@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "convex/react"
 import { useEffect, useState } from "react"
 
 import { Button } from "@workspace/ui/components/button"
+import { toast } from "@workspace/ui/components/sonner"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { editLineCounts } from "@/lib/ai-edit"
@@ -56,16 +57,9 @@ export function NoteEditAppliedFailed({
   )
 }
 
-export function NoteEditAppliedCard({
-  editId,
-  compact = false,
-}: NoteEditAppliedCardProps) {
-  const edit = useQuery(api.aiEdits.get, { editId })
-  const note = useQuery(api.notes.get, edit ? { noteId: edit.noteId } : "skip")
+export function useApplyPendingAiEdit(editId: Id<"aiEdits"> | null) {
+  const edit = useQuery(api.aiEdits.get, editId ? { editId } : "skip")
   const applyOnServer = useMutation(api.aiEdits.applyOnServer)
-  const undoEdit = useMutation(api.aiEdits.undo)
-  const [undoing, setUndoing] = useState(false)
-  const [conflict, setConflict] = useState(false)
 
   useEffect(() => {
     if (!edit || edit.status !== "pending") return
@@ -79,10 +73,29 @@ export function NoteEditAppliedCard({
         })
       return
     }
-    void applyOnServer({ editId: edit._id }).catch((error) => {
-      toastConvexError("Couldn't edit the note", error)
-    })
+    void applyOnServer({ editId: edit._id })
+      .then((result) => {
+        if (result.status === "failed") {
+          toast.error("Couldn't edit the note")
+        }
+      })
+      .catch((error) => {
+        toastConvexError("Couldn't edit the note", error)
+      })
   }, [applyOnServer, edit])
+
+  return edit
+}
+
+export function NoteEditAppliedCard({
+  editId,
+  compact = false,
+}: NoteEditAppliedCardProps) {
+  const edit = useApplyPendingAiEdit(editId)
+  const note = useQuery(api.notes.get, edit ? { noteId: edit.noteId } : "skip")
+  const undoEdit = useMutation(api.aiEdits.undo)
+  const [undoing, setUndoing] = useState(false)
+  const [conflict, setConflict] = useState(false)
 
   if (edit === undefined) {
     return <NoteEditAppliedPending compact={compact} />

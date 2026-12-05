@@ -45,7 +45,41 @@
 }
 
 .note-tiptap-editor .noema-ask {
+  margin: 0.55em 0;
   cursor: default;
+}
+
+.note-tiptap-editor .noema-ask p {
+  margin: 0;
+}
+
+.noema-ask-spinner {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.45em;
+  border: 2px solid
+    color-mix(in oklab, var(--color-violet-400, #a78bfa) 35%, transparent);
+  border-top-color: var(--color-violet-500, #8b5cf6);
+  border-radius: 999px;
+  vertical-align: -0.05em;
+  animation: noema-ask-spin 0.7s linear infinite;
+}
+
+.noema-ask-hint {
+  margin: 0.15rem 0 0.55em;
+  padding-left: 0.65rem;
+  border-left: 2px solid var(--color-violet-400, #a78bfa);
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  line-height: 1.45;
+  user-select: none;
+}
+
+@keyframes noema-ask-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .note-tiptap-editor .ai-edit-highlight {

@@ -85,6 +85,28 @@ type NoteEditorProps = {
 
 const SAVE_DEBOUNCE_MS = 500
 
+function openAskInserts(
+  asks:
+    | Array<{
+        _id: string
+        status: string
+        anchorSnippet?: string
+        requestText?: string
+      }>
+    | undefined,
+) {
+  return (asks ?? [])
+    .filter((ask) => ask.status === "pending" || ask.status === "proposed")
+    .map((ask) => {
+      const request = ask.requestText?.trim() ?? ""
+      return {
+        proposalId: ask._id,
+        anchorSnippet: ask.anchorSnippet,
+        lineText: request ? `@noema ${request}` : "",
+      }
+    })
+}
+
 function editorScrollViewport(editor: Editor): HTMLElement | null {
   const viewport = editor.view.dom.closest("[data-slot='scroll-area-viewport']")
   return viewport instanceof HTMLElement ? viewport : null
@@ -416,13 +438,7 @@ function NoteEditorContent({
       })
       const asks = openAsksRef.current
       if (asks) {
-        reinsertOpenNoemaAsks(
-          editor,
-          asks.map((ask) => ({
-            proposalId: ask._id,
-            anchorSnippet: ask.anchorSnippet,
-          })),
-        )
+        reinsertOpenNoemaAsks(editor, openAskInserts(asks))
       }
       restoreEditorPlace(editor, place)
       askIdsRef.current = collectNoemaAskIds(editor)
@@ -478,13 +494,7 @@ function NoteEditorContent({
     if (!editor || openAsks === undefined) return
     if (syncedFromServerNoteId.current !== noteId) return
     if (editor.getMarkdown() !== savedSnapshot.current.body) return
-    reinsertOpenNoemaAsks(
-      editor,
-      openAsks.map((ask) => ({
-        proposalId: ask._id,
-        anchorSnippet: ask.anchorSnippet,
-      })),
-    )
+    reinsertOpenNoemaAsks(editor, openAskInserts(openAsks))
     askIdsRef.current = collectNoemaAskIds(editor)
   }, [editor, noteId, openAsks])
 
@@ -531,7 +541,12 @@ function NoteEditorContent({
     async (edit: { editId: string; edits: AiEditSpan[] }) => {
       const instance = editorRef.current
       if (!instance || instance.isDestroyed) {
-        await applyEditOnServer({ editId: edit.editId as Id<"aiEdits"> })
+        const applied = await applyEditOnServer({
+          editId: edit.editId as Id<"aiEdits">,
+        })
+        if (applied.status === "failed") {
+          toast.error("Couldn't edit the note")
+        }
         return
       }
       const dirty = readBodyMarkdown() !== savedSnapshot.current.body
@@ -553,6 +568,8 @@ function NoteEditorContent({
           })
           if (applied.status === "applied") {
             pendingHighlightRef.current = edit.edits
+          } else if (applied.status === "failed") {
+            toast.error("Couldn't edit the note")
           }
           return
         }
