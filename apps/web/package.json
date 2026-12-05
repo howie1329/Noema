@@ -52,6 +52,7 @@
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6",
     "eslint": "^10",
+    "happy-dom": "^21.0.4",
     "typescript": "^6.0.2",
     "vite": "^8"
   }

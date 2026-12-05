@@ -3,15 +3,11 @@ import { generateText, isStepCount } from "ai"
 import {
   createAuthedConvexClient,
   failNoteAsk,
-  fillNoteAsk,
   loadNote,
   loadNoteEditProposal,
 } from "./convex.js"
 import { getDefaultModelId } from "./models.js"
-import {
-  PROPOSE_NOTE_EDIT_INSTRUCTIONS,
-  createFillNoteAskTool,
-} from "./propose-note-edit.js"
+import { EDIT_NOTE_INSTRUCTIONS, createEditNoteTool } from "./edit-note.js"
 
 const NOTE_BODY_MAX = 8_000
 
@@ -56,11 +52,16 @@ export async function handleNoteAskPost(args: {
   }
 
   const tools = {
-    proposeNoteEdit: createFillNoteAskTool({ client, proposalId }),
+    editNote: createEditNoteTool({
+      client,
+      noteId: proposal.noteId,
+      origin: "inline",
+      proposalId,
+    }),
   }
   const instructions = [
     `The user asked, from inside the note: ${requestText}`,
-    PROPOSE_NOTE_EDIT_INSTRUCTIONS,
+    EDIT_NOTE_INSTRUCTIONS,
     "",
     "---",
     "",
@@ -82,7 +83,7 @@ export async function handleNoteAskPost(args: {
   }
 
   const filled = await loadNoteEditProposal(client, proposalId)
-  if (filled?.status === "pending") {
+  if (filled?.status === "pending" && !filled.aiEditId) {
     await failNoteAsk(client, proposalId)
     return Response.json({ ok: false })
   }

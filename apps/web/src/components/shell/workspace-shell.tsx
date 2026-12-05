@@ -41,6 +41,7 @@ import {
   type DraftTabController,
 } from "@/lib/draft-note"
 import { resolveNoteTitleForClose } from "@/lib/note-title-assistant"
+import { registerOpenNote } from "@/lib/open-note-focus"
 import { registerNoteExplain } from "@/lib/open-note-explain"
 import type { OpenTab, ShellMode } from "@/lib/shell-fixtures"
 
@@ -790,6 +791,13 @@ function WorkspaceShellBody({
   const selectNote = useCallback((noteId: Id<"notes">) => {
     setFocusedId(noteId)
   }, [])
+
+  useEffect(() => {
+    registerOpenNote((noteId) => {
+      selectNote(noteId as Id<"notes">)
+    })
+    return () => registerOpenNote(null)
+  }, [selectNote])
 
   const selectProject = useCallback((projectId: Id<"projects">) => {
     clearExpandState()

@@ -1,6 +1,7 @@
-import { jsonSchema, tool } from "ai"
+import { jsonSchema, tool, type ToolSet } from "ai"
 
 import { loadNote, type NoteDoc } from "./convex.js"
+import { createEditNoteTool } from "./edit-note.js"
 
 const NOTE_BODY_MAX = 8_000
 
@@ -12,6 +13,7 @@ function truncateNoteBody(body: string): string {
 export function createChatTools(args: {
   client: Parameters<typeof loadNote>[0]
   defaultNoteId?: string
+  chatId?: string
 }) {
   const read_note = tool({
     description:
@@ -21,7 +23,8 @@ export function createChatTools(args: {
       properties: {
         noteId: {
           type: "string",
-          description: "Note id. Defaults to the chat's scoped note when omitted.",
+          description:
+            "Note id. Defaults to the chat's scoped note when omitted.",
         },
       },
       additionalProperties: false,
@@ -43,7 +46,16 @@ export function createChatTools(args: {
     },
   })
 
-  return { read_note }
+  const tools: ToolSet = { read_note }
+  if (args.defaultNoteId && args.chatId) {
+    tools.editNote = createEditNoteTool({
+      client: args.client,
+      noteId: args.defaultNoteId,
+      origin: "chat",
+      chatId: args.chatId,
+    })
+  }
+  return tools
 }
 
 function formatNotePayload(note: NoteDoc) {

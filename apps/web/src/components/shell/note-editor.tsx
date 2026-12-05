@@ -9,7 +9,14 @@ import StarterKit from "@tiptap/starter-kit"
 import { useAuth } from "@clerk/tanstack-react-start"
 import { useConvexAuth, useMutation, useQuery } from "convex/react"
 import { FileQuestion } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 
 import {
   Empty,
@@ -22,11 +29,26 @@ import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { NOTE_EDITOR_COLUMN_CLASS } from "@/lib/content-layout"
 import { serverBodySync } from "@/lib/note-body-sync"
+import {
+  rangesForMarkdown,
+  spliceAiEdits,
+  type AiEditSpan,
+} from "@/lib/ai-edit-splice"
+import {
+  registerOpenNoteEditor,
+  takeAiEditHighlight,
+  type OpenNoteEditor,
+} from "@/lib/open-note-editor"
+import {
+  noteHistoryNoteId,
+  requestNoteHistory,
+  subscribeNoteHistory,
+} from "@/lib/open-note-focus"
 import { countWords, formatEditedAgo } from "@/lib/note-meta"
 import type { DraftTabController } from "@/lib/draft-note"
 import { maybeSuggestAiTitle } from "@/lib/note-title-assistant"
-import { registerOpenNoteEditor } from "@/lib/open-note-editor"
 import { toastConvexError } from "@/lib/toast-convex-error"
+import { toast } from "@workspace/ui/components/sonner"
 import { cn } from "@workspace/ui/lib/utils"
 
 import {
@@ -35,7 +57,12 @@ import {
   reinsertOpenNoemaAsks,
   type NoemaAskActions,
 } from "@/components/shell/editor/noema-ask-extension"
+import {
+  AiEditHighlight,
+  flashAiEditHighlight,
+} from "@/components/shell/editor/ai-edit-highlight"
 import { NoteDocument } from "@/components/shell/editor/noema-ask-node"
+import { NoteVersionHistory } from "@/components/shell/note-version-history"
 import { SlashCommand } from "@/components/shell/editor/slash-command-extension"
 import { NotePropertiesPanel } from "@/components/shell/note-properties-panel"
 import { postNoteAsk } from "@/lib/post-note-ask"
@@ -138,6 +165,9 @@ function NoteEditorContent({
   const { isAuthenticated } = useConvexAuth()
   const { getToken } = useAuth()
   const updateNote = useMutation(api.notes.update)
+  const applyFromClient = useMutation(api.aiEdits.applyFromClient)
+  const applyEditOnServer = useMutation(api.aiEdits.applyOnServer)
+  const failAiEdit = useMutation(api.aiEdits.fail)
   const beginNoteAsk = useMutation(api.noteEditProposals.beginNoteAsk)
   const failNoteAsk = useMutation(api.noteEditProposals.fail)
   const dismissNoteAsk = useMutation(api.noteEditProposals.dismiss)
@@ -157,9 +187,7 @@ function NoteEditorContent({
     },
     post: async (proposalId) => {
       const token = await getToken({ template: "convex" })
-      const posted = token
-        ? await postNoteAsk({ proposalId, token })
-        : false
+      const posted = token ? await postNoteAsk({ proposalId, token }) : false
       if (!posted) {
         await failNoteAsk({ proposalId: proposalId as Id<"noteEditProposals"> })
       }
@@ -168,7 +196,9 @@ function NoteEditorContent({
       toastConvexError("Couldn't ask Noema", error)
     },
   }
-  const userEditedTitleRef = useRef(initialUserEditedTitle || note.title.trim().length > 0)
+  const userEditedTitleRef = useRef(
+    initialUserEditedTitle || note.title.trim().length > 0,
+  )
   const aiTitleAttemptedRef = useRef(initialAiTitleAttempted)
 
   const [title, setTitle] = useState(note.title)
@@ -179,6 +209,8 @@ function NoteEditorContent({
   const titleRef = useRef(title)
   const editorRef = useRef<Editor | null>(null)
   const latestBodyMarkdownRef = useRef(note.body)
+  const applyingAiRef = useRef(false)
+  const pendingHighlightRef = useRef<AiEditSpan[] | null>(null)
   const [wordCount, setWordCount] = useState(() => countWords(note.body))
   const [lastEditedAt, setLastEditedAt] = useState(note.updatedAt)
   const [saveUiStatus, setSaveUiStatus] = useState<NoteSaveStatus>("saved")
@@ -236,6 +268,7 @@ function NoteEditorContent({
         StarterKit.configure({ document: false }),
         NoteDocument,
         Markdown,
+        AiEditHighlight,
         SlashCommand,
         createNoemaAskExtension(askActionsRef),
         Placeholder.configure({
@@ -330,13 +363,7 @@ function NoteEditorContent({
         toastConvexError("Couldn't save note", error)
       }
     },
-    [
-      getToken,
-      isAuthenticated,
-      readBodyMarkdown,
-      reportSaveStatus,
-      updateNote,
-    ],
+    [getToken, isAuthenticated, readBodyMarkdown, reportSaveStatus, updateNote],
   )
 
   const persistTailRef = useRef<Promise<void>>(Promise.resolve())
@@ -407,6 +434,11 @@ function NoteEditorContent({
       latestBodyMarkdownRef.current = markdown
       lastSeenServerBodyRef.current = body
       setWordCount(countWords(markdown))
+      const pending = pendingHighlightRef.current
+      if (pending) {
+        pendingHighlightRef.current = null
+        flashAiEditHighlight(editor, rangesForMarkdown(editor, pending))
+      }
     }
 
     if (syncedFromServerNoteId.current !== noteId) {
@@ -465,7 +497,7 @@ function NoteEditorContent({
       transaction: { getMeta: (key: string) => unknown }
     }) => {
       const nextIds = collectNoemaAskIds(editor)
-      if (!transaction.getMeta("noemaAsk")) {
+      if (!transaction.getMeta("noemaAsk") && !applyingAiRef.current) {
         for (const id of askIdsRef.current) {
           if (!nextIds.has(id)) {
             void dismissNoteAskRef.current({
@@ -486,10 +518,102 @@ function NoteEditorContent({
     }
   }, [editor])
 
+  const showAiChanges = useCallback((edits: AiEditSpan[]) => {
+    const instance = editorRef.current
+    if (!instance || instance.isDestroyed) {
+      pendingHighlightRef.current = edits
+      return
+    }
+    flashAiEditHighlight(instance, rangesForMarkdown(instance, edits))
+  }, [])
+
+  const applyIncomingAiEdit = useCallback(
+    async (edit: { editId: string; edits: AiEditSpan[] }) => {
+      const instance = editorRef.current
+      if (!instance || instance.isDestroyed) {
+        await applyEditOnServer({ editId: edit.editId as Id<"aiEdits"> })
+        return
+      }
+      const dirty = readBodyMarkdown() !== savedSnapshot.current.body
+      applyingAiRef.current = true
+      try {
+        await flushSave()
+        const spliced = spliceAiEdits(instance, edit.edits)
+        if (!spliced.ok) {
+          if (dirty) {
+            toast.error("AI edit couldn't apply while you were typing")
+            await failAiEdit({
+              editId: edit.editId as Id<"aiEdits">,
+              error: spliced.error,
+            })
+            return
+          }
+          const applied = await applyEditOnServer({
+            editId: edit.editId as Id<"aiEdits">,
+          })
+          if (applied.status === "applied") {
+            pendingHighlightRef.current = edit.edits
+          }
+          return
+        }
+        if (debounceTimer.current) {
+          clearTimeout(debounceTimer.current)
+          debounceTimer.current = null
+        }
+        const body = readBodyMarkdown()
+        let applied: { status: string }
+        try {
+          applied = await applyFromClient({
+            editId: edit.editId as Id<"aiEdits">,
+            body,
+          })
+        } catch (error) {
+          instance.commands.undo()
+          throw error
+        }
+        if (applied.status !== "applied") {
+          instance.commands.undo()
+          return
+        }
+        savedSnapshot.current = {
+          title: titleRef.current,
+          body,
+        }
+        latestBodyMarkdownRef.current = body
+        lastSeenServerBodyRef.current = body
+        flashAiEditHighlight(instance, spliced.ranges)
+      } finally {
+        applyingAiRef.current = false
+      }
+    },
+    [
+      applyEditOnServer,
+      applyFromClient,
+      failAiEdit,
+      flushSave,
+      readBodyMarkdown,
+    ],
+  )
+
+  const editorApiRef = useRef<OpenNoteEditor>({
+    flush: async () => {},
+    applyAiEdit: async () => {},
+    showChanges: () => {},
+  })
+  editorApiRef.current = {
+    flush: () => flushSave(),
+    applyAiEdit: (edit) => applyIncomingAiEdit(edit),
+    showChanges: (edits) => showAiChanges(edits),
+  }
+  if (editor) {
+    registerOpenNoteEditor(noteId, editorApiRef.current)
+    const queued = takeAiEditHighlight(noteId)
+    if (queued) pendingHighlightRef.current = queued
+  }
+
   useEffect(() => {
-    registerOpenNoteEditor(noteId, { flush: () => flushSave() })
     return () => registerOpenNoteEditor(noteId, null)
-  }, [flushSave, noteId])
+  }, [noteId])
 
   useEffect(() => {
     if (!registerTabController) return
@@ -524,6 +648,11 @@ function NoteEditorContent({
     }
   }, [enqueueDraft, noteId, readBodyMarkdown])
 
+  const historyNoteId = useSyncExternalStore(
+    subscribeNoteHistory,
+    noteHistoryNoteId,
+    () => null,
+  )
   const displayEditedAt = Math.max(lastEditedAt, note.updatedAt)
   const editedLabel = useMemo(
     () => formatEditedAgo(displayEditedAt),
@@ -593,6 +722,13 @@ function NoteEditorContent({
         <span>
           Edited {editedLabel} · {wordLabel}
         </span>
+        <button
+          type="button"
+          className="ml-2 underline-offset-2 hover:underline"
+          onClick={() => requestNoteHistory(noteId)}
+        >
+          History
+        </button>
         {saveUiStatus === "saving" ? (
           <span className="text-muted-foreground/90"> · Saving…</span>
         ) : savedLabelVisible ? (
@@ -607,6 +743,7 @@ function NoteEditorContent({
           </span>
         ) : null}
       </p>
+      {historyNoteId === noteId ? <NoteVersionHistory noteId={noteId} /> : null}
       <NotePropertiesPanel note={note} noteId={noteId} />
       <div
         className="note-editor-surface mt-5"
@@ -627,12 +764,12 @@ export function NoteEditor({
   initialAiTitleAttempted,
 }: NoteEditorProps) {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
-  const note = useQuery(
-    api.notes.get,
-    isAuthenticated ? { noteId } : "skip",
-  )
+  const note = useQuery(api.notes.get, isAuthenticated ? { noteId } : "skip")
 
-  const scrollClassName = cn("note-editor-scroll h-full min-h-0 flex-1", className)
+  const scrollClassName = cn(
+    "note-editor-scroll h-full min-h-0 flex-1",
+    className,
+  )
 
   if (authLoading || (isAuthenticated && note === undefined)) {
     return (

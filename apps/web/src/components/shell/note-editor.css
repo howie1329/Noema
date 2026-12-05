@@ -48,6 +48,11 @@
   cursor: default;
 }
 
+.note-tiptap-editor .ai-edit-highlight {
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, var(--color-violet-400, #a78bfa) 28%, transparent);
+}
+
 .note-tiptap-editor p {
   margin: 0.55em 0;
 }

@@ -43,9 +43,11 @@ export type MessageDoc = {
   updatedAt: number
 }
 
-const getChat = makeFunctionReference<"query", { chatId: string }, ChatDoc | null>(
-  "chats:get",
-)
+const getChat = makeFunctionReference<
+  "query",
+  { chatId: string },
+  ChatDoc | null
+>("chats:get")
 
 const getNote = makeFunctionReference<
   "query",
@@ -170,12 +172,7 @@ export type CreateNoteEditProposalResult =
   | {
       ok: false
       error:
-        | "missing"
-        | "ambiguous"
-        | "empty"
-        | "too_long"
-        | "no_note"
-        | "closed"
+        "missing" | "ambiguous" | "empty" | "too_long" | "no_note" | "closed"
     }
 
 export type NoteEditProposalDoc = {
@@ -185,6 +182,7 @@ export type NoteEditProposalDoc = {
   requestText?: string
   anchorSnippet?: string
   status: string
+  aiEditId?: string
 }
 
 const createNoteEditProposalRef = makeFunctionReference<
@@ -247,6 +245,57 @@ export async function failNoteAsk(
   proposalId: string,
 ): Promise<{ status: string }> {
   return await client.mutation(failNoteAskRef, { proposalId })
+}
+
+export type AiEditSpan = {
+  oldMarkdown: string
+  newMarkdown: string
+}
+
+export type CreateAiEditResult =
+  | { ok: true; editId: string; edits: AiEditSpan[]; reason: string }
+  | {
+      ok: false
+      error:
+        "missing" | "ambiguous" | "empty" | "too_long" | "too_many" | "no_note"
+    }
+
+const createAiEditRef = makeFunctionReference<
+  "mutation",
+  {
+    noteId: string
+    chatId?: string
+    origin: "chat" | "inline"
+    edits: AiEditSpan[]
+    reason: string
+  },
+  CreateAiEditResult
+>("aiEdits:create")
+
+const attachAiEditRef = makeFunctionReference<
+  "mutation",
+  { proposalId: string; editId: string },
+  null
+>("noteEditProposals:attachAiEdit")
+
+export async function createAiEdit(
+  client: ConvexHttpClient,
+  args: {
+    noteId: string
+    chatId?: string
+    origin: "chat" | "inline"
+    edits: AiEditSpan[]
+    reason: string
+  },
+): Promise<CreateAiEditResult> {
+  return await client.mutation(createAiEditRef, args)
+}
+
+export async function attachAiEdit(
+  client: ConvexHttpClient,
+  args: { proposalId: string; editId: string },
+): Promise<null> {
+  return await client.mutation(attachAiEditRef, args)
 }
 
 export async function createNoteEditProposal(

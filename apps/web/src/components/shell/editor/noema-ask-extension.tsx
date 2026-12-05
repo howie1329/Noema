@@ -9,7 +9,8 @@ import { useEffect } from "react"
 
 import { Button } from "@workspace/ui/components/button"
 
-import { NoteEditProposalCard } from "@/components/shell/note-edit-proposal-card"
+import { NoteEditAppliedCard } from "@/components/chat/note-edit-applied-card"
+import { NoteEditProposalFailed } from "@/components/shell/note-edit-proposal-card"
 import {
   NOEMA_ASK_NODE,
   NoemaAskNode,
@@ -19,11 +20,13 @@ import {
   noemaAskInsertIndex,
   parseNoemaAskLine,
 } from "@/lib/noema-ask"
-import { requestNoteExplain } from "@/lib/open-note-explain"
 import { toastConvexError } from "@/lib/toast-convex-error"
 
 export type NoemaAskActions = {
-  begin: (args: { requestText: string; anchorSnippet: string }) => Promise<string>
+  begin: (args: {
+    requestText: string
+    anchorSnippet: string
+  }) => Promise<string>
   fail: (proposalId: string) => Promise<unknown>
   post: (proposalId: string) => Promise<void>
   onError: (error: unknown) => void
@@ -252,17 +255,15 @@ function NoemaAskView({
             </Button>
           ) : null}
         </div>
-        {proposalId ? (
-          <NoteEditProposalCard
-            proposalId={proposalId}
-            chatBusy={false}
-            compact
-            onExplain={(text) => {
-              if (!proposal) return
-              requestNoteExplain(proposal.noteId, text)
-            }}
-          />
-        ) : null}
+        {proposal?.aiEditId ? (
+          <NoteEditAppliedCard editId={proposal.aiEditId} compact />
+        ) : proposal?.status === "failed" ? (
+          <NoteEditProposalFailed compact />
+        ) : (
+          <p className="text-[11px] text-violet-800 dark:text-violet-200">
+            Asking Noema…
+          </p>
+        )}
       </div>
     </NodeViewWrapper>
   )

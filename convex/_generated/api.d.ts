@@ -8,16 +8,19 @@
  * @module
  */
 
+import type * as aiEdits from "../aiEdits.js";
 import type * as chats from "../chats.js";
 import type * as health from "../health.js";
 import type * as lib_apply_note_span from "../lib/apply_note_span.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_note_properties from "../lib/note_properties.js";
+import type * as lib_note_versions from "../lib/note_versions.js";
 import type * as lib_project_assign from "../lib/project_assign.js";
 import type * as lib_sidebar_order from "../lib/sidebar_order.js";
 import type * as lib_sync_note_project_chats from "../lib/sync_note_project_chats.js";
 import type * as messages from "../messages.js";
 import type * as noteEditProposals from "../noteEditProposals.js";
+import type * as noteVersions from "../noteVersions.js";
 import type * as notes from "../notes.js";
 import type * as projects from "../projects.js";
 import type * as users from "../users.js";
@@ -29,16 +32,19 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  aiEdits: typeof aiEdits;
   chats: typeof chats;
   health: typeof health;
   "lib/apply_note_span": typeof lib_apply_note_span;
   "lib/auth": typeof lib_auth;
   "lib/note_properties": typeof lib_note_properties;
+  "lib/note_versions": typeof lib_note_versions;
   "lib/project_assign": typeof lib_project_assign;
   "lib/sidebar_order": typeof lib_sidebar_order;
   "lib/sync_note_project_chats": typeof lib_sync_note_project_chats;
   messages: typeof messages;
   noteEditProposals: typeof noteEditProposals;
+  noteVersions: typeof noteVersions;
   notes: typeof notes;
   projects: typeof projects;
   users: typeof users;
