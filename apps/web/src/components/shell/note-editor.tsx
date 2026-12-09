@@ -200,8 +200,10 @@ function NoteEditorContent({
   const dismissNoteAskRef = useRef(dismissNoteAsk)
   dismissNoteAskRef.current = dismissNoteAsk
   const askActionsRef = useRef<NoemaAskActions | null>(null)
+  const flushSaveRef = useRef<() => Promise<void>>(async () => {})
   askActionsRef.current = {
     begin: async ({ requestText, anchorSnippet }) => {
+      await flushSaveRef.current()
       return await beginNoteAsk({ noteId, requestText, anchorSnippet })
     },
     fail: async (proposalId) => {
@@ -209,9 +211,15 @@ function NoteEditorContent({
     },
     post: async (proposalId) => {
       const token = await getToken({ template: "convex" })
-      const posted = token ? await postNoteAsk({ proposalId, token }) : false
-      if (!posted) {
+      if (!token) {
         await failNoteAsk({ proposalId: proposalId as Id<"noteEditProposals"> })
+        toast.error("Couldn't ask Noema")
+        return
+      }
+      const posted = await postNoteAsk({ proposalId, token })
+      if (!posted.ok) {
+        await failNoteAsk({ proposalId: proposalId as Id<"noteEditProposals"> })
+        toast.error(posted.error)
       }
     },
     onError: (error) => {
@@ -407,6 +415,7 @@ function NoteEditorContent({
     }
     await enqueueDraft(noteId)
   }, [enqueueDraft, noteId])
+  flushSaveRef.current = flushSave
 
   const scheduleSave = useCallback(() => {
     setLastEditedAt(Date.now())

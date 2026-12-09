@@ -9,8 +9,6 @@ import type { Id } from "@convex/_generated/dataModel"
 import { useQuery } from "convex/react"
 import { useEffect, useRef } from "react"
 
-import { toast } from "@workspace/ui/components/sonner"
-
 import { useApplyPendingAiEdit } from "@/components/chat/note-edit-applied-card"
 import {
   NOEMA_ASK_NODE,
@@ -278,16 +276,16 @@ function NoemaAskView({
       proposal?.status === "dismissed"
     const editDone = edit?.status === "applied" || edit?.status === "undone"
     const editFailed = edit?.status === "failed"
+    // Keep the spinner while an attached edit is still applying, even if the
+    // ask row was marked failed after a later agent error.
     const askFailed =
-      proposal?.status === "failed" || proposal?.status === "stale"
+      !proposal?.aiEditId &&
+      (proposal?.status === "failed" || proposal?.status === "stale")
     if (!closed && !editDone && !editFailed && !askFailed) return
     const pos = getPos()
     if (typeof pos !== "number") return
     if (editor.state.doc.nodeAt(pos)?.type.name !== NOEMA_ASK_NODE) return
     settled.current = true
-    if (askFailed && !editFailed && !editDone) {
-      toast.error("Couldn't edit the note")
-    }
     deleteNode()
   }, [deleteNode, edit, editor, getPos, proposal])
 

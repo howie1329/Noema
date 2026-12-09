@@ -8,11 +8,12 @@ export const EDIT_NOTE_INSTRUCTIONS = [
   "When the user asks for a change to this note, call editNote.",
   "editNote already targets this note. Do not pass a note id.",
   "Never call proposeNoteEdit for a change the user asked for. proposeNoteEdit is only for edits nobody asked for.",
-  "oldMarkdown must be the exact Markdown of one or more whole top-level blocks, copied from the note. Do not quote a partial block.",
+  "oldMarkdown must be copied verbatim from the note body below — same punctuation, emphasis markers, and line breaks.",
+  "Prefer one whole top-level block (a paragraph, heading, or list). Do not invent wording for oldMarkdown.",
   "Use an empty oldMarkdown to append newMarkdown.",
   "Prefer a small edit over rewriting the note. Pass at most 5 edits.",
-  "If editNote returns an error, retry once with a longer exact block quote, or ask the user which block to change.",
-  "After editNote succeeds, the note is already changed. Say what changed. Do not ask the user to accept it.",
+  "If editNote returns an error, retry once with a longer exact quote copied from the note.",
+  "After editNote succeeds, stop. The note is already changed. Say what changed. Do not ask the user to accept it.",
 ].join(" ")
 
 const editNoteInputSchema = z.object({
