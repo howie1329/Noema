@@ -1,12 +1,12 @@
-export const NOEMA_ASK_PREFIX = "@ Noema"
 export const ANCHOR_SNIPPET_MAX = 500
 
+/** `@noema` or `@ Noema`, any capitalization, then a non-empty request. */
+const ASK_LINE = /^@\s*noema\s+(\S[\s\S]*)$/i
+
 export function parseNoemaAskLine(text: string): { requestText: string } | null {
-  const trimmed = text.trim()
-  if (!trimmed.startsWith(NOEMA_ASK_PREFIX)) return null
-  const rest = trimmed.slice(NOEMA_ASK_PREFIX.length)
-  if (!/^\s/.test(rest)) return null
-  const requestText = rest.trim()
+  const match = ASK_LINE.exec(text.trim())
+  if (!match) return null
+  const requestText = match[1].trim()
   if (!requestText) return null
   return { requestText }
 }

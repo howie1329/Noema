@@ -1,15 +1,15 @@
 import type { Editor } from "@tiptap/core"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
+import { Plugin, PluginKey } from "@tiptap/pm/state"
+import { Decoration, DecorationSet } from "@tiptap/pm/view"
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react"
 import type { ReactNodeViewProps } from "@tiptap/react"
 import { api } from "@convex/_generated/api"
 import type { Id } from "@convex/_generated/dataModel"
-import { useMutation, useQuery } from "convex/react"
-import { useEffect } from "react"
+import { useQuery } from "convex/react"
+import { useEffect, useRef } from "react"
 
-import { Button } from "@workspace/ui/components/button"
-
-import { NoteEditProposalCard } from "@/components/shell/note-edit-proposal-card"
+import { useApplyPendingAiEdit } from "@/components/chat/note-edit-applied-card"
 import {
   NOEMA_ASK_NODE,
   NoemaAskNode,
@@ -19,11 +19,12 @@ import {
   noemaAskInsertIndex,
   parseNoemaAskLine,
 } from "@/lib/noema-ask"
-import { requestNoteExplain } from "@/lib/open-note-explain"
-import { toastConvexError } from "@/lib/toast-convex-error"
 
 export type NoemaAskActions = {
-  begin: (args: { requestText: string; anchorSnippet: string }) => Promise<string>
+  begin: (args: {
+    requestText: string
+    anchorSnippet: string
+  }) => Promise<string>
   fail: (proposalId: string) => Promise<unknown>
   post: (proposalId: string) => Promise<void>
   onError: (error: unknown) => void
@@ -34,6 +35,32 @@ type NoemaAskStorage = { inFlight: Set<string> }
 export type OpenNoemaAsk = {
   proposalId: string
   anchorSnippet?: string
+  lineText?: string
+}
+
+const askHintKey = new PluginKey("noemaAskHint")
+const ASK_HINT = "Enter to have Noema edit this note. This line is not saved."
+
+function askHintDecorations(doc: ProseMirrorNode): DecorationSet {
+  const decorations: Decoration[] = []
+  doc.forEach((node, offset) => {
+    if (!node.isTextblock || node.type.spec.code) return
+    if (!parseNoemaAskLine(node.textContent)) return
+    decorations.push(
+      Decoration.widget(
+        offset + node.nodeSize,
+        () => {
+          const hint = document.createElement("p")
+          hint.className = "noema-ask-hint"
+          hint.setAttribute("contenteditable", "false")
+          hint.textContent = ASK_HINT
+          return hint
+        },
+        { side: -1, ignoreSelection: true, key: `noema-hint-${offset}` },
+      ),
+    )
+  })
+  return DecorationSet.create(doc, decorations)
 }
 
 export function collectNoemaAskIds(editor: Editor): Set<string> {
@@ -82,7 +109,11 @@ export function reinsertOpenNoemaAsks(editor: Editor, asks: OpenNoemaAsk[]) {
         : index >= nonAsk.length
           ? doc.content.size
           : nonAsk[index - 1].to
-    return { pos, proposalId: ask.proposalId }
+    return {
+      pos,
+      proposalId: ask.proposalId,
+      lineText: ask.lineText ?? "",
+    }
   })
   inserts.sort((a, b) => b.pos - a.pos)
 
@@ -91,7 +122,13 @@ export function reinsertOpenNoemaAsks(editor: Editor, asks: OpenNoemaAsk[]) {
   const scrollTop = viewport instanceof HTMLElement ? viewport.scrollTop : null
   let tr = editor.state.tr
   for (const insert of inserts) {
-    tr = tr.insert(insert.pos, type.create({ proposalId: insert.proposalId }))
+    tr = tr.insert(
+      insert.pos,
+      type.create({
+        proposalId: insert.proposalId,
+        lineText: insert.lineText,
+      }),
+    )
   }
   tr.setMeta("noemaAsk", true)
   editor.view.dispatch(tr)
@@ -114,20 +151,43 @@ function previousAnchor(doc: ProseMirrorNode, from: number): string {
   return ""
 }
 
-function findAskRange(
-  editor: Editor,
-  requestText: string,
-): { from: number; to: number } | null {
-  let found: { from: number; to: number } | null = null
+function findPendingAsk(editor: Editor, lineText: string): number | null {
+  let found: number | null = null
   editor.state.doc.descendants((node, pos) => {
-    if (found) return false
-    if (!node.isTextblock) return
-    const parsed = parseNoemaAskLine(node.textContent)
-    if (!parsed || parsed.requestText !== requestText) return
-    found = { from: pos, to: pos + node.nodeSize }
+    if (found !== null) return false
+    if (node.type.name !== NOEMA_ASK_NODE) return
+    if (node.attrs.lineText !== lineText || node.attrs.proposalId) return
+    found = pos
     return false
   })
   return found
+}
+
+function attachProposalId(editor: Editor, lineText: string, proposalId: string) {
+  const pos = findPendingAsk(editor, lineText)
+  if (pos === null) return false
+  return editor
+    .chain()
+    .command(({ tr }) => {
+      const node = tr.doc.nodeAt(pos)
+      if (!node || node.type.name !== NOEMA_ASK_NODE) return false
+      tr.setNodeMarkup(pos, undefined, { ...node.attrs, proposalId })
+      tr.setMeta("noemaAsk", true)
+      return true
+    })
+    .run()
+}
+
+function removeAskLine(editor: Editor, lineText: string) {
+  if (editor.isDestroyed) return
+  const pos = findPendingAsk(editor, lineText)
+  if (pos === null) return
+  const node = editor.state.doc.nodeAt(pos)
+  if (!node) return
+  editor
+    .chain()
+    .deleteRange({ from: pos, to: pos + node.nodeSize })
+    .run()
 }
 
 function submitNoemaAsk(
@@ -145,40 +205,51 @@ function submitNoemaAsk(
   if (!parsed) return false
   if (storage.inFlight.has(parsed.requestText)) return true
 
+  const lineText = parent.textContent.trim()
+  const from = $from.before()
+  const to = $from.after()
   storage.inFlight.add(parsed.requestText)
-  const anchorSnippet = previousAnchor(editor.state.doc, $from.before())
+  const anchorSnippet = previousAnchor(editor.state.doc, from)
   const requestText = parsed.requestText
+  const inserted = editor
+    .chain()
+    .insertContentAt(
+      { from, to },
+      { type: NOEMA_ASK_NODE, attrs: { lineText, proposalId: null } },
+    )
+    .run()
+  if (!inserted) {
+    storage.inFlight.delete(requestText)
+    return false
+  }
+
   void (async () => {
     let proposalId: string | null = null
     try {
       proposalId = await actions.begin({ requestText, anchorSnippet })
-      if (editor.isDestroyed) {
+      if (editor.isDestroyed || !attachProposalId(editor, lineText, proposalId)) {
         await actions.fail(proposalId)
+        removeAskLine(editor, lineText)
         return
-      }
-      const range = findAskRange(editor, requestText)
-      if (range) {
-        editor
-          .chain()
-          .insertContentAt(range, {
-            type: NOEMA_ASK_NODE,
-            attrs: { proposalId },
-          })
-          .run()
-      } else {
-        reinsertOpenNoemaAsks(editor, [{ proposalId, anchorSnippet }])
       }
       void actions.post(proposalId)
     } catch (error) {
       if (proposalId) {
         await actions.fail(proposalId).catch(() => undefined)
       }
+      removeAskLine(editor, lineText)
       actions.onError(error)
     } finally {
       storage.inFlight.delete(requestText)
     }
   })()
   return true
+}
+
+function splitAskLine(lineText: string): { trigger: string; rest: string } {
+  const match = /^(@\s*noema)([\s\S]*)$/i.exec(lineText.trim())
+  if (!match) return { trigger: "@noema", rest: "" }
+  return { trigger: match[1], rest: match[2] }
 }
 
 function NoemaAskView({
@@ -194,76 +265,51 @@ function NoemaAskView({
     api.noteEditProposals.get,
     proposalId ? { proposalId } : "skip",
   )
-  const dismiss = useMutation(api.noteEditProposals.dismiss)
+  const edit = useApplyPendingAiEdit(proposal?.aiEditId ?? null)
+  const settled = useRef(false)
 
   useEffect(() => {
-    if (!proposal) return
-    if (
-      proposal.status !== "accepted" &&
-      proposal.status !== "rejected" &&
-      proposal.status !== "dismissed"
-    ) {
-      return
-    }
-    if (editor.isDestroyed) return
+    if (settled.current || editor.isDestroyed) return
+    const closed =
+      proposal?.status === "accepted" ||
+      proposal?.status === "rejected" ||
+      proposal?.status === "dismissed"
+    const editDone = edit?.status === "applied" || edit?.status === "undone"
+    const editFailed = edit?.status === "failed"
+    // Keep the spinner while an attached edit is still applying, even if the
+    // ask row was marked failed after a later agent error.
+    const askFailed =
+      !proposal?.aiEditId &&
+      (proposal?.status === "failed" || proposal?.status === "stale")
+    if (!closed && !editDone && !editFailed && !askFailed) return
     const pos = getPos()
     if (typeof pos !== "number") return
     if (editor.state.doc.nodeAt(pos)?.type.name !== NOEMA_ASK_NODE) return
+    settled.current = true
     deleteNode()
-  }, [deleteNode, editor, getPos, proposal])
+  }, [deleteNode, edit, editor, getPos, proposal])
 
-  const onDismiss = async () => {
-    if (!proposalId) {
-      deleteNode()
-      return
-    }
-    try {
-      await dismiss({ proposalId })
-    } catch (error) {
-      toastConvexError("Couldn't dismiss the ask", error)
-    }
-  }
-
-  const request = proposal?.requestText?.trim() || "Asking Noema…"
-  const showDismiss =
-    proposal?.status === "pending" ||
-    proposal?.status === "failed" ||
-    proposal?.status === "stale"
+  const lineText =
+    typeof node.attrs.lineText === "string" && node.attrs.lineText.length > 0
+      ? node.attrs.lineText
+      : proposal?.requestText
+        ? `@noema ${proposal.requestText.trim()}`
+        : ""
+  const { trigger, rest } = splitAskLine(lineText)
 
   return (
     <NodeViewWrapper
-      className="noema-ask my-3"
+      className="noema-ask"
       data-noema-ask=""
       contentEditable={false}
     >
-      <div className="space-y-2 rounded-lg border border-violet-300/70 bg-violet-50/50 px-2.5 py-2 dark:border-violet-400/30 dark:bg-violet-400/5">
-        <div className="flex items-start justify-between gap-2">
-          <p className="text-xs leading-relaxed break-words text-violet-950 dark:text-violet-50">
-            <span className="font-medium">@ Noema</span> {request}
-          </p>
-          {showDismiss ? (
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              onClick={() => void onDismiss()}
-            >
-              Dismiss
-            </Button>
-          ) : null}
-        </div>
-        {proposalId ? (
-          <NoteEditProposalCard
-            proposalId={proposalId}
-            chatBusy={false}
-            compact
-            onExplain={(text) => {
-              if (!proposal) return
-              requestNoteExplain(proposal.noteId, text)
-            }}
-          />
-        ) : null}
-      </div>
+      <p>
+        <span className="noema-ask-spinner" aria-label="Editing the note" />
+        <span className="font-semibold text-violet-700 dark:text-violet-200">
+          {trigger}
+        </span>
+        {rest}
+      </p>
     </NodeViewWrapper>
   )
 }
@@ -289,6 +335,19 @@ export function createNoemaAskExtension(actionsRef: {
 
     addNodeView() {
       return ReactNodeViewRenderer(NoemaAskView)
+    },
+
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          key: askHintKey,
+          props: {
+            decorations(state) {
+              return askHintDecorations(state.doc)
+            },
+          },
+        }),
+      ]
     },
   })
 }

@@ -32,6 +32,9 @@ export const NoemaAskNode = Node.create({
       proposalId: {
         default: null,
       },
+      lineText: {
+        default: "",
+      },
     }
   },
 

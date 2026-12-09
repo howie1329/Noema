@@ -104,9 +104,44 @@ export default defineSchema({
     newText: v.optional(v.string()),
     reason: v.optional(v.string()),
     status: noteEditProposalStatus,
+    aiEditId: v.optional(v.id("aiEdits")),
     updatedAt: v.number(),
   })
     .index("by_chatId", ["chatId"])
     .index("by_noteId_and_updatedAt", ["noteId", "updatedAt"])
     .index("by_toolCallId", ["toolCallId"]),
+  noteVersions: defineTable({
+    noteId: v.id("notes"),
+    userId: v.id("users"),
+    title: v.string(),
+    body: v.string(),
+    source: v.literal("ai-edit"),
+    createdAt: v.number(),
+  }).index("by_note", ["noteId"]),
+  aiEdits: defineTable({
+    noteId: v.id("notes"),
+    userId: v.id("users"),
+    chatId: v.optional(v.id("chats")),
+    origin: v.union(v.literal("chat"), v.literal("inline")),
+    edits: v.array(
+      v.object({
+        oldMarkdown: v.string(),
+        newMarkdown: v.string(),
+      }),
+    ),
+    reason: v.string(),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("applied"),
+      v.literal("failed"),
+      v.literal("undone"),
+    ),
+    preVersionId: v.optional(v.id("noteVersions")),
+    postVersionId: v.optional(v.id("noteVersions")),
+    error: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_note", ["noteId"])
+    .index("by_user", ["userId"]),
 })

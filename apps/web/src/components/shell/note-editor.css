@@ -14,6 +14,10 @@
   padding-bottom: 1.5rem;
 }
 
+.note-editor-article.note-block-lane {
+  padding-left: 4.75rem;
+}
+
 .note-editor-surface {
   display: flex;
   flex-direction: column;
@@ -23,10 +27,53 @@
 }
 
 .note-editor-content {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-height: inherit;
+}
+
+.note-block-gutter {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  z-index: 20;
+}
+
+.note-block-gutter.is-suppressed {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.note-block-gutter-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+}
+
+.note-block-gutter-grip {
+  cursor: grab;
+}
+
+.note-block-gutter-button:hover,
+.note-block-gutter-button[data-popup-open] {
+  background: hsl(var(--muted) / 0.7);
+  color: var(--prose-foreground);
+}
+
+.note-block-gutter-button svg {
+  width: 0.85rem;
+  height: 0.85rem;
 }
 
 .note-editor-content .ProseMirror,
@@ -45,7 +92,46 @@
 }
 
 .note-tiptap-editor .noema-ask {
+  margin: 0.55em 0;
   cursor: default;
+}
+
+.note-tiptap-editor .noema-ask p {
+  margin: 0;
+}
+
+.noema-ask-spinner {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.45em;
+  border: 2px solid
+    color-mix(in oklab, var(--color-violet-400, #a78bfa) 35%, transparent);
+  border-top-color: var(--color-violet-500, #8b5cf6);
+  border-radius: 999px;
+  vertical-align: -0.05em;
+  animation: noema-ask-spin 0.7s linear infinite;
+}
+
+.noema-ask-hint {
+  margin: 0.15rem 0 0.55em;
+  padding-left: 0.65rem;
+  border-left: 2px solid var(--color-violet-400, #a78bfa);
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  line-height: 1.45;
+  user-select: none;
+}
+
+@keyframes noema-ask-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.note-tiptap-editor .ai-edit-highlight {
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, var(--color-violet-400, #a78bfa) 28%, transparent);
 }
 
 .note-tiptap-editor p {
