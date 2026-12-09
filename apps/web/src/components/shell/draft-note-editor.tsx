@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { Skeleton } from "@workspace/ui/components/skeleton"
+import { BlockGutter } from "@/components/shell/editor/block-gutter"
 import { SlashCommand } from "@/components/shell/editor/slash-command-extension"
 import type { DraftTabController } from "@/lib/draft-note"
 import { NOTE_EDITOR_COLUMN_CLASS } from "@/lib/content-layout"
@@ -210,7 +211,7 @@ export function DraftNoteEditor({
     <ScrollArea className={cn("note-editor-scroll h-full min-h-0 flex-1", className)}>
       <article
         className={cn(
-          "note-editor-article flex min-h-full flex-col pb-5 pt-7",
+          "note-editor-article note-block-lane flex min-h-full flex-col pb-5 pt-7",
           NOTE_EDITOR_COLUMN_CLASS,
         )}
       >
@@ -257,6 +258,7 @@ export function DraftNoteEditor({
             editor.chain().focus("end").run()
           }}
         >
+          <BlockGutter editor={editor} />
           <EditorContent editor={editor} className="note-editor-content" />
         </div>
       </article>
