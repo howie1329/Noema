@@ -1,5 +1,7 @@
 # Landing Page Implementation Plan
 
+Status: implemented. Historical plan, not a description of the current app.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ship the Noema marketing landing at `/` per `docs/superpowers/specs/2026-11-21-landing-page-design.md` — split hero with UI-only waitlist + auth card, static product preview, feature sections, marketing route layout ready for Clerk later.

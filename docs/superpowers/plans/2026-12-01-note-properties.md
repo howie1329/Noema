@@ -1,5 +1,7 @@
 # Note properties (Convex) Implementation Plan
 
+Status: implemented. Historical plan, not a description of the current app.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Persist note Type, Status, and Tags on Convex `notes` with normalized create/update APIs and no UI.

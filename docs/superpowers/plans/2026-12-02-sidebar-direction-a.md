@@ -1,5 +1,7 @@
 # Sidebar Direction A Implementation Plan
 
+Status: implemented. Historical plan, not a description of the current app.
+
 > **For agentic workers:** Use superpowers:executing-plans task-by-task.
 
 **Goal:** Nested notes under projects on Home, with UI SDK `createTreeReorder` for assign/reorder. Project home stays in main.

@@ -7,6 +7,8 @@ Personal AI workspace: notes, chats, and **projects** that share context. Monore
 | Area | Behavior |
 | --- | --- |
 | Notes | Convex-backed editor (Tiptap), properties (type / status / tags / **project**) |
+| Editor | Markdown saved in `notes.body`. Slash menu, and a block gutter on top-level blocks |
+| Edits | A requested change from note-scoped chat or an `@noema` line is written into the note. History keeps the before and after snapshot |
 | Chats | Streaming via the agent server; optional note scope and/or **project** assignment |
 | Projects | Named containers with instructions; sidebar list + archived; **project home** tab |
 | Agent | Injects note body and/or project name + instructions into the model call |

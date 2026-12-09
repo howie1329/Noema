@@ -46,16 +46,12 @@ _Avoid_: Message status, chat state
 Normalized string labels on a note (lowercase, trimmed, unique).
 _Avoid_: Hash tags in the body, provisional tags (until autofill UI exists)
 
-**Ghost block**:
-An in-note AI proposed edit shown as a reviewable diff or suggestion with Accept, Reject, or Explain; not part of committed note body until accepted.
-_Avoid_: Autocomplete, ghost text (reserved for optional inline autocomplete), silent apply
-
-**Note edit proposal**:
-A proposed change to one span of a note’s Markdown body, started from note-scoped chat or an in-note `@ Noema` ask. Accept writes that span; reject leaves the note unchanged.
-_Avoid_: Ghost block (the in-note rendering of the same proposal), silent apply
+**Note edit**:
+A requested change to the note body from chat or an in-note ask. It is written when `editNote` succeeds. Undo restores the previous body while the note still matches the written body.
+_Avoid_: Ghost block, silent rewrite of a note the person did not ask to change
 
 **In-note ask**:
-A line in a note that starts with `@ Noema` and a request. Enter lifts that line out of the saved note, leaves a chip, and runs a note edit proposal. The suggestion sits under the chip.
+A paragraph whose text matches `@noema` or `@ Noema`, in any capitalization, plus a request. Enter keeps a chip in the editor, leaves that line out of the saved note, and writes the requested edit.
 _Avoid_: `@type/name` typed objects, command-bar `@` jump
 
 **Provisional property**:

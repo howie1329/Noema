@@ -8,9 +8,10 @@ TanStack Start monorepo with shared shadcn/ui (`@workspace/ui`). Product docs li
 | Path | Role |
 | --- | --- |
 | `apps/web` | TanStack Start (Vite) React app — file routes in `src/routes/` |
-| `apps/server` | Placeholder package directory (empty) |
+| `apps/server` | Hono agent server — `/health`, `/chat`, `/note-ask`, `/note-title` |
+| `convex/` | Schema, queries, and mutations |
 | `packages/ui` | Shared UI: components, hooks, lib, `globals.css` |
-| `docs/prd` | Product requirements docs |
+| `docs/` | Product brief, ADRs, specs, and plans. Living product docs are `docs/PRODUCT_BRIEF.md`, `PRODUCT.md`, and `CONTEXT.md` |
 | `docs/pictures` | Design / reference images |
 | `agentkit.config.json` | AgentKit skill config |
 

@@ -1,5 +1,7 @@
 # Noema marketing landing page — design
 
+> Status: superseded. Auth is Clerk, and a signed-in person goes to `/home`. This file records the UI-only pass.
+
 Date: 2026-11-21  
 Status: approved in conversation; awaiting implementation plan
 
