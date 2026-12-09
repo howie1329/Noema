@@ -249,7 +249,7 @@ function submitNoemaAsk(
 }
 
 function splitAskLine(lineText: string): { trigger: string; rest: string } {
-  const match = /^(@noema)([\s\S]*)$/i.exec(lineText.trim())
+  const match = /^(@\s*noema)([\s\S]*)$/i.exec(lineText.trim())
   if (!match) return { trigger: "@noema", rest: "" }
   return { trigger: match[1], rest: match[2] }
 }

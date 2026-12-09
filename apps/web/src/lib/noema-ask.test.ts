@@ -26,14 +26,17 @@ describe("parseNoemaAskLine", () => {
     assert.deepEqual(parseNoemaAskLine("@NOEMA tighten the opening"), {
       requestText: "tighten the opening",
     })
+    assert.deepEqual(parseNoemaAskLine("@ Noema tighten the opening"), {
+      requestText: "tighten the opening",
+    })
   })
 
   it("ignores the word alone, typed objects, and a mention inside a sentence", () => {
     assert.equal(parseNoemaAskLine("@noema"), null)
     assert.equal(parseNoemaAskLine("@noema   "), null)
+    assert.equal(parseNoemaAskLine("@ Noema"), null)
     assert.equal(parseNoemaAskLine("@type/name"), null)
     assert.equal(parseNoemaAskLine("@noema, now"), null)
-    assert.equal(parseNoemaAskLine("@ Noema tighten this"), null)
     assert.equal(parseNoemaAskLine("Please @noema tighten this"), null)
   })
 })

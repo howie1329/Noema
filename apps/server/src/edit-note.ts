@@ -6,6 +6,7 @@ import type { ConvexHttpClient } from "convex/browser"
 
 export const EDIT_NOTE_INSTRUCTIONS = [
   "When the user asks for a change to this note, call editNote.",
+  "editNote already targets this note. Do not pass a note id.",
   "Never call proposeNoteEdit for a change the user asked for. proposeNoteEdit is only for edits nobody asked for.",
   "oldMarkdown must be the exact Markdown of one or more whole top-level blocks, copied from the note. Do not quote a partial block.",
   "Use an empty oldMarkdown to append newMarkdown.",
@@ -15,7 +16,6 @@ export const EDIT_NOTE_INSTRUCTIONS = [
 ].join(" ")
 
 const editNoteInputSchema = z.object({
-  noteId: z.string().describe("Id of the note to change."),
   edits: z
     .array(
       z.object({
@@ -52,7 +52,7 @@ export function createEditNoteTool(args: {
 }) {
   return tool({
     description:
-      "Apply one or more whole-block Markdown edits to the note the user asked to change. Validates the quotes, records the edit, and does not wait for an accept step.",
+      "Apply one or more whole-block Markdown edits to the note the user asked to change. Targets the current note. Validates the quotes, records the edit, and does not wait for an accept step.",
     inputSchema: editNoteInputSchema,
     execute: async (
       input,
@@ -64,9 +64,6 @@ export function createEditNoteTool(args: {
         }
       | { error: string }
     > => {
-      if (input.noteId !== args.noteId) {
-        return toolError("no_note")
-      }
       const result = await createAiEdit(args.client, {
         noteId: args.noteId,
         chatId: args.chatId,
