@@ -14,6 +14,10 @@
   padding-bottom: 1.5rem;
 }
 
+.note-editor-article.note-block-lane {
+  padding-left: 4.75rem;
+}
+
 .note-editor-surface {
   display: flex;
   flex-direction: column;
@@ -23,10 +27,53 @@
 }
 
 .note-editor-content {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-height: inherit;
+}
+
+.note-block-gutter {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  z-index: 20;
+}
+
+.note-block-gutter.is-suppressed {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.note-block-gutter-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+}
+
+.note-block-gutter-grip {
+  cursor: grab;
+}
+
+.note-block-gutter-button:hover,
+.note-block-gutter-button[data-popup-open] {
+  background: hsl(var(--muted) / 0.7);
+  color: var(--prose-foreground);
+}
+
+.note-block-gutter-button svg {
+  width: 0.85rem;
+  height: 0.85rem;
 }
 
 .note-editor-content .ProseMirror,

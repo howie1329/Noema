@@ -63,6 +63,7 @@ import {
 } from "@/components/shell/editor/ai-edit-highlight"
 import { NoteDocument } from "@/components/shell/editor/noema-ask-node"
 import { NoteVersionHistory } from "@/components/shell/note-version-history"
+import { BlockGutter } from "@/components/shell/editor/block-gutter"
 import { SlashCommand } from "@/components/shell/editor/slash-command-extension"
 import { NotePropertiesPanel } from "@/components/shell/note-properties-panel"
 import { postNoteAsk } from "@/lib/post-note-ask"
@@ -152,7 +153,7 @@ function NoteEditorSkeleton() {
   return (
     <div
       className={cn(
-        "note-editor-article space-y-4 pb-5 pt-7",
+        "note-editor-article note-block-lane space-y-4 pb-5 pt-7",
         NOTE_EDITOR_COLUMN_CLASS,
       )}
     >
@@ -702,7 +703,7 @@ function NoteEditorContent({
     return (
       <div
         className={cn(
-          "note-editor-article flex min-h-full flex-col pb-5 pt-7",
+          "note-editor-article note-block-lane flex min-h-full flex-col pb-5 pt-7",
           NOTE_EDITOR_COLUMN_CLASS,
         )}
       >
@@ -714,7 +715,7 @@ function NoteEditorContent({
   return (
     <article
       className={cn(
-        "note-editor-article flex min-h-full flex-col pb-5 pt-7",
+        "note-editor-article note-block-lane flex min-h-full flex-col pb-5 pt-7",
         NOTE_EDITOR_COLUMN_CLASS,
       )}
     >
@@ -775,6 +776,7 @@ function NoteEditorContent({
         className="note-editor-surface mt-5"
         onMouseDown={handleEditorSurfaceMouseDown}
       >
+        <BlockGutter editor={editor} />
         <EditorContent editor={editor} className="note-editor-content" />
       </div>
     </article>
