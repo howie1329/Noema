@@ -1,5 +1,7 @@
 # In-note `@ Noema` ask — design
 
+> Status: superseded on Dec 9, 2026. A change the person asks for is written by `editNote`. This file records the accept-before-write design.
+
 Date: 2026-12-04  
 Status: accepted for this slice  
 Source: product conversation 2026-12-04, after chat-proposed note edits

@@ -1,5 +1,7 @@
 # AI proposal / review model — design
 
+> Status: superseded on Dec 9, 2026. A change the person asks for is written by `editNote`. This file records the accept-before-write design.
+
 Date: 2026-12-01  
 Status: draft (awaiting user review)  
 Source: generalized usage story (project → notes → `@ Noema` / chat), locked in product conversation 2026-12-01

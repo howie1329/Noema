@@ -1,5 +1,7 @@
 # Signed-in UI Shell Implementation Plan
 
+Status: implemented. Historical plan, not a description of the current app.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ship a UI-only signed-in workspace shell at `/home`: floating **sidebar** + **main area** cards (no chat panel), fixture-driven navigation, matching the approved v2 layout / screenshot feel.

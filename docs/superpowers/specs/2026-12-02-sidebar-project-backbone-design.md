@@ -24,15 +24,9 @@ Two directions are specified in full. They share chrome, data, and drag rules. T
 
 ## Current gap
 
-Home is:
+Home nests notes under projects, and a note can be dragged to another project. Chats and Library stay global lists. Favorites are still absent. Search, New tab, Trash, Settings, and Notifications render and do nothing. Opening a project focuses a project tab whose main pane is project home.
 
-1. Flat project names (plus archived at the bottom)
-2. Workspace-wide recent notes (8)
-3. Workspace-wide recent chats (8)
-
-Opening a project focuses a **project tab** whose top pane is **project home**. Chats and Library stay global. There is no nested tree, no drag to assign, no Favorites, and Search / New tab are still non-functional.
-
-That is a valid 0.3a/0.3b ship. It is not the approved v2 shell in `docs/PRODUCT_BRIEF.md` and `docs/pictures/layout_draft.png`, which already showed expandable projects with notes nested under them, Favorites above, Recents below.
+That nested tree is the Direction A ship. It is not the full approved v2 shell in `docs/PRODUCT_BRIEF.md` and `docs/pictures/layout_draft.png`, which also showed Favorites above and Recents below.
 
 0.3 also locked “open project → project tab, not sidebar-only.” This design **keeps project home in main**. The sidebar becomes the map *to* that home and to the notes inside it. It does not replace project home.
 

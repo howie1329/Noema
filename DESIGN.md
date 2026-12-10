@@ -54,24 +54,23 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 
 ## Marketing page `/`
 
-1. **Header:** wordmark left; feature names (Notes, Auto-linking, Chat, Privacy) that do not navigate yet; theme toggle right. No Sign in in the header. Compact: `text-xs` links, `size-7` toggle, tight vertical padding.
+1. **Header:** wordmark left; feature names (Notes, Auto-linking, Chat, Privacy) that do not navigate yet; Sign in and the theme toggle on the right. Sign in opens Clerk. Compact: `text-xs` links, `size-7` toggle, tight vertical padding.
 2. **One screen:** left — brand row (mark + Noema + pronunciation), headline, one sentence, three checklist lines with small icon wells. Right — account card.
 3. **No footer.**
 4. **Mobile:** content stacks; feature names wrap under the wordmark.
 
 ### Account card
 
-- Opens on Sign up. Tabs switch the card; they do not change the URL.
-- Continue with Google, then name (sign up only), email, password. No GitHub. No confirm-password.
-- Valid submit / Google navigates to `/home` (UI preview until Clerk).
+- Clerk modal: Create account and Sign in. No email form inside the card.
+- A signed-in person sees Open workspace, which goes to `/home`. A signed-in visit to `/` redirects to `/home`.
 - Caption: “Free, with limits.”
-- Density: `rounded-xl`, compact tabs (`h-8`), inputs/buttons ~`h-9`, labels `text-xs`.
+- Density: `rounded-xl`, buttons ~`h-9`.
 
 ## App shell `/home`
 
-- Zinc canvas; **sidebar** + **main** as floating `rounded-xl` cards with ~8px gap (chat panel later).
-- Sidebar: Home / Chats / Library, Search / Ask Noema / New tab, Favorites / Projects / Recent, compact footer icons (no shortcut caption).
-- Main: light tabs, breadcrumbs, Saved + muted actions, note fixture (properties + body) or chat stub.
+- Zinc canvas; **sidebar**, **main**, and the **Ask Noema** rail as floating `rounded-xl` cards with ~8px gap.
+- Sidebar: Home / Chats / Library. Home nests notes under projects. Search, Ask Noema, and New tab are shown; Search and New tab do not act yet. Footer: Trash, appearance, sign out, and Settings. Trash and Settings do not act yet.
+- Main: live notes, chats, and project home.
 - Reading column ~720px. Collapse via control + `⌘\`.
 
 ## Motion
@@ -80,4 +79,4 @@ Hover and focus only on marketing. App shell: functional motion only (collapse, 
 
 ## Auth
 
-Account creation and sign-in live on the Marketing page card until Clerk is wired. No separate `/auth` route.
+Account creation and sign-in use Clerk modals from the marketing page. No separate `/auth` route.

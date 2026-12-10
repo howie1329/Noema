@@ -1,6 +1,6 @@
 # Noema — Product Brief
 
-Last updated: Dec 1, 2026
+Last updated: Dec 9, 2026
 
 Supersedes the Google Doc *Project: Second Brain* (rewritten Nov 12, 2026; auto-linking added later). The product is now named **Noema** (no-EE-muh) and will live in a fresh repo, not Cortex. This file reflects decisions made after that doc was written.
 
@@ -39,7 +39,7 @@ Keep the locked web stack. Use these as feel and feature references, not as arch
 - **[Tolaria](https://tolaria.md)** — feel and features: typed notes, relationship properties, a rich Markdown editor, per-note version history, and keyboard-first. Do not adopt Tolaria's local files-and-Git architecture.
 - **[Moss Notes](https://www.mossnotes.app/)** — another example of where the app should go: calm writing, inline AI comments and suggested edits you review.
 - **Tom Solid's typed `@type/name` objects** — create typed objects inline in the note, not only from a separate schema UI.
-- **Phil Pitus's generative-UI chat widgets** — Vercel AI SDK 6 typed tool message parts render as React components in the chat.
+- **Phil Pitus's generative-UI chat widgets** — Vercel AI SDK typed tool message parts render as React components in the chat.
 
 Violet is used only for AI. Markdown is the source of truth.
 
@@ -49,9 +49,9 @@ Locked:
 
 - **Architecture:** hybrid. Convex holds data, live sync, search indexes, ownership checks, file storage, and the scheduler. A separate TypeScript agent server runs every AI or model call. If it calls a model or an outside API, it runs on the agent server; Convex never calls models.
 - **Frontend:** TanStack Start (Vite) on Vercel, with ShadCN UI. Stays thin: pages, editor, UI, and tiny server functions (for example, the Clerk webhook).
-- **Editor:** live-preview Markdown (type `##` and it becomes a heading). Markdown stays the source of truth. This is a later decision; the original brief tentatively named Tiptap and said to revisit it when building the editor. A live-preview editor avoids round-trip bugs between a block model and Markdown.
+- **Editor:** Tiptap in the app. The saved note is Markdown in `notes.body`, and `title` is its own field. Typing uses Markdown shortcuts and a slash menu. A block gutter on each top-level block can insert, reorder, or change that block.
 - **Auth:** Clerk (Google and email sign-in). Clerk JWTs are verified by both Convex and the agent server.
-- **Agent server:** Hono on Node, on Railway, using Vercel AI SDK 6. Owns the chat run (auth check, rate limits and usage budget, context building, agent loop with tools, streaming to the browser), tools, memory extraction, embeddings, titles and summaries, and usage and cost tracking.
+- **Agent server:** Hono on Node, on Railway, using Vercel AI SDK (`ai` 7). Owns the chat run (auth check, rate limits and usage budget, context building, agent loop with tools, streaming to the browser), tools, memory extraction, embeddings, titles and summaries, and usage and cost tracking.
 - **Models:** Vercel AI Gateway, with OpenRouter as a fallback. A strong default model for chat and writing, a cheap fast model for background jobs, a curated model picker from a catalog file, and per-user daily caps and a cost meter. Specific models are chosen at build time.
 - **Chat streaming and saving:** the server creates the assistant message in Convex up front with an id and status (`streaming`, `done`, or `error`), streams tokens to the active tab, optionally writes a running copy about every half second, and saves the final message on finish so closing the tab never loses a reply. The UI shows one message per id; the stream shows live text, and Convex takes over when done.
 - **Background jobs:** the Convex scheduler triggers jobs that call authenticated agent server endpoints (embeddings after a note save, memory extraction after a chat turn, titles, summaries). No separate queue for v1; add Inngest or BullMQ later only if needed.
@@ -62,17 +62,22 @@ Locked:
 
 ## AI proposal / review model
 
-Source of truth for propose-vs-commit behavior: [`docs/superpowers/specs/2026-12-01-ai-proposal-review-model-design.md`](superpowers/specs/2026-12-01-ai-proposal-review-model-design.md).
+The Dec 1 review spec is superseded. A change the person asks for is written by `editNote`. That spec records the earlier accept-before-write rule: [`docs/superpowers/specs/2026-12-01-ai-proposal-review-model-design.md`](superpowers/specs/2026-12-01-ai-proposal-review-model-design.md).
 
-**Core rule:** propose freely (per a global aggressiveness setting that controls **volume only**); **commit only on accept**. On-save AI may auto-propose properties and light structure; it never auto-commits. Provisional properties stay muted until accepted and are **unused** (chat context, search, memory, edges) until then. Auto-linking edges stay review-only. Bad proposals: dismiss, undo a proposal pass, and/or version history.
+On-save property proposals, a global aggressiveness setting, and auto-linking edges are not built. When they are built, unaccepted proposals stay unused for chat context, search, memory, and edges.
 
 ## Killer AI feature
 
-**In-note edit review.** Build this widget first.
+**Requested note edits.** This is the AI surface that has shipped.
 
-The agent proposes edits as inline diffs / ghost blocks in the note. You can **Accept**, **Reject**, or **Explain**. Nothing is applied silently. Triggers include **`@ Noema` in the note body**, selection **Ask AI**, and **chat-originated** note edits — one shared review surface. "Continue writing" is only on request. AI ghost text autocomplete is off by default, with a setting to turn it on.
+A change the person asks for is written into the note by `editNote`.
 
-This was originally listed under 0.9 as "if time allows." That priority has changed: it is the first AI feature to ship, and the portfolio/interview piece that is easiest to show in a real editor.
+- From a note-scoped chat, or from a paragraph that matches `@noema` or `@ Noema` in any capitalization, plus a request.
+- The ask line is not saved.
+- Undo on the edit card restores the previous body while the note still matches what was written.
+- History lists the before and after snapshot for each AI write. It does not restore or diff.
+
+`proposeNoteEdit` remains in the codebase and is not registered on the chat or note-ask run. Selection Ask AI, on-save proposals, and ghost-text autocomplete are not built.
 
 ## Auto-linking / relationships layer
 
@@ -115,7 +120,7 @@ There is only ever **one AI input** on screen.
 - When chat is closed, the Ask bar is the command bar (search, commands, jump, and chat).
 - When chat is open, that same bar is the chat input, already scoped to the focused pane.
 - Deterministic routing first: URL parse, `/` commands, `@` jump or scope.
-- A cheap model with AI SDK 6 `Output.choice` only for ambiguous input, and only on Enter.
+- A cheap model with AI SDK (`ai` 7) `Output.choice` only for ambiguous input, and only on Enter.
 
 **Link capture flow:** paste or enter a URL → create a placeholder note immediately → Convex scheduler → Hono → Firecrawl scrape → patch the note so the link card fills in reactively.
 
@@ -209,7 +214,7 @@ Chat knows where you opened it. There are three entry points but one system: con
 ### v1 AI chat tools
 
 - **Web:** `web_search` via Exa (Tavily as fallback); `read_page` via Firecrawl; `deep_research` via Parallel.
-- **Workspace:** `search_workspace`, `read_note`, `read_chat`, `create_note`, `update_note` (proposed as in-note ghost review before commit; not a silent apply), and `create_artifact`.
+- **Workspace:** `search_workspace`, `read_note`, `read_chat`, `create_note`, `update_note` (a requested edit is written by `editNote`), and `create_artifact`.
 - **Projects:** `list_projects`, `read_project`, `move_chat`, `create_project_from_chat`, and `log_decision` (optional).
 - **Memory:** `searchMemories`, `saveMemory`, `updateMemory`, and `forgetMemory`. Auto extraction still runs in the background.
 - **Composio:** Gmail, Drive, and Notion tools, loaded only when attached to a chat. Read-only for v1.
@@ -217,7 +222,7 @@ Chat knows where you opened it. There are three entry points but one system: con
 
 ## Notes and writing
 
-A document-style, Markdown-flavored editor. Live-preview Markdown, not a block editor that converts to Markdown behind the scenes.
+A document-style editor. Tiptap in the app, Markdown stored in `notes.body`. A slash menu and a block gutter cover top-level blocks. The v1 list below is the target, and several of those items are still ahead.
 
 ### v1 must-haves
 
@@ -231,7 +236,7 @@ A document-style, Markdown-flavored editor. Live-preview Markdown, not a block e
 
 ### AI in writing
 
-Covered in [AI proposal / review model](#ai-proposal--review-model) and [Killer AI feature](#killer-ai-feature): `@ Noema` in the note body, select text and ask, or ask from chat — body changes land as accept / reject / explain ghost blocks; continue writing only on request; ghost autocomplete off by default; turn a chat or artifact into a note; note chat in a side panel.
+Covered in [AI proposal / review model](#ai-proposal--review-model) and [Killer AI feature](#killer-ai-feature): a requested `@noema` line or a note-scoped chat edit is written into the note. Undo and a before/after snapshot come with that write. Selection Ask AI, continue-writing, and ghost autocomplete are not built. Note chat can sit in the side panel.
 
 ### Quick capture
 
@@ -317,7 +322,7 @@ Designed for desktop, inside the v2 shell. Next screen to design: the review que
 - **Live-preview Markdown:** typing `##` turns into a heading.
 - **Slash menu** (`/`): headings, lists, to-dos, code, callout, table, Mermaid, link card, and Ask Noema.
 - **Selection toolbar:** bold, italic, code, link, and **Ask AI**.
-- **Inline suggested edits** with Accept / Reject / Explain, as in [Killer AI feature](#killer-ai-feature).
+- **Requested edits** written into the note, as in [Killer AI feature](#killer-ai-feature). History lists the AI snapshots.
 - At the bottom of the note: **backlinks**, then **AI-suggested links** (confidence, reason, Accept / Reject / Never, and "Open review queue").
 - An **"On this page" outline** appears on wide panes (in the mockup: full outline at ≥1020px; a quieter hover outline from 880px). When the chat is open and the pane is narrow, the outline hides.
 - Wiki links and `@type/name` chips are clickable and open a pane.
@@ -328,7 +333,7 @@ Product-first path from a working skeleton to v1, on the locked stack. You hand-
 
 Priority overlays on the original numbered plan (do not silently renumber until you rescope):
 
-- **In-note edit review** is the first AI feature, not an optional 0.9 extra.
+- **Requested note edits** are the first AI feature, and they write into the note. They are not an optional 0.9 extra.
 - **Auto-linking and the review queue** are the differentiator and still need a numbered slot when you schedule the build.
 - **0.5 Memory** should include the self-managing system above, not only extraction and a memory page.
 - **0.0.1** should leave the ShadCN Sidebar shell for Howard to hand-code.
