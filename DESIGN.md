@@ -55,7 +55,7 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 ## Marketing page `/`
 
 1. **Header:** wordmark left; feature names (Notes, Auto-linking, Chat, Privacy) that do not navigate yet; Sign in and the theme toggle on the right. Sign in opens Clerk. Compact: `text-xs` links, `size-7` toggle, tight vertical padding.
-2. **One screen:** left — brand row (mark + Noema + pronunciation), headline, one sentence, three checklist lines with small icon wells. Right — account card.
+2. **One screen:** left — brand row (mark + Noema + pronunciation), headline, one sentence (a requested edit is written when you ask and can be undone), a small note example (`@noema` ask, the rewritten sentence, Undo), then **Today** and **Next**. Right — account card. Today: write a note, ask from that note or its project, requested edits written in with undo. Next: links you accept in a review queue, memory you can correct, export. Violet wells only on AI lines.
 3. **No footer.**
 4. **Mobile:** content stacks; feature names wrap under the wordmark.
 
