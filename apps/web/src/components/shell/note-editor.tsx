@@ -12,7 +12,6 @@ import { FileQuestion } from "lucide-react"
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -44,7 +43,7 @@ import {
   requestNoteHistory,
   subscribeNoteHistory,
 } from "@/lib/open-note-focus"
-import { countWords, formatEditedAgo } from "@/lib/note-meta"
+import { countWords } from "@/lib/note-meta"
 import type { DraftTabController } from "@/lib/draft-note"
 import { maybeSuggestAiTitle } from "@/lib/note-title-assistant"
 import { toastConvexError } from "@/lib/toast-convex-error"
@@ -66,11 +65,17 @@ import { NoteVersionHistory } from "@/components/shell/note-version-history"
 import { BlockGutter } from "@/components/shell/editor/block-gutter"
 import { SlashCommand } from "@/components/shell/editor/slash-command-extension"
 import { NotePropertiesPanel } from "@/components/shell/note-properties-panel"
+import {
+  NotePageFooter,
+  NoteSaveError,
+  noteTitleInputClassName,
+} from "@/components/shell/note-page-chrome"
 import { postNoteAsk } from "@/lib/post-note-ask"
+import type { NoteSaveStatus } from "@/lib/quiet-save-status"
 
 import "./note-editor.css"
 
-export type NoteSaveStatus = "saving" | "saved"
+export type { NoteSaveStatus }
 
 type NoteEditorProps = {
   noteId: Id<"notes">
@@ -245,10 +250,6 @@ function NoteEditorContent({
   const [wordCount, setWordCount] = useState(() => countWords(note.body))
   const [lastEditedAt, setLastEditedAt] = useState(note.updatedAt)
   const [saveUiStatus, setSaveUiStatus] = useState<NoteSaveStatus>("saved")
-  const [savedLabelVisible, setSavedLabelVisible] = useState(false)
-  const [savedLabelOpaque, setSavedLabelOpaque] = useState(true)
-  const [relativeTick, setRelativeTick] = useState(0)
-  const prevSaveUiStatus = useRef<NoteSaveStatus>("saved")
 
   titleRef.current = title
 
@@ -261,36 +262,6 @@ function NoteEditorContent({
     },
     [onSaveStatusChange],
   )
-
-  useEffect(() => {
-    const wasSaving = prevSaveUiStatus.current === "saving"
-    prevSaveUiStatus.current = saveUiStatus
-    if (wasSaving && saveUiStatus === "saved") {
-      setSavedLabelVisible(true)
-      setSavedLabelOpaque(true)
-      const fadeTimer = window.setTimeout(() => {
-        setSavedLabelOpaque(false)
-      }, 500)
-      const hideTimer = window.setTimeout(() => {
-        setSavedLabelVisible(false)
-      }, 1_000)
-      return () => {
-        window.clearTimeout(fadeTimer)
-        window.clearTimeout(hideTimer)
-      }
-    }
-    if (saveUiStatus === "saving") {
-      setSavedLabelVisible(false)
-      setSavedLabelOpaque(true)
-    }
-  }, [saveUiStatus])
-
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      setRelativeTick((tick) => tick + 1)
-    }, 30_000)
-    return () => window.clearInterval(interval)
-  }, [])
 
   const editor = useEditor(
     {
@@ -390,7 +361,7 @@ function NoteEditorContent({
         })
       } catch (error) {
         savedSnapshot.current = { title: savedTitle, body: savedBody }
-        reportSaveStatus("saving")
+        reportSaveStatus("error")
         toastConvexError("Couldn't save note", error)
       }
     },
@@ -681,11 +652,6 @@ function NoteEditorContent({
     () => null,
   )
   const displayEditedAt = Math.max(lastEditedAt, note.updatedAt)
-  const editedLabel = useMemo(
-    () => formatEditedAgo(displayEditedAt),
-    [displayEditedAt, relativeTick],
-  )
-  const wordLabel = wordCount === 1 ? "1 word" : `${wordCount} words`
 
   const handleEditorSurfaceMouseDown = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
@@ -719,6 +685,9 @@ function NoteEditorContent({
         NOTE_EDITOR_COLUMN_CLASS,
       )}
     >
+      {saveUiStatus === "error" ? (
+        <NoteSaveError onRetry={() => void flushSave()} />
+      ) : null}
       <input
         type="text"
         value={title}
@@ -735,50 +704,23 @@ function NoteEditorContent({
         }}
         onBlur={() => void flushSave()}
         placeholder="Untitled"
-        className={cn(
-          "prose-noema-heading shrink-0 w-full border-0 bg-transparent p-0 text-[1.875rem] leading-[1.2] text-foreground outline-none",
-          "placeholder:text-muted-foreground/60",
-          "rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-        )}
+        className={noteTitleInputClassName}
         aria-label="Note title"
       />
-      <p
-        className="mt-2.5 font-sans text-xs leading-relaxed text-muted-foreground"
-        aria-live="polite"
-      >
-        <span>
-          Edited {editedLabel} · {wordLabel}
-        </span>
-        <button
-          type="button"
-          className="ml-2 underline-offset-2 hover:underline"
-          onClick={() => requestNoteHistory(noteId)}
-        >
-          History
-        </button>
-        {saveUiStatus === "saving" ? (
-          <span className="text-muted-foreground/90"> · Saving…</span>
-        ) : savedLabelVisible ? (
-          <span
-            className={cn(
-              "text-muted-foreground/85 transition-opacity duration-500",
-              savedLabelOpaque ? "opacity-100" : "opacity-0",
-            )}
-          >
-            {" "}
-            · Saved
-          </span>
-        ) : null}
-      </p>
-      {historyNoteId === noteId ? <NoteVersionHistory noteId={noteId} /> : null}
-      <NotePropertiesPanel note={note} noteId={noteId} />
       <div
-        className="note-editor-surface mt-5"
+        className="note-editor-surface mt-4"
         onMouseDown={handleEditorSurfaceMouseDown}
       >
         <BlockGutter editor={editor} />
         <EditorContent editor={editor} className="note-editor-content" />
       </div>
+      <NotePropertiesPanel note={note} noteId={noteId} />
+      {historyNoteId === noteId ? <NoteVersionHistory noteId={noteId} /> : null}
+      <NotePageFooter
+        wordCount={wordCount}
+        editedAt={displayEditedAt}
+        onShowHistory={() => requestNoteHistory(noteId)}
+      />
     </article>
   )
 }
