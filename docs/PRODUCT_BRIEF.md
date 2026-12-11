@@ -1,6 +1,6 @@
 # Noema — Product Brief
 
-Last updated: Dec 9, 2026
+Last updated: Dec 11, 2026
 
 Supersedes the Google Doc *Project: Second Brain* (rewritten Nov 12, 2026; auto-linking added later). The product is now named **Noema** (no-EE-muh) and will live in a fresh repo, not Cortex. This file reflects decisions made after that doc was written.
 
@@ -355,8 +355,9 @@ Priority overlays on the original numbered plan (do not silently renumber until 
 ## After v1 / out of scope for v1
 
 - Composio write actions, with confirm-before-write.
-- Routines and scheduled prompts; digests — see **Note-authored automations** below.
-- Voice; multi-agent.
+- Routines, digests, and personal standing agents — see **Standing agents** below.
+- Voice.
+- Agents that message each other.
 - Sharing, teams, and "factory" shared agents.
 - Native apps (a PWA may come earlier; see open questions).
 - Web clipper, voice notes, templates, daily note, collaboration, publishing.
@@ -365,11 +366,11 @@ Priority overlays on the original numbered plan (do not silently renumber until 
 - Code execution, image generation, or any send/post actions.
 - A real job queue and heavier observability.
 
-### Note-authored automations (after v1)
+### Standing agents (after v1)
 
-Source: [`docs/superpowers/specs/2026-12-01-note-authored-automations-design.md`](superpowers/specs/2026-12-01-note-authored-automations-design.md).
+Source: [`docs/superpowers/specs/2026-12-11-standing-agents-design.md`](superpowers/specs/2026-12-11-standing-agents-design.md). The Dec 1 contract draft is superseded for this direction: [`docs/superpowers/specs/2026-12-01-note-authored-automations-design.md`](superpowers/specs/2026-12-01-note-authored-automations-design.md).
 
-People describe recurring workflows in a normal note (home or project). On save, Noema **proposes** schedule/workflow cards; **Accept** locks the contract (when, sources/permissions, output plan). Runs use the agent server and tools so workflows stay custom — not a closed automation DSL. Default digest preference is a **new note per day**; the accepted plan can override. Run time executes the contract; it does not reinvent schedule or destination each morning. Not in v1 (no user scheduled tasks in the v1 tool set).
+A person writes a job in a normal note and accepts a charter. The agent glances during the charter’s hours and when a watched note changes, and it may ignore the wake. A run may create notes in its project and append its log. It asks in the inbox before it changes a note the person owns. Factory and team agents stay out. Not in v1.
 
 ## Open questions
 

@@ -1,10 +1,12 @@
 # Note-authored automations — design
 
 Date: 2026-12-01  
-Status: draft (awaiting user review)  
+Status: superseded for unattended work by [`2026-12-11-standing-agents-design.md`](2026-12-11-standing-agents-design.md)  
 Horizon: **after v1** (expands brief “Routines and scheduled prompts; digests”)  
 Source: usage story locked in product conversation 2026-12-01  
 Related: [`2026-12-01-ai-proposal-review-model-design.md`](2026-12-01-ai-proposal-review-model-design.md)
+
+The Dec 11 standing-agent design replaces this doc as the direction for work that runs with nobody in the chat. Accept still locks a charter. A standing agent may also decide that a wake is worth ignoring. This file remains the record of the earlier contract-only model.
 
 ## Goal
 

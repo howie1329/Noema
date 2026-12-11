@@ -62,13 +62,29 @@ _Avoid_: Draft field, soft tag (unless distinguishing UI copy)
 A global setting that only controls how much Noema auto-proposes on save (volume); it does not allow silent commit.
 _Avoid_: Autopilot, auto-apply level
 
-**Automation note**:
-A normal note (workspace or project) where a person lists recurring workflow intents in prose for the assistant to propose as schedule cards.
-_Avoid_: Zap, recipe, macro (unless UI copy), cron config page
+**Standing agent**:
+A note with an accepted charter that is on duty. It watches part of the workspace and decides whether a wake is worth a run.
+_Avoid_: Zap, bot, swarm, factory agent, autopilot
 
-**Automation contract**:
-The accepted schedule/workflow card: when it runs, what tools/sources it may use, and the output plan; runs follow this until the automation note is re-proposed and re-accepted.
-_Avoid_: Live script, autopilot job
+**Agent note**:
+The note whose title is the standing agent’s name and whose body is the job, written as ordinary prose.
+_Avoid_: Agent config, cron page
+
+**Charter**:
+The accepted card for a standing agent: watch set, home project, optional standing output, tools, hours, and timezone. Edits to the agent note leave the live charter in place until a new card is accepted.
+_Avoid_: Automation contract, live script
+
+**Glance**:
+One cheap model choice on a wake: ignore, or start a standing run. Ignore writes nothing.
+_Avoid_: Poll, heartbeat
+
+**Standing run**:
+The tool loop a glance starts. It may create notes in the home project and append the log. It files an inbox card before changing a note the person owns.
+_Avoid_: Autopilot job, background chat
+
+**Agent log**:
+The note created when a charter is accepted. The standing agent may append a line after a run that wrote or asked, including after the person has edited the log.
+_Avoid_: Transcript, audit trail (unless UI copy)
 
 ## Projects
 
