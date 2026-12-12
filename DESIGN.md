@@ -54,8 +54,8 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 
 ## Marketing page `/`
 
-1. **Header:** wordmark left; feature names (Notes, Auto-linking, Chat, Privacy) that do not navigate yet; Sign in and the theme toggle on the right. Sign in opens Clerk. Compact: `text-xs` links, `size-7` toggle, tight vertical padding.
-2. **One screen:** left — brand row (mark + Noema + pronunciation), headline, one sentence (a requested edit is written when you ask and can be undone), a small note example (`@noema` ask, the rewritten sentence, Undo), then **Today** and **Next**. Right — account card. Today: write a note, ask from that note or its project, requested edits written in with undo. Next: links you accept in a review queue, memory you can correct, export. Violet wells only on AI lines.
+1. **Header:** wordmark left; feature names (Notes, Chat, Inbox) that do not navigate yet; Sign in and the theme toggle on the right. Sign in opens Clerk. Compact: `text-xs` links, `size-7` toggle, tight vertical padding.
+2. **One screen:** left — brand row (mark + Noema + pronunciation), headline, one sentence (a tree of notes and chats the agent keeps filed, and a file when you need the context elsewhere), a small note example (`@noema` ask, the result, Undo when the result was an edit), then **Today** and **Next**. Right — account card. Today: write a note, ask from that note, a requested edit written in with undo. Next: filing with an inbox undo, the vault, then capture and a Markdown or PDF handoff. Violet wells only on AI lines.
 3. **No footer.**
 4. **Mobile:** content stacks; feature names wrap under the wordmark.
 
@@ -69,7 +69,8 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 ## App shell `/home`
 
 - Zinc canvas; **sidebar**, **main**, and the **Ask Noema** rail as floating `rounded-xl` cards with ~8px gap.
-- Sidebar: Home / Chats / Library. Home nests notes under projects. Search, Ask Noema, and New tab are shown; Search and New tab do not act yet. Footer: Trash, appearance, sign out, and Settings. Trash and Settings do not act yet.
+- **Target sidebar:** a file tree of notes, chats, and folders, a link to the vault page, an inbox button that opens a large popover, and an entry for agents. The inbox is not its own page.
+- **Running sidebar:** Home / Chats / Library. Home nests notes under projects. Search, Ask Noema, and New tab are shown; Search and New tab do not act yet. Footer: Trash, appearance, sign out, and Settings. Trash and Settings do not act yet.
 - Main: live notes, chats, and project home.
 - Reading column ~720px. Collapse via control + `⌘\`.
 

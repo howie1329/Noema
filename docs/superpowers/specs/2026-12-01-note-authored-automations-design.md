@@ -1,5 +1,7 @@
 # Note-authored automations — design
 
+> Status: superseded on Dec 12, 2026. Agents are a later ring: instructions, a scope, a trigger, and connections, and an agent may schedule another when asked or when it fits. See `docs/PRODUCT_BRIEF.md`. This file records the accept-a-card model.
+
 Date: 2026-12-01  
 Status: draft (awaiting user review)  
 Horizon: **after v1** (expands brief “Routines and scheduled prompts; digests”)  

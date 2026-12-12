@@ -1,6 +1,6 @@
 # Chat-proposed note edits — design
 
-> Status: superseded on Dec 9, 2026. A change the person asks for is written by `editNote`. This file records the accept-before-write design.
+> Status: historical slice. The running app still writes a requested edit through `editNote`. As of Dec 12, 2026, chat is one way to ask; `@Noema` in the product direction is any request to the model. See `docs/PRODUCT_BRIEF.md`. This file records the accept-before-write design.
 
 Date: 2026-12-04  
 Status: accepted for this slice  

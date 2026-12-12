@@ -1,5 +1,7 @@
 # Sidebar as the project backbone — design
 
+> Status: superseded on Dec 12, 2026. The sidebar direction is a file tree of notes, chats, and folders, plus a vault link, an inbox popover, and an entry for agents. See `docs/PRODUCT_BRIEF.md`. This file records Direction A, which the running app still uses.
+
 Date: 2026-12-02  
 Status: Approved (Direction A)  
 Source: sidebar backbone conversation; UI SDK as the interaction kernel

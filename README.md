@@ -1,6 +1,8 @@
 # Noema
 
-Personal AI workspace: notes, chats, and **projects** that share context. Monorepo with TanStack Start, Convex, shared shadcn/ui, and a Hono agent server.
+One workspace for notes and chat: a file tree the agent keeps organized, then capture and reminders, then a handoff as Markdown, a PDF, or a file in a repo. Direction: [`docs/PRODUCT_BRIEF.md`](docs/PRODUCT_BRIEF.md).
+
+The running app is behind that direction. Monorepo with TanStack Start, Convex, shared shadcn/ui, and a Hono agent server.
 
 ## What’s in the product (today)
 
@@ -13,7 +15,7 @@ Personal AI workspace: notes, chats, and **projects** that share context. Monore
 | Projects | Named containers with instructions; sidebar list + archived; **project home** tab |
 | Agent | Injects note body and/or project name + instructions into the model call |
 
-Domain glossary: [`CONTEXT.md`](CONTEXT.md). Projects design: [`docs/superpowers/specs/2026-12-01-projects-context-design.md`](docs/superpowers/specs/2026-12-01-projects-context-design.md).
+Domain glossary: [`CONTEXT.md`](CONTEXT.md). Direction: [`docs/PRODUCT_BRIEF.md`](docs/PRODUCT_BRIEF.md).
 
 ## Structure
 

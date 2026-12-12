@@ -1,6 +1,6 @@
 # Noema marketing landing page — design
 
-> Status: superseded. Auth is Clerk, and a signed-in person goes to `/home`. This file records the UI-only pass.
+> Status: superseded. Auth is Clerk, and a signed-in person goes to `/home`. As of Dec 12, 2026, marketing direction is in `DESIGN.md` and `docs/PRODUCT_BRIEF.md` (notes, chat, inbox), not Auto-linking. This file records the UI-only pass.
 
 Date: 2026-11-21  
 Status: approved in conversation; awaiting implementation plan

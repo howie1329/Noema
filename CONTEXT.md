@@ -1,6 +1,8 @@
 # Noema
 
-Noema is a personal AI workspace: the place a person thinks, writes, and gets things done, which gets smarter the more they use it.
+Noema is one workspace for notes and chat. The sidebar is a file tree the agent keeps organized. Capture, reminders, and handing work off as a file sit on that tree.
+
+Direction: [`docs/PRODUCT_BRIEF.md`](docs/PRODUCT_BRIEF.md).
 
 ## Language
 
@@ -9,7 +11,7 @@ The public page where someone who does not yet have an account meets Noema.
 _Avoid_: Landing page, Home, splash
 
 **Home**:
-The in-app place that opens onto the whole workspace.
+The in-app place that opens onto the whole signed-in workspace.
 _Avoid_: Marketing page, dashboard
 
 **Prospective tester**:
@@ -23,7 +25,7 @@ A user-owned document in the workspace with a display title, a Markdown body, an
 _Avoid_: Page, document (unless distinguishing from chat), file
 
 **Note body**:
-The canonical Markdown source for a note’s main content, stored separately from the display title.
+The canonical Markdown source for a note’s main content, stored separately from the display title. A PDF, a download, and a file sent to a repo are exports of this Markdown.
 _Avoid_: Content, plaintext, ProseMirror document, JSON
 
 **Document title**:
@@ -44,79 +46,84 @@ _Avoid_: Message status, chat state
 
 **Note tags**:
 Normalized string labels on a note (lowercase, trimmed, unique).
-_Avoid_: Hash tags in the body, provisional tags (until autofill UI exists)
+_Avoid_: Hash tags in the body
 
 **Note edit**:
-A requested change to the note body from chat or an in-note ask. It is written when `editNote` succeeds. Undo restores the previous body while the note still matches the written body.
-_Avoid_: Ghost block, silent rewrite of a note the person did not ask to change
+One result of an in-note ask or a chat: a requested change to the note body. The running app writes it when `editNote` succeeds. Undo restores the previous body while the note still matches the written body.
+_Avoid_: The only meaning of `@Noema`, ghost block
 
 **In-note ask**:
-A paragraph whose text matches `@noema` or `@ Noema`, in any capitalization, plus a request. Enter keeps a chip in the editor, leaves that line out of the saved note, and writes the requested edit.
-_Avoid_: `@type/name` typed objects, command-bar `@` jump
+A paragraph whose text addresses Noema (`@noema` or `@ Noema`, any capitalization) plus a request. The model reads the request. A reminder becomes an inbox item and the note text stays as written. Research may stay in the note, become a new note, or land in an existing folder. An export produces a file. A request to change the writing is a note edit. Standing behavior lives in the prompt. Enter leaves that line out of the saved note.
+_Avoid_: A hardcoded verb table, `@type/name` typed objects, command-bar `@` jump
 
-**Provisional property**:
-A model-suggested note property (for example type or tags) shown in a muted review state until the person accepts it; unused for context, search, memory, or edges until accepted.
-_Avoid_: Draft field, soft tag (unless distinguishing UI copy)
+## Tree
 
-**Proposal aggressiveness**:
-A global setting that only controls how much Noema auto-proposes on save (volume); it does not allow silent commit.
-_Avoid_: Autopilot, auto-apply level
-
-**Automation note**:
-A normal note (workspace or project) where a person lists recurring workflow intents in prose for the assistant to propose as schedule cards.
-_Avoid_: Zap, recipe, macro (unless UI copy), cron config page
-
-**Automation contract**:
-The accepted schedule/workflow card: when it runs, what tools/sources it may use, and the output plan; runs follow this until the automation note is re-proposed and re-accepted.
-_Avoid_: Live script, autopilot job
-
-## Projects
+**Folder**:
+A directory in the sidebar tree. The agent may create one when filing.
+_Avoid_: Database, notebook
 
 **Project**:
-A user-owned container for one effort, with a display name, optional instructions, and an archived flag.
-_Avoid_: Folder, workspace (when meaning project), team
+A folder in the sidebar tree for one effort. Notes and chats inside it stay separate items.
+_Avoid_: Team, database, a container type distinct from a folder
 
 **Loose note**:
-A note with no project assignment.
-_Avoid_: Unfiled, inbox note (unless UI copy)
+A note that sits outside any folder.
+_Avoid_: Unfiled, inbox item
 
 **Loose chat**:
-A chat with no project assignment.
-_Avoid_: Home chat (home chat is an entry point, not a stored type)
+A chat that sits outside any folder.
+_Avoid_: Home chat (home is an entry point, not a stored type)
+
+**Filing**:
+A pass that runs after a note has been quiet or a chat turn has finished, and only once that item has an embedding. A confident match moves the item and adds an inbox item with undo. A weak match stays put and stays quiet.
+_Avoid_: Delete, merge chats, sort on every keystroke
+
+**Vault**:
+The one library of uploaded files for the account, opened from a sidebar link. Images and PDFs come first. A file added in a chat lives here so another chat or device can use it.
+_Avoid_: A folder in the note tree, per-project vaults, chat-only attachment
+
+## Inbox and agents
+
+**Inbox**:
+A large popover for what is on your plate and what just happened: upcoming reminders, filing moves with undo, research that is ready, and things the agent found interesting. You cycle and clear. It is not its own page.
+_Avoid_: Notification toast, a destination route, the review queue
+
+**Reminder**:
+An upcoming inbox item created from an in-note ask or from capture. The source note stays attached as context. The note text stays as written.
+_Avoid_: A note edit, a calendar event (unless a later connection creates one)
+
+**Agent**:
+A named instruction with a scope, a trigger, and the connections it may use. A person can create one. An agent may schedule another when asked or when it fits. This is later than the foundation.
+_Avoid_: Automation note, accept-card contract, a cron with no instruction
+
+## Chats
 
 **Project home**:
-The main-pane surface for one project: a compact metadata strip (name, instructions), recent notes and chats in that project, and actions to create or attach work.
+The main-pane surface for one project folder: name, instructions, and the notes and chats in that folder.
 _Avoid_: Dashboard, project settings page
 
-**Project tab**:
-A shell tab whose top pane is project home for a specific project.
-_Avoid_: Project page, folder tab
-
 **Project chat**:
-A chat assigned to a project with no note scope (`projectId` set, no `noteId`).
+A chat filed in a project folder with no note scope.
 _Avoid_: Lens, thread
 
-**Note-scoped project chat**:
-A chat assigned to both a note and that note’s project (`noteId` and `projectId` set).
+**Note-scoped chat**:
+A chat tied to a note. In the running app it also carries that note’s project. Once filing exists, the chat is its own tree item and does not silently follow the note.
 _Avoid_: Side panel (the rail is chrome, not the chat type)
-
-**Archived project**:
-A project marked archived; it appears in the sidebar’s archived section, not the main project list, and should not receive new assignments by default.
-_Avoid_: Deleted, trashed project
 
 ## App shell
 
-**Home** (glossary):
-The in-app place that opens onto the whole signed-in workspace—not the same thing as the sidebar tab named Home.
+**Sidebar**:
+The file tree of notes, chats, and folders, plus a vault link, an inbox button, and an entry for agents. The running app still uses the Home, Chats, and Library tabs below. Those tabs are the current shell.
+_Avoid_: Dashboard
 
 **Sidebar Home**:
-The sidebar tab that orients someone in the workspace through recent notes and recent chats.
-_Avoid_: Dashboard, Browse (as a tab rename)
+The current shell tab that lists recent notes and chats, with notes nested under projects.
+_Avoid_: The target sidebar, dashboard
 
 **Sidebar Chats**:
-The sidebar tab that lists the person’s chats.
-_Avoid_: Lens, Ask Noema (the rail panel)
+The current shell tab that lists chats.
+_Avoid_: The target tree, Ask Noema (the rail panel)
 
 **Sidebar Library**:
-The sidebar tab that lists the person’s notes.
-_Avoid_: Files, All documents
+The current shell tab that lists notes.
+_Avoid_: The vault, the target tree

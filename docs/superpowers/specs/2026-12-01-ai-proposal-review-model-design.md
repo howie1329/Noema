@@ -1,6 +1,6 @@
 # AI proposal / review model — design
 
-> Status: superseded on Dec 9, 2026. A change the person asks for is written by `editNote`. This file records the accept-before-write design.
+> Status: superseded. On Dec 9, 2026 a requested edit started writing through `editNote`. On Dec 12, 2026 the product direction moved to `docs/PRODUCT_BRIEF.md`: `@Noema` is model judgment from the prompt, not only an edit. This file records the accept-before-write design.
 
 Date: 2026-12-01  
 Status: draft (awaiting user review)  
