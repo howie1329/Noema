@@ -4,7 +4,13 @@ import { api } from "@convex/_generated/api"
 import type { Doc, Id } from "@convex/_generated/dataModel"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useQuery } from "convex/react"
-import { ChevronRight, FileText, FolderKanban, MoreHorizontal } from "lucide-react"
+import {
+  ChevronRight,
+  FileText,
+  Folder,
+  MessageSquare,
+  MoreHorizontal,
+} from "lucide-react"
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 
 import {
@@ -18,14 +24,17 @@ import {
   type ProjectsTreeRowsChangeDetails,
 } from "@/components/shell/projects-tree-primitive"
 import {
+  anchoredChatKey,
   applyMenuAssign,
+  buildFileTree,
+  chatKey,
   commitTreeMove,
   noteKey,
   parseTreeKey,
   projectKey,
   showAllKey,
-  toTreeRows,
   TREE_CHILD_CAP,
+  type SidebarMoveItem,
   type SidebarMovePatch,
   type TreeRow,
 } from "@/lib/sidebar-project-tree"
@@ -42,6 +51,11 @@ const parts = createParts(projectsTree, {
 
 const rowClassName =
   "flex h-7 w-full items-center gap-1 overflow-hidden rounded-md px-2 text-left text-xs outline-hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground data-moving:opacity-80 [&_svg]:size-3.5 [&_svg]:shrink-0"
+
+type FolderChildren = {
+  notes: Doc<"notes">[]
+  chats: Doc<"chats">[]
+}
 
 function readExpandedProjectIds(): string[] {
   if (typeof window === "undefined") return []
@@ -61,50 +75,59 @@ function rowsSignature(rows: TreeRow[]): string {
   return rows.map((row) => `${row.key}:${row.depth}`).join("|")
 }
 
-function ExpandedProjectNotes({
+function ExpandedFolderChildren({
   projectId,
-  onNotes,
+  onChildren,
 }: {
   projectId: Id<"projects">
-  onNotes: (
+  onChildren: (
     projectId: Id<"projects">,
-    notes: Doc<"notes">[] | undefined,
+    children: FolderChildren | undefined,
   ) => void
 }) {
   const notes = useQuery(api.notes.listByProject, {
     projectId,
     limit: TREE_CHILD_CAP + 1,
   })
+  const chats = useQuery(api.chats.listByProject, {
+    projectId,
+    limit: TREE_CHILD_CAP + 1,
+  })
 
   useEffect(() => {
-    if (notes !== undefined) onNotes(projectId, notes)
-    return () => onNotes(projectId, undefined)
-  }, [notes, onNotes, projectId])
+    if (notes === undefined || chats === undefined) {
+      onChildren(projectId, undefined)
+      return
+    }
+    onChildren(projectId, { notes, chats })
+    return () => onChildren(projectId, undefined)
+  }, [chats, notes, onChildren, projectId])
 
   return null
 }
 
-function NoteMoveMenu({
-  noteId,
+function ItemMoveMenu({
+  item,
+  label,
   fromProjectId,
   projects,
   rows,
-  onMoveNote,
+  onMove,
 }: {
-  noteId: Id<"notes">
-  fromProjectId: Id<"projects">
+  item: SidebarMoveItem
+  label: string
+  fromProjectId: string | null
   projects: Doc<"projects">[]
   rows: TreeRow[]
-  onMoveNote: (patch: SidebarMovePatch) => Promise<void>
+  onMove: (patch: SidebarMovePatch) => Promise<void>
 }) {
-  const destinations = projects.filter(
-    (project) => project._id !== fromProjectId,
-  )
+  const destinations = projects.filter((project) => project._id !== fromProjectId)
+  if (!fromProjectId && destinations.length === 0) return null
 
   function moveTo(projectId: string | null) {
-    const patch = applyMenuAssign(noteId, projectId, rows)
-    void onMoveNote(patch).catch((error) => {
-      toastConvexError("Couldn't move note", error)
+    const patch = applyMenuAssign(item, projectId, rows)
+    void onMove(patch).catch((error) => {
+      toastConvexError("Couldn't move item", error)
     })
   }
 
@@ -115,7 +138,7 @@ function NoteMoveMenu({
           <button
             type="button"
             className="ml-auto size-5 shrink-0 rounded-sm text-muted-foreground opacity-100 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
-            aria-label="Move note"
+            aria-label={`Move ${label}`}
             onPointerDown={(event) => {
               event.stopPropagation()
             }}
@@ -126,15 +149,17 @@ function NoteMoveMenu({
         <MoreHorizontal className="size-3.5" />
       </DropdownMenuTrigger>
       <ShellDropdownMenuContent align="end" side="bottom" sideOffset={4}>
-        <ShellDropdownMenuItem onClick={() => moveTo(null)}>
-          Loose
-        </ShellDropdownMenuItem>
+        {fromProjectId ? (
+          <ShellDropdownMenuItem onClick={() => moveTo(null)}>
+            Loose
+          </ShellDropdownMenuItem>
+        ) : null}
         {destinations.map((project) => (
           <ShellDropdownMenuItem
             key={project._id}
             onClick={() => moveTo(project._id)}
           >
-            {project.name.trim() || "Untitled project"}
+            {project.name.trim() || "Untitled folder"}
           </ShellDropdownMenuItem>
         ))}
       </ShellDropdownMenuContent>
@@ -142,40 +167,44 @@ function NoteMoveMenu({
   )
 }
 
-export function ProjectsTree({
+export function FileTree({
   projects,
   focusedProjectId,
   focusedNoteId,
-  focusedNoteProjectId,
+  focusedChatId,
   onSelectProject,
   onSelectNote,
-  onMoveNote,
+  onSelectChat,
+  onMove,
 }: {
   projects: Doc<"projects">[]
   focusedProjectId: Id<"projects"> | null
   focusedNoteId: Id<"notes"> | null
-  focusedNoteProjectId?: Id<"projects">
+  focusedChatId: Id<"chats"> | null
   onSelectProject: (projectId: Id<"projects">) => void
   onSelectNote: (noteId: Id<"notes">) => void
-  onMoveNote?: (patch: SidebarMovePatch) => Promise<void>
+  onSelectChat: (chatId: Id<"chats">) => void
+  onMove?: (patch: SidebarMovePatch) => Promise<void>
 }) {
   const countRows = useQuery(api.notes.countsByProject, {})
+  const looseNotes = useQuery(api.notes.listLoose, { limit: 50 })
+  const looseChats = useQuery(api.chats.listLoose, { limit: 50 })
   const [expandedIds, setExpandedIds] = useState<string[]>(readExpandedProjectIds)
-  const [notesByProject, setNotesByProject] = useState<
-    Partial<Record<string, Doc<"notes">[]>>
+  const [childrenByProject, setChildrenByProject] = useState<
+    Partial<Record<string, FolderChildren>>
   >({})
   const [draftRows, setDraftRows] = useState<TreeRow[] | null>(null)
 
-  const onNotes = useCallback(
-    (projectId: Id<"projects">, notes: Doc<"notes">[] | undefined) => {
-      setNotesByProject((prev) => {
-        if (notes === undefined) {
+  const onChildren = useCallback(
+    (projectId: Id<"projects">, children: FolderChildren | undefined) => {
+      setChildrenByProject((prev) => {
+        if (children === undefined) {
           if (!(projectId in prev)) return prev
           const next = { ...prev }
           delete next[projectId]
           return next
         }
-        return { ...prev, [projectId]: notes }
+        return { ...prev, [projectId]: children }
       })
     },
     [],
@@ -200,14 +229,35 @@ export function ProjectsTree({
     return map
   }, [countRows])
 
+  const notesByProject = useMemo(() => {
+    const map: Partial<Record<string, Doc<"notes">[]>> = {}
+    for (const [projectId, children] of Object.entries(childrenByProject)) {
+      if (!children) continue
+      map[projectId] = children.notes
+    }
+    return map
+  }, [childrenByProject])
+
+  const chatsByProject = useMemo(() => {
+    const map: Partial<Record<string, Doc<"chats">[]>> = {}
+    for (const [projectId, children] of Object.entries(childrenByProject)) {
+      if (!children) continue
+      map[projectId] = children.chats
+    }
+    return map
+  }, [childrenByProject])
+
   const queryRows = useMemo(
     () =>
-      toTreeRows({
+      buildFileTree({
         projects,
+        looseNotes: looseNotes ?? [],
+        looseChats: looseChats ?? [],
         notesByProject,
+        chatsByProject,
         counts,
       }),
-    [counts, notesByProject, projects],
+    [chatsByProject, counts, looseChats, looseNotes, notesByProject, projects],
   )
 
   useEffect(() => {
@@ -219,18 +269,51 @@ export function ProjectsTree({
 
   const rows = draftRows ?? queryRows
   const expandedKeys = expandedIds.map((id) => projectKey(id))
-  const focusProjectId = focusedProjectId ?? focusedNoteProjectId ?? null
-  const selectedKey = focusedProjectId
-    ? projectKey(focusedProjectId)
+
+  const chatKeyById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const chat of looseChats ?? []) {
+      map.set(
+        chat._id,
+        chat.noteId ? anchoredChatKey(chat.noteId, chat._id) : chatKey(chat._id),
+      )
+    }
+    for (const chats of Object.values(chatsByProject)) {
+      if (!chats) continue
+      for (const chat of chats) {
+        map.set(
+          chat._id,
+          chat.noteId
+            ? anchoredChatKey(chat.noteId, chat._id)
+            : chatKey(chat._id),
+        )
+      }
+    }
+    return map
+  }, [chatsByProject, looseChats])
+
+  const selectedKey = focusedChatId
+    ? (chatKeyById.get(focusedChatId) ?? chatKey(focusedChatId))
     : focusedNoteId
       ? noteKey(focusedNoteId)
-      : null
+      : focusedProjectId
+        ? projectKey(focusedProjectId)
+        : null
 
   const labels = useMemo(() => {
     const map: Record<string, string> = {}
     for (const project of projects) {
-      map[projectKey(project._id)] = project.name.trim() || "Untitled project"
+      map[projectKey(project._id)] = project.name.trim() || "Untitled folder"
       map[showAllKey(project._id)] = "Show all"
+    }
+    for (const note of looseNotes ?? []) {
+      map[noteKey(note._id)] = note.title.trim() || "Untitled"
+    }
+    for (const chat of looseChats ?? []) {
+      const key = chat.noteId
+        ? anchoredChatKey(chat.noteId, chat._id)
+        : chatKey(chat._id)
+      map[key] = chat.title.trim() || "Untitled chat"
     }
     for (const notes of Object.values(notesByProject)) {
       if (!notes) continue
@@ -238,27 +321,17 @@ export function ProjectsTree({
         map[noteKey(note._id)] = note.title.trim() || "Untitled"
       }
     }
-    return map
-  }, [notesByProject, projects])
-
-  const noteById = useMemo(() => {
-    const map: Partial<Record<string, Doc<"notes">>> = {}
-    for (const notes of Object.values(notesByProject)) {
-      if (!notes) continue
-      for (const note of notes) {
-        map[note._id] = note
+    for (const chats of Object.values(chatsByProject)) {
+      if (!chats) continue
+      for (const chat of chats) {
+        const key = chat.noteId
+          ? anchoredChatKey(chat.noteId, chat._id)
+          : chatKey(chat._id)
+        map[key] = chat.title.trim() || "Untitled chat"
       }
     }
     return map
-  }, [notesByProject])
-
-  const projectById = useMemo(() => {
-    const map: Record<string, Doc<"projects">> = {}
-    for (const project of projects) {
-      map[project._id] = project
-    }
-    return map
-  }, [projects])
+  }, [chatsByProject, looseChats, looseNotes, notesByProject, projects])
 
   function handleRowsChange(
     nextRows: TreeRow[],
@@ -281,10 +354,10 @@ export function ProjectsTree({
         ids.includes(projectId) ? ids : [...ids, projectId],
       )
     }
-    if (!onMoveNote) return
-    void onMoveNote(committed.patch).catch((error) => {
+    if (!onMove) return
+    void onMove(committed.patch).catch((error) => {
       setDraftRows(null)
-      toastConvexError("Couldn't move note", error)
+      toastConvexError("Couldn't move item", error)
     })
   }
 
@@ -295,33 +368,41 @@ export function ProjectsTree({
       onSelectProject(parsed.id as Id<"projects">)
       return
     }
-    onSelectNote(parsed.id as Id<"notes">)
+    if (parsed.kind === "note") {
+      onSelectNote(parsed.id as Id<"notes">)
+      return
+    }
+    onSelectChat(parsed.id as Id<"chats">)
   }
 
   return (
     <>
       {expandedIds.map((projectId) => (
-        <ExpandedProjectNotes
+        <ExpandedFolderChildren
           key={projectId}
           projectId={projectId as Id<"projects">}
-          onNotes={onNotes}
+          onChildren={onChildren}
         />
       ))}
+      {looseNotes !== undefined &&
+      looseChats !== undefined &&
+      rows.length === 0 ? (
+        <p className="px-2 py-1.5 text-xs text-muted-foreground">
+          Nothing here yet. Use + to add a note, chat, or folder.
+        </p>
+      ) : null}
       <parts.Root
-        aria-label="Projects"
+        aria-label="Workspace"
         className="flex flex-col gap-0.5"
         rows={rows}
         onRowsChange={handleRowsChange}
         expandedKeys={expandedKeys}
         onExpandedKeysChange={(keys) => {
           setExpandedIds(
-            keys
-              .map((key) => parseTreeKey(key))
-              .filter(
-                (parsed): parsed is { kind: "project"; id: string } =>
-                  parsed?.kind === "project",
-              )
-              .map((parsed) => parsed.id),
+            keys.flatMap((key) => {
+              const parsed = parseTreeKey(key)
+              return parsed?.kind === "project" ? [parsed.id] : []
+            }),
           )
         }}
         selectedKey={selectedKey ?? ""}
@@ -331,27 +412,24 @@ export function ProjectsTree({
         {rows.map((row) => {
           const parsed = parseTreeKey(row.key)
           if (!parsed) return null
-          const dimmed =
-            focusProjectId !== null &&
-            ((parsed.kind === "project" && parsed.id !== focusProjectId) ||
-              (parsed.kind !== "project" &&
-                parentProjectIdOf(row.key, rows) !== focusProjectId))
+          const indent = row.depth > 0
 
           if (parsed.kind === "project") {
-            const project = projectById[parsed.id]
+            const project = projects.find((item) => item._id === parsed.id)
+            if (!project) return null
             const count = counts[parsed.id] ?? 0
             const expanded = expandedIds.includes(parsed.id)
-            const childNotes = notesByProject[parsed.id]
-            const loaded = childNotes !== undefined
+            const children = childrenByProject[parsed.id]
+            const loaded = children !== undefined
+            const empty =
+              loaded &&
+              children.notes.length === 0 &&
+              children.chats.length === 0
             return (
               <Fragment key={row.key}>
                 <parts.Row
                   value={row.key}
-                  className={cn(
-                    rowClassName,
-                    "group",
-                    dimmed && "opacity-50",
-                  )}
+                  className={cn(rowClassName, "group")}
                 >
                   <parts.Indicator
                     value={row.key}
@@ -365,12 +443,12 @@ export function ProjectsTree({
                       aria-hidden
                     />
                   </parts.Indicator>
-                  <FolderKanban />
+                  <Folder />
                   <span className="min-w-0 flex-1 truncate">
-                    {project.name.trim() || "Untitled project"}
+                    {project.name.trim() || "Untitled folder"}
                   </span>
                   {count > 0 ? (
-                    <span className="tabular-nums text-[10px] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground tabular-nums">
                       {count}
                     </span>
                   ) : null}
@@ -380,9 +458,9 @@ export function ProjectsTree({
                     Loading…
                   </p>
                 ) : null}
-                {expanded && loaded && childNotes.length === 0 ? (
+                {expanded && empty ? (
                   <p className="px-2 py-1 ps-8 text-xs text-muted-foreground">
-                    No notes yet
+                    Empty
                   </p>
                 ) : null}
               </Fragment>
@@ -394,40 +472,40 @@ export function ProjectsTree({
               <parts.Row
                 key={row.key}
                 value={row.key}
-                className={cn(
-                  rowClassName,
-                  "ps-8 text-muted-foreground",
-                  dimmed && "opacity-50",
-                )}
+                className={cn(rowClassName, "ps-8 text-muted-foreground")}
               >
                 <span className="min-w-0 flex-1 truncate">Show all</span>
               </parts.Row>
             )
           }
 
-          const note = noteById[parsed.id]
+          const label = labels[row.key] ?? "Untitled"
           const parentId = parentProjectIdOf(row.key, rows)
+          const movable =
+            parsed.kind === "note" || parsed.kind === "chat"
+          const moveItem: SidebarMoveItem | null =
+            parsed.kind === "note"
+              ? { kind: "note", noteId: parsed.id }
+              : parsed.kind === "chat"
+                ? { kind: "chat", chatId: parsed.id }
+                : null
+
           return (
             <parts.Row
               key={row.key}
               value={row.key}
-              className={cn(
-                rowClassName,
-                "group ps-8",
-                dimmed && "opacity-50",
-              )}
+              className={cn(rowClassName, "group", indent && "ps-8")}
             >
-              <FileText />
-              <span className="min-w-0 flex-1 truncate">
-                {(note?.title ?? "").trim() || "Untitled"}
-              </span>
-              {parentId && onMoveNote ? (
-                <NoteMoveMenu
-                  noteId={parsed.id as Id<"notes">}
-                  fromProjectId={parentId as Id<"projects">}
+              {parsed.kind === "note" ? <FileText /> : <MessageSquare />}
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+              {movable && moveItem && onMove ? (
+                <ItemMoveMenu
+                  item={moveItem}
+                  label={label}
+                  fromProjectId={parentId}
                   projects={projects}
                   rows={rows}
-                  onMoveNote={onMoveNote}
+                  onMove={onMove}
                 />
               ) : null}
             </parts.Row>

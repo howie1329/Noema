@@ -27,7 +27,6 @@ import { ChatProjectControl } from "@/components/shell/chat-project-control"
 import { ChatView } from "@/components/shell/chat-view"
 import { DraftNoteEditor } from "@/components/shell/draft-note-editor"
 import { ProjectHome } from "@/components/shell/project-home"
-import { NotesLibraryEmpty } from "@/components/shell/notes-library-empty"
 import { WorkspaceMainEmpty } from "@/components/shell/workspace-main-empty"
 import {
   NoteEditor,
@@ -38,7 +37,7 @@ import type { DraftTabController } from "@/lib/draft-note"
 import type { QuietSaveView } from "@/lib/quiet-save-status"
 import { draftChatTabTitle, isDraftChatId } from "@/lib/draft-chat"
 import { isDraftNoteId } from "@/lib/draft-note"
-import type { OpenTab, ShellMode } from "@/lib/shell-fixtures"
+import type { OpenTab } from "@/lib/shell-fixtures"
 import type { MutableRefObject } from "react"
 
 type MainAreaProps = {
@@ -60,9 +59,6 @@ type MainAreaProps = {
   projectNameById: Record<string, string>
   activeProjects: Doc<"projects">[]
   chatsById: Record<Id<"chats">, Doc<"chats">>
-  shellMode: ShellMode
-  notesLoading: boolean
-  notesEmpty: boolean
   onSelectTab: (itemId: string) => void
   onCloseTab: (itemId: string) => void | Promise<void>
   registerTabController: (
@@ -170,9 +166,6 @@ export function MainArea({
   projectNameById,
   activeProjects,
   chatsById,
-  shellMode,
-  notesLoading,
-  notesEmpty,
   onSelectTab,
   onCloseTab,
   registerTabController,
@@ -201,21 +194,6 @@ export function MainArea({
   const canDeleteChat = Boolean(focusedChatId) && !deleteChatPending
   const moreMenuEnabled = canDeleteNote || canDeleteChat
   const activeChatThreadId = focusedDraftChatId ?? focusedChatId
-
-  const showLibraryLoadingMain =
-    shellMode === "library" &&
-    notesLoading &&
-    !focusedNoteId &&
-    !focusedDraftId &&
-    !focusedDraftChatId &&
-    !focusedId
-  const showLibraryEmptyMain =
-    shellMode === "library" &&
-    notesEmpty &&
-    !focusedNoteId &&
-    !focusedDraftId &&
-    !focusedDraftChatId &&
-    !focusedId
 
   const [noteSaveStatus, setNoteSaveStatus] = useState<NoteSaveStatus | null>(
     null,
@@ -327,7 +305,7 @@ export function MainArea({
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-2">
-          {focusedChatId && focusedChat && !focusedDraftChatId ? (
+          {focusedChatId && focusedChat && !focusedChat.noteId && !focusedDraftChatId ? (
             <div className="hidden w-[10rem] sm:block">
               <ChatProjectControl
                 chat={focusedChat}
@@ -453,15 +431,6 @@ export function MainArea({
             initialAiTitleAttempted={
               noteTitleMetaRef.current.get(focusedNoteId)?.aiTitleAttempted
             }
-          />
-        ) : showLibraryLoadingMain ? (
-          <NotesLibraryEmpty variant="main" state="loading" />
-        ) : showLibraryEmptyMain ? (
-          <NotesLibraryEmpty
-            variant="main"
-            state="empty"
-            onCreateNote={onCreateNote}
-            createNotePending={createNotePending}
           />
         ) : focusedProjectId && focusedProject ? (
           <ProjectHome

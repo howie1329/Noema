@@ -3,7 +3,7 @@ import { AlertCircle, Loader2 } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
-export type SidebarListKind = "notes" | "chats" | "home-notes" | "home-chats"
+export type SidebarListKind = "notes" | "chats"
 
 type SidebarListStatusProps = {
   state: "loading" | "empty" | "error" | "signed-out"
@@ -15,8 +15,6 @@ type SidebarListStatusProps = {
 const LOADING_LABEL: Record<SidebarListKind, string> = {
   notes: "Loading notes…",
   chats: "Loading chats…",
-  "home-notes": "Loading notes…",
-  "home-chats": "Loading chats…",
 }
 
 const EMPTY_COPY: Record<
@@ -25,19 +23,11 @@ const EMPTY_COPY: Record<
 > = {
   notes: {
     title: "No notes yet",
-    description: "Use + → New Note to add one.",
+    description: "Use + to add a note.",
   },
   chats: {
     title: "No chats yet",
-    description: "Use + → New Chat to start one.",
-  },
-  "home-notes": {
-    title: "No notes yet",
-    description: "Use + → New Note to add one.",
-  },
-  "home-chats": {
-    title: "No chats yet",
-    description: "Use + → New Chat to start one.",
+    description: "Use + to add a chat.",
   },
 }
 
