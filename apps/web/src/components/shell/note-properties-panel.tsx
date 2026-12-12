@@ -35,6 +35,7 @@ import {
 import { Separator } from "@workspace/ui/components/separator"
 import { ProjectSelect } from "@/components/shell/project-select"
 import { useWorkspaceProjects } from "@/hooks/use-workspace-projects"
+import { notePropertySummary } from "@/lib/note-property-summary"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -87,7 +88,7 @@ type NotePropertiesPanelProps = {
 
 export function NotePropertiesPanel({ note, noteId }: NotePropertiesPanelProps) {
   const updateNote = useMutation(api.notes.update)
-  const { projects } = useWorkspaceProjects()
+  const { projects, projectNameById } = useWorkspaceProjects()
   const [typeDraft, setTypeDraft] = useState(note.type ?? "")
   const [tagInput, setTagInput] = useState("")
   const typeFocusedRef = useRef(false)
@@ -98,12 +99,12 @@ export function NotePropertiesPanel({ note, noteId }: NotePropertiesPanelProps) 
 
   const projectId = useId()
 
-  const hasAnyProperty = Boolean(
-    note.projectId ||
-      note.type ||
-      note.status ||
-      (note.tags && note.tags.length > 0),
-  )
+  const summary = notePropertySummary({
+    projectName: note.projectId ? projectNameById[note.projectId] : null,
+    type: note.type,
+    status: note.status,
+    tags: note.tags,
+  })
 
   useEffect(() => {
     if (!typeFocusedRef.current) {
@@ -190,18 +191,24 @@ export function NotePropertiesPanel({ note, noteId }: NotePropertiesPanelProps) 
   return (
     <Collapsible
       key={noteId}
-      defaultOpen={hasAnyProperty}
-      className="mt-3 shrink-0 font-sans"
+      defaultOpen={false}
+      className="mt-8 shrink-0 font-sans"
     >
       <CollapsibleTrigger
         className={cn(
-          "flex w-full items-center gap-1 text-left text-xs font-medium text-muted-foreground",
+          "flex w-full min-w-0 items-center gap-1 text-left text-xs font-medium text-muted-foreground",
           "hover:text-foreground",
           "[&[data-panel-open]_svg.chevron]:rotate-90",
+          "[&[data-panel-open]_.property-summary]:hidden",
         )}
       >
         <ChevronRight className="chevron size-3.5 shrink-0 transition-transform" />
-        Properties
+        <span className="shrink-0">Properties</span>
+        {summary ? (
+          <span className="property-summary min-w-0 truncate font-normal">
+            · {summary}
+          </span>
+        ) : null}
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="mt-2 flex flex-col gap-2.5 rounded-md border border-border/80 bg-muted/20 px-3 py-2.5">

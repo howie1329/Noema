@@ -9,7 +9,7 @@ import {
   Trash2,
   X,
 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -33,7 +33,9 @@ import {
   NoteEditor,
   type NoteSaveStatus,
 } from "@/components/shell/note-editor"
+import { useQuietSaveView } from "@/hooks/use-quiet-save-view"
 import type { DraftTabController } from "@/lib/draft-note"
+import type { QuietSaveView } from "@/lib/quiet-save-status"
 import { draftChatTabTitle, isDraftChatId } from "@/lib/draft-chat"
 import { isDraftNoteId } from "@/lib/draft-note"
 import type { OpenTab, ShellMode } from "@/lib/shell-fixtures"
@@ -122,6 +124,33 @@ function isNoteTabItem(
   return itemId in noteTitleById || isDraftNoteId(itemId)
 }
 
+function NoteTabSaveMark({ view }: { view: QuietSaveView }) {
+  if (view === "hidden") return null
+  if (view === "saving") {
+    return (
+      <span
+        role="status"
+        className="size-1.5 shrink-0 rounded-full bg-amber-500"
+        aria-label="Saving"
+      />
+    )
+  }
+  if (view === "saved") {
+    return (
+      <span role="status" className="shrink-0 font-normal text-muted-foreground">
+        Saved
+      </span>
+    )
+  }
+  return (
+    <span
+      role="status"
+      className="size-1.5 shrink-0 rounded-full bg-destructive"
+      aria-label="Couldn't save"
+    />
+  )
+}
+
 export function MainArea({
   sidebarOpen,
   onExpandSidebar,
@@ -191,12 +220,15 @@ export function MainArea({
   const [noteSaveStatus, setNoteSaveStatus] = useState<NoteSaveStatus | null>(
     null,
   )
-
-  useEffect(() => {
-    if (!focusedNoteId) {
-      setNoteSaveStatus(null)
-    }
-  }, [focusedNoteId])
+  const noteFocusKey = focusedNoteId ?? focusedDraftId ?? ""
+  const [noteFocusTracked, setNoteFocusTracked] = useState(noteFocusKey)
+  if (noteFocusTracked !== noteFocusKey) {
+    setNoteFocusTracked(noteFocusKey)
+    setNoteSaveStatus(null)
+  }
+  const quietSaveView = useQuietSaveView(
+    noteFocusKey ? noteSaveStatus : null,
+  )
 
   return (
     <div className="flex h-full min-h-0 flex-col text-xs">
@@ -243,30 +275,25 @@ export function MainArea({
                   projectNameById,
                 )
                 const isActive = tab.itemId === focusedId
-                const canClose = true
                 const isNoteTab = isNoteTabItem(tab.itemId, noteTitleById)
-                const tabIsSaving =
+                const showNoteSave =
                   isActive &&
                   isNoteTab &&
                   tab.itemId === focusedId &&
-                  Boolean(focusedNoteId) &&
-                  noteSaveStatus === "saving"
+                  Boolean(focusedNoteId || focusedDraftId)
 
                 return (
                   <div
                     key={tab.id}
                     className={cn(
-                      "group relative flex h-7 max-w-[10rem] shrink-0 items-center gap-1.5 border px-2.5 text-[11px]",
+                      "group relative flex h-7 max-w-[12rem] shrink-0 items-center gap-1.5 border px-2.5 text-[11px]",
                       isActive
                         ? "-mb-px rounded-t-md border-border/80 border-b-background bg-background font-medium text-foreground shadow-[inset_0_-2px_0_0_hsl(var(--foreground)/0.85)]"
                         : "rounded-md border-transparent text-muted-foreground hover:bg-muted/35 hover:text-foreground",
                     )}
                   >
-                    {tabIsSaving ? (
-                      <span
-                        className="size-1.5 shrink-0 rounded-full bg-amber-500"
-                        aria-label="Saving"
-                      />
+                    {showNoteSave ? (
+                      <NoteTabSaveMark view={quietSaveView} />
                     ) : null}
                     <button
                       type="button"
@@ -275,24 +302,22 @@ export function MainArea({
                     >
                       {title}
                     </button>
-                    {canClose ? (
-                      <button
-                        type="button"
-                        className={cn(
-                          "rounded p-0.5 hover:bg-muted",
-                          isActive
-                            ? "opacity-60"
-                            : "opacity-0 group-hover:opacity-60",
-                        )}
-                        aria-label={`Close ${title}`}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          void onCloseTab(tab.itemId)
-                        }}
-                      >
-                        <X className="size-2.5" />
-                      </button>
-                    ) : null}
+                    <button
+                      type="button"
+                      className={cn(
+                        "rounded p-0.5 hover:bg-muted",
+                        isActive
+                          ? "opacity-60"
+                          : "opacity-0 group-hover:opacity-60",
+                      )}
+                      aria-label={`Close ${title}`}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        void onCloseTab(tab.itemId)
+                      }}
+                    >
+                      <X className="size-2.5" />
+                    </button>
                   </div>
                 )
               })}

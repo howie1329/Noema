@@ -5,19 +5,23 @@ import type { Editor } from "@tiptap/react"
 import { EditorContent, useEditor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
 import { useConvexAuth } from "convex/react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { BlockGutter } from "@/components/shell/editor/block-gutter"
 import { SlashCommand } from "@/components/shell/editor/slash-command-extension"
+import {
+  NotePageFooter,
+  NoteSaveError,
+  noteTitleInputClassName,
+} from "@/components/shell/note-page-chrome"
 import type { DraftTabController } from "@/lib/draft-note"
 import { NOTE_EDITOR_COLUMN_CLASS } from "@/lib/content-layout"
-import { countWords, formatEditedAgo } from "@/lib/note-meta"
+import { countWords } from "@/lib/note-meta"
+import type { NoteSaveStatus } from "@/lib/quiet-save-status"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
-
-import type { NoteSaveStatus } from "@/components/shell/note-editor"
 
 import "./note-editor.css"
 
@@ -60,7 +64,6 @@ export function DraftNoteEditor({
   const titleRef = useRef(title)
   const editorRef = useRef<Editor | null>(null)
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [lastEditedAt, setLastEditedAt] = useState(Date.now())
   const [wordCount, setWordCount] = useState(0)
   const [saveUiStatus, setSaveUiStatus] = useState<NoteSaveStatus>("saved")
 
@@ -109,7 +112,7 @@ export function DraftNoteEditor({
       reportSaveStatus("saved")
     } catch (error) {
       toastConvexError("Couldn't save note", error)
-      reportSaveStatus("saving")
+      reportSaveStatus("error")
     } finally {
       promotingRef.current = false
     }
@@ -124,7 +127,6 @@ export function DraftNoteEditor({
   }, [tryPromote])
 
   const scheduleSave = useCallback(() => {
-    setLastEditedAt(Date.now())
     reportSaveStatus("saving")
     syncDraftFields()
     if (debounceTimer.current) {
@@ -193,12 +195,6 @@ export function DraftNoteEditor({
     }
   }, [])
 
-  const editedLabel = useMemo(
-    () => formatEditedAgo(lastEditedAt),
-    [lastEditedAt],
-  )
-  const wordLabel = wordCount === 1 ? "1 word" : `${wordCount} words`
-
   if (!editor) {
     return (
       <ScrollArea className={cn("note-editor-scroll h-full min-h-0 flex-1", className)}>
@@ -215,6 +211,9 @@ export function DraftNoteEditor({
           NOTE_EDITOR_COLUMN_CLASS,
         )}
       >
+        {saveUiStatus === "error" ? (
+          <NoteSaveError onRetry={() => void flushSave()} />
+        ) : null}
         <input
           type="text"
           value={title}
@@ -231,26 +230,11 @@ export function DraftNoteEditor({
           }}
           onBlur={() => void flushSave()}
           placeholder="Untitled"
-          className={cn(
-            "prose-noema-heading shrink-0 w-full border-0 bg-transparent p-0 text-[1.875rem] leading-[1.2] text-foreground outline-none",
-            "placeholder:text-muted-foreground/60",
-            "rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-          )}
+          className={noteTitleInputClassName}
           aria-label="Note title"
         />
-        <p
-          className="mt-2.5 font-sans text-xs leading-relaxed text-muted-foreground"
-          aria-live="polite"
-        >
-          <span>
-            Edited {editedLabel} · {wordLabel}
-          </span>
-          {saveUiStatus === "saving" ? (
-            <span className="text-muted-foreground/90"> · Saving…</span>
-          ) : null}
-        </p>
         <div
-          className="note-editor-surface mt-5"
+          className="note-editor-surface mt-4"
           onMouseDown={(event) => {
             if (event.target !== event.currentTarget) return
             if (event.button !== 0) return
@@ -261,6 +245,7 @@ export function DraftNoteEditor({
           <BlockGutter editor={editor} />
           <EditorContent editor={editor} className="note-editor-content" />
         </div>
+        <NotePageFooter wordCount={wordCount} />
       </article>
     </ScrollArea>
   )
