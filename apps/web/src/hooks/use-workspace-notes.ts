@@ -2,6 +2,7 @@ import { api } from "@convex/_generated/api"
 import type { Doc, Id } from "@convex/_generated/dataModel"
 import { useConvexAuth, useQuery } from "convex/react"
 import { useMemo } from "react"
+import { useSearchItems } from "./use-search-items"
 
 const NOTES_PAGE = { numItems: 100, cursor: null } as const
 
@@ -15,9 +16,16 @@ export function useWorkspaceNotes() {
     isAuthenticated ? { paginationOpts: NOTES_PAGE } : "skip",
   )
 
-  const notes = listResult?.page ?? []
-  const isLoading =
-    authLoading || (isAuthenticated && listResult === undefined)
+  const {
+    items: notes,
+    extra,
+    include,
+    retain,
+  } = useSearchItems(listResult?.page, (id) => ({
+    query: api.notes.get,
+    args: { noteId: id },
+  }))
+  const isLoading = authLoading || (isAuthenticated && listResult === undefined)
 
   const notesById = useMemo(() => {
     const map: Record<Id<"notes">, Doc<"notes">> = {}
@@ -36,6 +44,9 @@ export function useWorkspaceNotes() {
   }, [notes])
 
   return {
+    extra,
+    include,
+    retain,
     notes,
     notesById,
     noteTitleById,
