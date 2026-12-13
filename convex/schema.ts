@@ -43,6 +43,7 @@ export default defineSchema({
     sidebarOrder: v.optional(v.number()),
     updatedAt: v.number(),
   })
+    .searchIndex("search_name", { searchField: "name", filterFields: ["userId"] })
     .index("by_userId", ["userId"])
     .index("by_userId_and_archived_and_updatedAt", [
       "userId",
@@ -60,6 +61,8 @@ export default defineSchema({
     sidebarOrder: v.optional(v.number()),
     updatedAt: v.number(),
   })
+    .searchIndex("search_title", { searchField: "title", filterFields: ["userId"] })
+    .searchIndex("search_body", { searchField: "body", filterFields: ["userId"] })
     .index("by_userId", ["userId"])
     .index("by_userId_and_updatedAt", ["userId", "updatedAt"])
     .index("by_projectId_and_updatedAt", ["projectId", "updatedAt"]),
@@ -73,6 +76,7 @@ export default defineSchema({
     sidebarOrder: v.optional(v.number()),
     updatedAt: v.number(),
   })
+    .searchIndex("search_title", { searchField: "title", filterFields: ["userId"] })
     .index("by_userId", ["userId"])
     .index("by_userId_and_updatedAt", ["userId", "updatedAt"])
     .index("by_noteId_and_updatedAt", ["noteId", "updatedAt"])
@@ -85,12 +89,14 @@ export default defineSchema({
     role: messageRole,
     /** Opaque `UIMessage.parts` for AI SDK round-trip. */
     parts: v.array(v.any()),
+    searchText: v.optional(v.string()),
     metadata: v.optional(v.any()),
     status: messageStatus,
     modelId: v.optional(v.string()),
     errorText: v.optional(v.string()),
     updatedAt: v.number(),
   })
+    .searchIndex("search_text", { searchField: "searchText", filterFields: ["userId"] })
     .index("by_chatId", ["chatId"])
     .index("by_chatId_and_uiId", ["chatId", "uiId"]),
   noteEditProposals: defineTable({

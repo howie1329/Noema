@@ -2,11 +2,9 @@ import { v } from "convex/values"
 
 import type { Doc } from "./_generated/dataModel"
 import type { MutationCtx, QueryCtx } from "./_generated/server"
-import { mutation, query } from "./_generated/server"
-import {
-  getCurrentUserIfExists,
-  requireCurrentUser,
-} from "./lib/auth"
+import { internal } from "./_generated/api"
+import { internalMutation, mutation, query } from "./_generated/server"
+import { getCurrentUserIfExists, requireCurrentUser } from "./lib/auth"
 
 const messageRole = v.union(
   v.literal("system"),
@@ -28,6 +26,7 @@ const messageDoc = v.object({
   uiId: v.string(),
   role: messageRole,
   parts: v.array(v.any()),
+  searchText: v.optional(v.string()),
   metadata: v.optional(v.any()),
   status: messageStatus,
   modelId: v.optional(v.string()),
@@ -104,6 +103,7 @@ export const upsert = mutation({
       await ctx.db.patch(existing._id, {
         role: args.role,
         parts: args.parts,
+        searchText: visibleText(args),
         metadata: args.metadata,
         status: args.status,
         modelId: args.modelId,
@@ -120,6 +120,7 @@ export const upsert = mutation({
       uiId: args.uiId,
       role: args.role,
       parts: args.parts,
+      searchText: visibleText(args),
       metadata: args.metadata,
       status: args.status,
       modelId: args.modelId,
@@ -181,8 +182,48 @@ export const updateByUiId = mutation({
       patch.errorText = args.errorText
     }
 
-    await ctx.db.patch(existing._id, patch)
+    await ctx.db.patch(existing._id, {
+      ...patch,
+      searchText: visibleText({ ...existing, ...patch }),
+    })
     await ctx.db.patch(args.chatId, { updatedAt: now })
+    return null
+  },
+})
+
+function visibleText(
+  message: Pick<Doc<"messages">, "role" | "status" | "parts">,
+) {
+  if (message.status !== "done" || message.role === "system") return undefined
+  return (
+    message.parts
+      .filter((part) => part?.type === "text" && typeof part.text === "string")
+      .map((part) => part.text)
+      .join("\n")
+      .trim() || undefined
+  )
+}
+
+export const backfillSearchText = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, { cursor }) => {
+    const batch = await ctx.db.query("messages").paginate({
+      cursor: cursor ?? null,
+      numItems: 50,
+      maximumBytesRead: 4_000_000,
+    })
+    for (const message of batch.page) {
+      const searchText = visibleText(message)
+      if (searchText !== message.searchText) {
+        await ctx.db.patch("messages", message._id, { searchText })
+      }
+    }
+    if (!batch.isDone) {
+      await ctx.scheduler.runAfter(0, internal.messages.backfillSearchText, {
+        cursor: batch.continueCursor,
+      })
+    }
     return null
   },
 })

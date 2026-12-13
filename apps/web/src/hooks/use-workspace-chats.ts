@@ -2,6 +2,7 @@ import { api } from "@convex/_generated/api"
 import type { Doc, Id } from "@convex/_generated/dataModel"
 import { useConvexAuth, useQuery } from "convex/react"
 import { useMemo } from "react"
+import { useSearchItems } from "./use-search-items"
 
 const CHATS_PAGE = { numItems: 50, cursor: null } as const
 
@@ -15,9 +16,16 @@ export function useWorkspaceChats() {
     isAuthenticated ? { paginationOpts: CHATS_PAGE } : "skip",
   )
 
-  const chats = listResult?.page ?? []
-  const isLoading =
-    authLoading || (isAuthenticated && listResult === undefined)
+  const {
+    items: chats,
+    extra,
+    include,
+    retain,
+  } = useSearchItems(listResult?.page, (id) => ({
+    query: api.chats.get,
+    args: { chatId: id },
+  }))
+  const isLoading = authLoading || (isAuthenticated && listResult === undefined)
 
   const chatsById = useMemo(() => {
     const map: Record<Id<"chats">, Doc<"chats">> = {}
@@ -36,6 +44,9 @@ export function useWorkspaceChats() {
   }, [chats])
 
   return {
+    extra,
+    include,
+    retain,
     chats,
     chatsById,
     chatTitleById,

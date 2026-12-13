@@ -6,9 +6,7 @@ import {
   Loader2,
   MessageSquare,
   LogOut,
-  PanelLeftClose,
   Plus,
-  Search,
   Settings,
   Sparkles,
   Trash2,
@@ -50,7 +48,8 @@ import type { Doc, Id } from "@convex/_generated/dataModel"
 import { WORKSPACE_NAME } from "@/lib/shell-fixtures"
 
 type AppSidebarProps = {
-  onCollapse: () => void
+  isDraftingFolder: boolean
+  setIsDraftingFolder: (drafting: boolean) => void
   isAuthenticated: boolean
   convexAuthLoading: boolean
   focusedNoteId: Id<"notes"> | null
@@ -182,7 +181,8 @@ function ProjectDraftRow({
 }
 
 export function AppSidebar({
-  onCollapse,
+  isDraftingFolder,
+  setIsDraftingFolder,
   isAuthenticated,
   convexAuthLoading,
   focusedNoteId,
@@ -206,7 +206,6 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const { signOut } = useClerk()
   const navigate = useNavigate()
-  const [isDraftingFolder, setIsDraftingFolder] = useState(false)
   const projectsState = listChromeState(
     convexAuthLoading,
     isAuthenticated,
@@ -293,29 +292,8 @@ export function AppSidebar({
                 </ShellDropdownMenuItem>
               </ShellDropdownMenuContent>
             </DropdownMenu>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="size-7 shrink-0 text-muted-foreground"
-              onClick={onCollapse}
-              aria-label="Collapse sidebar"
-            >
-              <PanelLeftClose className="size-3.5" />
-            </Button>
           </div>
-
           <div className="flex flex-col gap-1">
-            <label className="flex h-8 items-center gap-2 rounded-md border border-border px-2 text-muted-foreground focus-within:border-ring focus-within:ring-2 focus-within:ring-sidebar-ring">
-              <Search className="size-3.5 shrink-0" aria-hidden />
-              <input
-                type="text"
-                readOnly
-                aria-label="Search"
-                placeholder="Search"
-                className="min-w-0 flex-1 cursor-text bg-transparent text-sm leading-tight text-foreground outline-none placeholder:text-muted-foreground"
-              />
-            </label>
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton

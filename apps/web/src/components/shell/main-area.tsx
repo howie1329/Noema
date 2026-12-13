@@ -2,7 +2,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Ellipsis,
-  PanelRightOpen,
   Share2,
   Star,
   Sparkles,
@@ -41,8 +40,6 @@ import type { OpenTab } from "@/lib/shell-fixtures"
 import type { MutableRefObject } from "react"
 
 type MainAreaProps = {
-  sidebarOpen: boolean
-  onExpandSidebar: () => void
   openTabs: OpenTab[]
   focusedId: string | null
   isAuthenticated: boolean
@@ -148,8 +145,6 @@ function NoteTabSaveMark({ view }: { view: QuietSaveView }) {
 }
 
 export function MainArea({
-  sidebarOpen,
-  onExpandSidebar,
   openTabs,
   focusedId,
   isAuthenticated,
@@ -212,17 +207,6 @@ export function MainArea({
     <div className="flex h-full min-h-0 flex-col text-xs">
       <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border/50 px-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          {!sidebarOpen ? (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="size-6 text-muted-foreground"
-              onClick={onExpandSidebar}
-              aria-label="Expand sidebar"
-            >
-              <PanelRightOpen className="size-3.5" />
-            </Button>
-          ) : null}
           <Button
             type="button"
             variant="ghost"
