@@ -370,7 +370,7 @@ export function ProjectsTree({
                     {project.name.trim() || "Untitled project"}
                   </span>
                   {count > 0 ? (
-                    <span className="tabular-nums text-[10px] text-muted-foreground">
+                    <span className="tabular-nums text-xs text-muted-foreground">
                       {count}
                     </span>
                   ) : null}

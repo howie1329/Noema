@@ -84,6 +84,7 @@ test("chrome type stays at the 12px floor", () => {
     "apps/web/src/components/chat/note-edit-applied-card.tsx",
     "apps/web/src/components/shell/note-edit-proposal-card.tsx",
     "apps/web/src/components/shell/note-version-history.tsx",
+    "apps/web/src/components/shell/projects-tree.tsx",
     "apps/web/src/components/landing/account-card.tsx",
   ]
   for (const file of files) {
