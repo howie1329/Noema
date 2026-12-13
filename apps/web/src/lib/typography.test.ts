@@ -22,3 +22,18 @@ test("Source Serif loads the optical-size roman and italic", () => {
     false,
   )
 })
+
+test("the note measure is 66ch on the serif article", () => {
+  const layout = read("apps/web/src/lib/content-layout.ts")
+  assert.match(
+    layout,
+    /NOTE_EDITOR_COLUMN_CLASS =\s*\n?\s*"mx-auto w-full px-6"/,
+  )
+  assert.equal(layout.includes("52rem"), false)
+  const css = read("apps/web/src/components/shell/note-editor.css")
+  assert.match(css, /\.note-editor-article\.note-block-lane \{[^}]*font-size:\s*1\.0625rem/s)
+  assert.match(
+    css,
+    /max-width:\s*calc\(66ch \+ 4\.75rem \+ 1\.5rem\)/,
+  )
+})
