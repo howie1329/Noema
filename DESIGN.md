@@ -24,8 +24,8 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 | List / menu rows | ~`h-7`, `rounded-md`, tight `px-2`, `gap-0.5` |
 | Section labels | `text-xs` uppercase + tracking, muted |
 | Meta / captions | `text-xs` (12px floor — no 10px chrome) |
-| Document title | `prose-noema-heading` ~`1.875rem` |
-| Body (notes) | `prose-noema` — 17px / 1.7 leading, serif |
+| Document title | `prose-noema-heading` at `1.875rem`, weight 500, tracking `-0.02em` |
+| Body (notes) | `prose-noema` — 17px / 1.7, tracking 0, oldstyle figures, measure `66ch` |
 | Subhead | `text-sm font-semibold` |
 | Compact badges | `h-5`, `text-xs` |
 | AI | Violet only (e.g. Ask Noema, AI checklist marks) |
@@ -50,6 +50,8 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 - **Marketing headline:** serif display, ~`text-3xl` / `sm:text-4xl`
 - **Marketing body:** Inter `text-sm`, muted, narrow measure
 - **App note title / body:** serif scale via `prose-noema*`; shell stays Inter
+- **Note measure:** `66ch` on the 17px serif. The block gutter sits outside that measure.
+- **Chat answers:** Inter at 15px / 1.6 on the main surface, and `text-xs` on the rail.
 - **Editor pane:** `bg-editor` (slightly lifted from card in dark mode)
 
 ## Marketing page `/`
@@ -72,7 +74,7 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 - **Target sidebar:** a file tree of notes, chats, and folders, a link to the vault page, an inbox button that opens a large popover, and an entry for agents. The inbox is not its own page.
 - **Running sidebar:** Home / Chats / Library. Home nests notes under projects. Search, Ask Noema, and New tab are shown; Search and New tab do not act yet. Footer: Trash, appearance, sign out, and Settings. Trash and Settings do not act yet.
 - Main: live notes, chats, and project home.
-- Reading column ~720px. Collapse via control + `⌘\`.
+- Note text is `66ch`; chat keeps the 720px column. Collapse via control + `⌘\`.
 
 ## Motion
 
