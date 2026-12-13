@@ -162,7 +162,9 @@
 .note-tiptap-editor h3 {
   font-family: var(--font-heading);
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
+  font-optical-sizing: auto;
+  font-variant-numeric: lining-nums;
   color: var(--prose-foreground);
 }
 
@@ -181,7 +183,7 @@
 }
 
 .note-tiptap-editor h3 {
-  font-size: 1.0625rem;
+  font-size: 1.125rem;
   line-height: 1.4;
   margin-top: 0.9em;
   margin-bottom: 0.2em;
@@ -195,10 +197,12 @@
   font-size: 0.8125rem;
   line-height: 1.5;
   overflow-x: auto;
+  font-variant-numeric: lining-nums;
 }
 
 .note-tiptap-editor code {
   font-size: 0.875em;
+  font-variant-numeric: lining-nums;
 }
 
 .note-tiptap-editor :not(pre) > code {

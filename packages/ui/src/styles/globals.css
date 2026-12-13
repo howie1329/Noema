@@ -220,15 +220,19 @@
   font-family: var(--font-prose);
   font-size: 1.0625rem;
   line-height: 1.7;
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
+  font-optical-sizing: auto;
+  font-variant-numeric: oldstyle-nums;
   color: var(--prose-foreground);
   text-wrap: pretty;
 }
 
 @utility prose-noema-heading {
   font-family: var(--font-heading);
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.02em;
+  font-optical-sizing: auto;
+  font-variant-numeric: lining-nums;
   color: var(--prose-foreground);
   text-wrap: balance;
 }

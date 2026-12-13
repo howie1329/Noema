@@ -37,3 +37,27 @@ test("the note measure is 66ch on the serif article", () => {
     /max-width:\s*calc\(66ch \+ 4\.75rem \+ 1\.5rem\)/,
   )
 })
+
+test("prose tracking, title weight, and heading steps", () => {
+  const css = read("packages/ui/src/styles/globals.css")
+  const prose = css.match(/@utility prose-noema \{[^}]*\}/s)?.[0] ?? ""
+  const heading = css.match(/@utility prose-noema-heading \{[^}]*\}/s)?.[0] ?? ""
+  assert.match(prose, /letter-spacing:\s*0;/)
+  assert.match(prose, /font-variant-numeric:\s*oldstyle-nums/)
+  assert.match(prose, /font-optical-sizing:\s*auto/)
+  assert.equal(prose.includes("0.01em"), false)
+  assert.match(heading, /font-weight:\s*500/)
+  assert.match(heading, /letter-spacing:\s*-0\.02em/)
+  assert.match(heading, /font-variant-numeric:\s*lining-nums/)
+
+  const editor = read("apps/web/src/components/shell/note-editor.css")
+  const h3 =
+    editor.match(/\.note-tiptap-editor h3 \{\s*font-size:[^}]*\}/s)?.[0] ?? ""
+  assert.match(h3, /font-size:\s*1\.125rem/)
+  const heads = editor.match(
+    /\.note-tiptap-editor h1,\s*\.note-tiptap-editor h2,\s*\.note-tiptap-editor h3 \{[^}]*\}/s,
+  )?.[0] ?? ""
+  assert.match(heads, /letter-spacing:\s*0/)
+  assert.match(heads, /font-weight:\s*600/)
+  assert.equal(heads.includes("-0.02em"), false)
+})
