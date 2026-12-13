@@ -35,6 +35,11 @@ export default defineSchema({
   })
     .index("by_tokenIdentifier", ["tokenIdentifier"])
     .index("by_clerkId", ["clerkId"]),
+  sidebarPreferences: defineTable({
+    userId: v.id("users"),
+    pins: v.array(v.union(v.id("notes"), v.id("chats"), v.id("projects"))),
+    recent: v.array(v.union(v.id("notes"), v.id("chats"))),
+  }).index("by_userId", ["userId"]),
   projects: defineTable({
     userId: v.id("users"),
     name: v.string(),

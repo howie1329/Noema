@@ -1,10 +1,11 @@
 import { useAuth as useClerkAuth } from "@clerk/tanstack-react-start"
 import { api } from "@convex/_generated/api"
 import type { Id } from "@convex/_generated/dataModel"
-import { useConvexAuth, useMutation } from "convex/react"
+import { useConvexAuth, useMutation, useQuery } from "convex/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
+import { sidebarSectionKey } from "./sidebar-section"
 import { WorkspaceHeader, type SearchHit } from "./workspace-header"
 import { AppSidebar } from "@/components/shell/app-sidebar"
 import { ChatPanel } from "@/components/shell/chat-panel"
@@ -37,7 +38,11 @@ import {
   toastConvexAuthMismatch,
   toastConvexError,
 } from "@/lib/toast-convex-error"
-import { cn } from "@workspace/ui/lib/utils"
+import {
+  Resizable,
+  ResizablePanel,
+  ResizableHandle,
+} from "@ui-sdk/react/resizable"
 
 import {
   createDraftSession,
@@ -126,6 +131,20 @@ function WorkspaceShellBody({
 
   const { userId, isSignedIn, isLoaded: clerkLoaded, getToken } = useClerkAuth()
   const { isAuthenticated, isLoading: convexAuthLoading } = useConvexAuth()
+  const shortcuts = useQuery(
+    api.sidebar.getShortcuts,
+    isAuthenticated ? {} : "skip",
+  )
+  const recordOpen = useMutation(api.sidebar.recordOpen)
+  const setPinned = useMutation(api.sidebar.setPinned)
+  const remember = useCallback(
+    (id: Id<"notes" | "chats">) => {
+      void recordOpen({ id }).catch(() => {
+        /* History must never block navigation. */
+      })
+    },
+    [recordOpen],
+  )
   const createNoteMutation = useMutation(api.notes.create)
   const updateNoteMutation = useMutation(api.notes.update)
   const moveInSidebarMutation = useMutation(api.sidebar.move)
@@ -162,10 +181,10 @@ function WorkspaceShellBody({
   }, [])
 
   const [draftNotes, setDraftNotes] = useState<
-    Record<string, DraftNoteSession>
+    Partial<Record<string, DraftNoteSession>>
   >({})
   const [draftChats, setDraftChats] = useState<
-    Record<string, DraftChatSession>
+    Partial<Record<string, DraftChatSession>>
   >({})
   const draftChatsRef = useRef(draftChats)
   draftChatsRef.current = draftChats
@@ -189,7 +208,7 @@ function WorkspaceShellBody({
   const displayNoteTitleById = useMemo(() => {
     const map: Record<string, string> = { ...noteTitleById }
     for (const draft of Object.values(draftNotes)) {
-      map[draft.draftId] = draftTabTitle(draft)
+      if (draft) map[draft.draftId] = draftTabTitle(draft)
     }
     return map
   }, [draftNotes, noteTitleById])
@@ -279,8 +298,12 @@ function WorkspaceShellBody({
   )
 
   const activeChatId = useMemo(
-    () => sidebarActiveChatId(effectivePanelChatId, focusedChatId),
-    [effectivePanelChatId, focusedChatId],
+    () =>
+      sidebarActiveChatId(
+        chatOpen ? effectivePanelChatId : null,
+        focusedChatId,
+      ),
+    [chatOpen, effectivePanelChatId, focusedChatId],
   )
 
   const expandPanelChat = useCallback(() => {
@@ -288,12 +311,13 @@ function WorkspaceShellBody({
     const chat = chatsById[effectivePanelChatId as Id<"chats">]
     const noteId = stagingNoteIdForChat(chat, noteTitleById)
     if (!noteId) return
+    remember(chat._id)
     setReturnNoteId(noteId)
     setExpandedChatId(effectivePanelChatId as Id<"chats">)
     setFocusedId(effectivePanelChatId)
     setPanelChatId(null)
     setChatOpen(false)
-  }, [chatsById, effectivePanelChatId, noteTitleById])
+  }, [chatsById, effectivePanelChatId, noteTitleById, remember])
 
   const collapseExpandedChat = useCallback(() => {
     if (!returnNoteId || !expandedChatId) return
@@ -351,6 +375,7 @@ function WorkspaceShellBody({
       if (focusedId === draftId) {
         setFocusedId(noteId)
       }
+      remember(noteId)
       setPendingNoteFocusId(noteId)
       noteTitleMetaRef.current.set(noteId, {
         userEditedTitle: title.trim().length > 0,
@@ -358,7 +383,7 @@ function WorkspaceShellBody({
       })
       return noteId
     },
-    [createNoteMutation, draftNotes, focusedId],
+    [createNoteMutation, draftNotes, focusedId, remember],
   )
 
   const finalizeNoteTitleIfNeeded = useCallback(
@@ -476,9 +501,10 @@ function WorkspaceShellBody({
       if (panelChatId === draftId) {
         setPanelChatId(chatId)
       }
+      remember(chatId)
       setPendingChatFocusId(chatId)
     },
-    [focusedId, panelChatId],
+    [focusedId, panelChatId, remember],
   )
 
   const ensureChatId = useCallback(
@@ -493,10 +519,10 @@ function WorkspaceShellBody({
       }
 
       const run = async (): Promise<string> => {
-        if (!(id in draftChatsRef.current)) {
+        const session = draftChatsRef.current[id]
+        if (!session) {
           throw new Error("Draft chat not found")
         }
-        const session = draftChatsRef.current[id]
         if (session.promotedChatId) {
           return session.promotedChatId
         }
@@ -582,7 +608,7 @@ function WorkspaceShellBody({
       panelChatId in draftChats
     ) {
       const draft = draftChats[panelChatId]
-      if (draft.noteId === noteId) chatId = panelChatId
+      if (draft?.noteId === noteId) chatId = panelChatId
     } else if (panelChatId && panelChatId in chatsById) {
       const chat = chatsById[panelChatId as Id<"chats">]
       if (chat.noteId === noteId) chatId = panelChatId
@@ -783,9 +809,13 @@ function WorkspaceShellBody({
     ],
   )
 
-  const selectNote = useCallback((noteId: Id<"notes">) => {
-    setFocusedId(noteId)
-  }, [])
+  const selectNote = useCallback(
+    (noteId: Id<"notes">) => {
+      remember(noteId)
+      setFocusedId(noteId)
+    },
+    [remember],
+  )
 
   useEffect(() => {
     registerOpenNote((noteId) => {
@@ -806,6 +836,7 @@ function WorkspaceShellBody({
 
   const selectChat = useCallback(
     (chatId: Id<"chats">) => {
+      remember(chatId)
       const chat = chatsById[chatId]
       const noteId = stagingNoteIdForChat(chat, noteTitleById)
       if (noteId) {
@@ -821,13 +852,17 @@ function WorkspaceShellBody({
       setPanelChatId(null)
       setChatOpen(false)
     },
-    [chatsById, clearExpandState, noteTitleById],
+    [chatsById, clearExpandState, noteTitleById, remember],
   )
 
-  const selectChatInPanel = useCallback((chatId: Id<"chats"> | string) => {
-    setPanelChatId(chatId)
-    setChatOpen(true)
-  }, [])
+  const selectChatInPanel = useCallback(
+    (chatId: Id<"chats"> | string) => {
+      if (!isDraftChatId(chatId)) remember(chatId as Id<"chats">)
+      setPanelChatId(chatId)
+      setChatOpen(true)
+    },
+    [remember],
+  )
 
   const clearPanelChat = useCallback(() => {
     setPanelChatId(null)
@@ -870,7 +905,8 @@ function WorkspaceShellBody({
         return
       }
       clearExpandState()
-      setFocusedId(itemId)
+      if (isDraftNoteId(itemId)) setFocusedId(itemId)
+      else selectNote(itemId as Id<"notes">)
     },
     [
       allProjects,
@@ -878,6 +914,7 @@ function WorkspaceShellBody({
       chats,
       clearExpandState,
       projectNameById,
+      selectNote,
       selectChat,
       selectProject,
     ],
@@ -932,7 +969,7 @@ function WorkspaceShellBody({
         if (controller) {
           await controller.flush()
           const snap = controller.getSnapshot()
-          await finalizeNoteTitleIfNeeded(itemId as Id<"notes">, snap)
+          await finalizeNoteTitleIfNeeded(itemId, snap)
         }
       } else if (isDraftChatId(itemId)) {
         const promotedId = draftChats[itemId]?.promotedChatId
@@ -1069,18 +1106,37 @@ function WorkspaceShellBody({
       : chatsById[effectivePanelChatId as Id<"chats">]
     : undefined
 
+  const account = isAuthenticated ? (userId ?? null) : null
+  const pins = shortcuts?.pins ?? []
+  const recent = shortcuts?.recent ?? []
+  const pinId =
+    focusedChatId ??
+    focusedNoteId ??
+    (focusedProject?.archived ? null : focusedProjectId)
+  function toggle(id: SearchHit["id"]) {
+    const pinned = !pins.some((pin) => pin.id === id)
+    if (account && pinned && pins.length === 0) {
+      try {
+        localStorage.removeItem(sidebarSectionKey(account, "Pinned"))
+      } catch {
+        /* Optional storage. */
+      }
+    }
+    void setPinned({ id, pinned }).catch((error) =>
+      toastConvexError("Couldn't update pin", error),
+    )
+  }
+  function openItem(hit: SearchHit) {
+    if (hit.kind === "note") notesData.include(hit.id as Id<"notes">)
+    if (hit.kind === "chat") chatsData.include(hit.id as Id<"chats">)
+    setTarget(hit)
+  }
+
   return (
     <div className="shell-unified-window flex h-dvh w-full min-w-0 flex-col">
       <WorkspaceHeader
-        account={isAuthenticated ? (userId ?? null) : null}
-        activeId={
-          (chatOpen && activeChatId && !isDraftChatId(activeChatId)
-            ? activeChatId
-            : null) ??
-          focusedNoteId ??
-          focusedChatId ??
-          focusedProjectId
-        }
+        account={account}
+        recent={recent}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={toggleSidebar}
         onNewNote={createNote}
@@ -1089,118 +1145,143 @@ function WorkspaceShellBody({
           setSidebarOpen(true)
           setIsDraftingFolder(true)
         }}
-        onSelect={(hit) => {
-          if (hit.kind === "note") notesData.include(hit.id as Id<"notes">)
-          if (hit.kind === "chat") chatsData.include(hit.id as Id<"chats">)
-          setTarget(hit)
-        }}
+        onSelect={openItem}
       />
-      <div className="flex min-h-0 min-w-0 flex-1">
+      <Resizable
+        key={userId}
+        autoSaveId={userId ? "noema:layout:" + userId : undefined}
+        className="flex min-h-0 min-w-0 flex-1"
+      >
         {sidebarOpen ? (
-          <aside
-            className={cn(
-              "shell-pane-inset w-60 shrink-0 border-r border-border/60 sm:w-64",
-            )}
+          <ResizablePanel
+            id="sidebar"
+            defaultSize="264px"
+            minSize="220px"
+            maxSize="400px"
+            className="shell-pane-inset max-sm:w-60! max-sm:flex-none!"
           >
-            <AppSidebar
-              isDraftingFolder={isDraftingFolder}
-              setIsDraftingFolder={setIsDraftingFolder}
+            <aside className="h-full min-h-0">
+              <AppSidebar
+                key={account}
+                account={account ?? ""}
+                actions={{ pins, toggle }}
+                recent={recent}
+                onOpenItem={openItem}
+                isDraftingFolder={isDraftingFolder}
+                setIsDraftingFolder={setIsDraftingFolder}
+                isAuthenticated={isAuthenticated}
+                convexAuthLoading={convexAuthLoading}
+                focusedNoteId={focusedNoteId}
+                onSelectNote={selectNote}
+                onCreateNote={createNote}
+                createNotePending={false}
+                focusedChatId={activeChatId}
+                onSelectChat={selectChat}
+                onCreateChat={() => createChat()}
+                createChatPending={false}
+                onOpenAskNoema={openAskNoema}
+                askNoemaDisabled={!isAuthenticated}
+                projects={projects}
+                archivedProjects={archivedProjects}
+                projectsLoading={projectsLoading}
+                focusedProjectId={focusedProjectId}
+                onSelectProject={selectProject}
+                onCreateProject={createProject}
+                createProjectPending={isCreatingProject}
+                onMove={moveInSidebar}
+              />
+            </aside>
+          </ResizablePanel>
+        ) : null}
+        {sidebarOpen && (
+          <ResizableHandle
+            aria-label="Resize sidebar"
+            className="w-px shrink-0 bg-border/60 hover:bg-ring focus-visible:bg-ring max-sm:hidden"
+          />
+        )}
+        <ResizablePanel id="workspace" className="flex min-h-0 min-w-0">
+          <section className="shell-pane-inset flex min-h-0 min-w-0 flex-1 flex-col">
+            <MainArea
+              pin={
+                pinId && shortcuts
+                  ? {
+                      pinned: pins.some((pin) => pin.id === pinId),
+                      toggle: () => toggle(pinId),
+                    }
+                  : null
+              }
+              openTabs={openTabs}
+              focusedId={focusedId}
               isAuthenticated={isAuthenticated}
-              convexAuthLoading={convexAuthLoading}
               focusedNoteId={focusedNoteId}
-              onSelectNote={selectNote}
+              focusedChatId={focusedChatId}
+              focusedProjectId={focusedProjectId}
+              focusedProject={focusedProject}
+              noteTitleById={displayNoteTitleById}
+              focusedDraftId={focusedDraftId}
+              registerTabController={registerTabController}
+              onPromoteDraft={({ draftId, title, body }) =>
+                promoteDraft(draftId, title, body)
+              }
+              onDraftFieldsChange={onDraftFieldsChange}
+              noteTitleMetaRef={noteTitleMetaRef}
+              chatTitleById={chatTitleById}
+              projectNameById={projectNameById}
+              activeProjects={projects}
+              chatsById={chatsById}
+              onSelectTab={selectTab}
+              onCloseTab={closeTab}
               onCreateNote={createNote}
               createNotePending={false}
-              focusedChatId={activeChatId}
+              onDeleteNote={deleteNote}
+              deleteNotePending={isDeletingNote}
+              onDeleteChat={deleteChat}
+              deleteChatPending={isDeletingChat}
+              chatPanelOpen={chatOpen}
+              onOpenChatPanel={openAskNoema}
+              chatPanelOpenDisabled={
+                !isAuthenticated ||
+                Boolean(focusedDraftId) ||
+                Boolean(focusedDraftChatId)
+              }
+              showBackToNote={Boolean(
+                returnNoteId && expandedChatId && focusedId === expandedChatId,
+              )}
+              onBackToNote={collapseExpandedChat}
+              onSelectNote={selectNote}
               onSelectChat={selectChat}
-              onCreateChat={() => createChat()}
+              onCreateNoteInProject={createNoteInProject}
+              onCreateChatInProject={createChatInProject}
+              focusedDraftChatId={focusedDraftChatId}
+              ensureChatId={ensureChatId}
+              onCommitDraftChat={commitDraftChatPromotion}
               createChatPending={false}
-              onOpenAskNoema={openAskNoema}
-              askNoemaDisabled={!isAuthenticated}
-              projects={projects}
-              archivedProjects={archivedProjects}
-              projectsLoading={projectsLoading}
-              focusedProjectId={focusedProjectId}
-              onSelectProject={selectProject}
-              onCreateProject={createProject}
-              createProjectPending={isCreatingProject}
-              onMove={moveInSidebar}
             />
-          </aside>
-        ) : null}
-        <section className="shell-pane-inset flex min-h-0 min-w-0 flex-1 flex-col">
-          <MainArea
-            openTabs={openTabs}
-            focusedId={focusedId}
-            isAuthenticated={isAuthenticated}
-            focusedNoteId={focusedNoteId}
-            focusedChatId={focusedChatId}
-            focusedProjectId={focusedProjectId}
-            focusedProject={focusedProject}
-            noteTitleById={displayNoteTitleById}
-            focusedDraftId={focusedDraftId}
-            registerTabController={registerTabController}
-            onPromoteDraft={({ draftId, title, body }) =>
-              promoteDraft(draftId, title, body)
-            }
-            onDraftFieldsChange={onDraftFieldsChange}
-            noteTitleMetaRef={noteTitleMetaRef}
-            chatTitleById={chatTitleById}
-            projectNameById={projectNameById}
-            activeProjects={projects}
-            chatsById={chatsById}
-            onSelectTab={selectTab}
-            onCloseTab={closeTab}
-            onCreateNote={createNote}
-            createNotePending={false}
-            onDeleteNote={deleteNote}
-            deleteNotePending={isDeletingNote}
-            onDeleteChat={deleteChat}
-            deleteChatPending={isDeletingChat}
-            chatPanelOpen={chatOpen}
-            onOpenChatPanel={openAskNoema}
-            chatPanelOpenDisabled={
-              !isAuthenticated ||
-              Boolean(focusedDraftId) ||
-              Boolean(focusedDraftChatId)
-            }
-            showBackToNote={Boolean(
-              returnNoteId && expandedChatId && focusedId === expandedChatId,
-            )}
-            onBackToNote={collapseExpandedChat}
-            onSelectNote={selectNote}
-            onSelectChat={selectChat}
-            onCreateNoteInProject={createNoteInProject}
-            onCreateChatInProject={createChatInProject}
-            focusedDraftChatId={focusedDraftChatId}
-            ensureChatId={ensureChatId}
-            onCommitDraftChat={commitDraftChatPromotion}
-            createChatPending={false}
-          />
-        </section>
-        {chatOpen ? (
-          <ChatPanel
-            focusedNoteId={focusedNoteId}
-            focusedNoteTitle={focusedNoteTitle}
-            effectivePanelChatId={effectivePanelChatId}
-            panelChat={effectivePanelChat}
-            onClose={() => setChatOpen(false)}
-            onSelectChatInPanel={selectChatInPanel}
-            onCreateNoteChat={createNoteChat}
-            createNoteChatPending={false}
-            onClearPanelChat={clearPanelChat}
-            onExpand={expandPanelChat}
-            ensureChatId={ensureChatId}
-            onCommitDraftChat={commitDraftChatPromotion}
-            pendingExplain={
-              pendingExplain && pendingExplain.chatId === effectivePanelChatId
-                ? { id: pendingExplain.id, text: pendingExplain.text }
-                : null
-            }
-            onExplainConsumed={() => setPendingExplain(null)}
-          />
-        ) : null}
-      </div>
+          </section>
+          {chatOpen ? (
+            <ChatPanel
+              focusedNoteId={focusedNoteId}
+              focusedNoteTitle={focusedNoteTitle}
+              effectivePanelChatId={effectivePanelChatId}
+              panelChat={effectivePanelChat}
+              onClose={() => setChatOpen(false)}
+              onSelectChatInPanel={selectChatInPanel}
+              onCreateNoteChat={createNoteChat}
+              createNoteChatPending={false}
+              onClearPanelChat={clearPanelChat}
+              onExpand={expandPanelChat}
+              ensureChatId={ensureChatId}
+              onCommitDraftChat={commitDraftChatPromotion}
+              pendingExplain={
+                pendingExplain && pendingExplain.chatId === effectivePanelChatId
+                  ? { id: pendingExplain.id, text: pendingExplain.text }
+                  : null
+              }
+              onExplainConsumed={() => setPendingExplain(null)}
+            />
+          ) : null}
+        </ResizablePanel>
+      </Resizable>
     </div>
   )
 }

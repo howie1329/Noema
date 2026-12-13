@@ -22,7 +22,10 @@ export type ProjectsTreeRowsChangeDetails = ChangeDetails<TreeReorderReason> &
 type ProjectsTreeOptions = {
   rows?: TreeRow[]
   defaultRows?: TreeRow[]
-  onRowsChange?: (rows: TreeRow[], details: ProjectsTreeRowsChangeDetails) => void
+  onRowsChange?: (
+    rows: TreeRow[],
+    details: ProjectsTreeRowsChangeDetails,
+  ) => void
   expandedKeys?: string[]
   defaultExpandedKeys?: string[]
   onExpandedKeysChange?: (
@@ -188,9 +191,14 @@ export const projectsTree = definePrimitive({
             : undefined,
         }
       },
-      press: ({ api, key }, event) => api.activate(key, event),
+      press: ({ api, key }, event) => {
+        if (event?.target instanceof Element && event.target.closest("button"))
+          return
+        api.activate(key, event)
+      },
       on: {
         keydown: (event, { el, api, key }) => {
+          if (event.target !== el) return
           if (api.tree.keydown(event, key)) return
           if (event.key === "Enter") {
             event.preventDefault()
@@ -198,9 +206,11 @@ export const projectsTree = definePrimitive({
             return
           }
           if (api.handleBranchKey(event, key)) return
-          if (el) api.roving.keydown(event, el)
+          api.roving.keydown(event, el)
         },
         pointerdown: (event, { api, key }) => {
+          if (event.target instanceof Element && event.target.closest("button"))
+            return
           api.tree.pointerdown(event, key)
         },
       },

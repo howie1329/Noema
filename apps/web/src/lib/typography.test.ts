@@ -85,7 +85,9 @@ test("chrome type stays at the 12px floor", () => {
     "apps/web/src/components/shell/note-edit-proposal-card.tsx",
     "apps/web/src/components/shell/note-version-history.tsx",
     "apps/web/src/components/shell/projects-tree.tsx",
-    "apps/web/src/components/landing/account-card.tsx",
+    "apps/web/src/components/shell/sidebar-section.tsx",
+    "apps/web/src/components/shell/sidebar-shortcuts.tsx",
+    "apps/web/src/components/landing/get-started.tsx",
   ]
   for (const file of files) {
     const source = read(file)
@@ -94,11 +96,11 @@ test("chrome type stays at the 12px floor", () => {
     assert.equal(source.includes("text-[9px]"), false, file)
   }
   const sidebar = read("apps/web/src/components/shell/app-sidebar.tsx")
-  assert.match(sidebar, /truncate px-1 text-sm leading-tight font-medium">/)
+  assert.match(sidebar, /truncate px-2 text-\[15px\] leading-tight font-semibold">/)
   assert.equal(sidebar.includes("tracking-tight"), false)
-  assert.equal(sidebar.includes("size-4"), false)
+  assert.match(sidebar, /size-4/)
   const tree = read("apps/web/src/components/shell/projects-tree.tsx")
-  assert.match(tree, /h-8 w-full items-center gap-1/)
+  assert.match(tree, /h-8 w-full items-center gap-2/)
   assert.match(tree, /text-sm leading-tight/)
   assert.equal(tree.includes("data-active:font-medium"), false)
 })

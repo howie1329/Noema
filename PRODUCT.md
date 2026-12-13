@@ -34,7 +34,7 @@ Authoritative direction: [`docs/PRODUCT_BRIEF.md`](docs/PRODUCT_BRIEF.md).
 
 ## Capabilities and Constraints
 
-**Foundation:** sidebar tree of notes, chats, and folders (a project is a folder); one vault for images and PDFs; filing after embeddings, with inbox undo; inbox as a large popover; `@Noema` judged by the model from the prompt.
+**Foundation:** synced Pinned and Recent shortcuts above a Workspace tree of notes, chats, and folders (a project is a folder); one vault for images and PDFs; filing after embeddings, with inbox undo; inbox as a large popover; `@Noema` judged by the model from the prompt.
 
 **Capture:** a spoken or typed list of what today needs becomes a note, filed when it matches an existing pattern, with reminders in the inbox.
 
@@ -62,7 +62,7 @@ Authoritative direction: [`docs/PRODUCT_BRIEF.md`](docs/PRODUCT_BRIEF.md).
 
 ## Product Principles
 
-1. **The tree is the product.** Capture, reminders, and handoff sit on it. Agents and outside tools come after it works.
+1. **The tree holds the work.** Pinned and Recent help people return to it. Capture, reminders, and handoff sit on it. Agents and outside tools come after it works.
 2. **File and create.** Moves and new notes are how the agent organizes. Notes and separate chats stay intact.
 3. **Prompt judgment for `@Noema`.** Standing behavior lives in the prompt. Placement of research is learned by trying models, not a hardcoded table.
 4. **Visible corrections.** A filing undo restores the item and is remembered. Memory the person can read comes later.

@@ -1,6 +1,6 @@
 # Noema
 
-Noema is one workspace for notes and chat. The sidebar is a file tree the agent keeps organized. Capture, reminders, and handing work off as a file sit on that tree.
+Noema is one workspace for notes and chat. The sidebar combines shortcuts with the Workspace tree the agent keeps organized. Capture, reminders, and handing work off as a file sit on that tree.
 
 Direction: [`docs/PRODUCT_BRIEF.md`](docs/PRODUCT_BRIEF.md).
 
@@ -113,5 +113,12 @@ _Avoid_: Side panel (the rail is chrome, not the chat type)
 ## App shell
 
 **Sidebar**:
-The file tree of notes, chats, and folders. Search and Ask Noema sit above it. A vault link, an inbox button, and an entry for agents arrive with those features.
+Pinned and Recent shortcuts above the Workspace tree. The account menu holds appearance and sign out. Inbox, Vault, and Agents are previews.
 _Avoid_: Dashboard, Home / Chats / Library tabs
+
+
+**Pinned**:
+Account-wide shortcuts to notes, chats, and folders in the order added. Pinning leaves the original item in place.
+
+**Recent**:
+Up to five unpinned notes and chats opened by the person across devices. Search uses the same list. Background activity leaves it unchanged.

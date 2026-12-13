@@ -35,18 +35,15 @@ export function effectivePanelChatId(args: {
   focusedNoteId: Id<"notes"> | null
   panelChatId: string | null
   chatsById: Record<Id<"chats">, Doc<"chats">>
-  draftChats: Record<string, DraftChatSession>
+  draftChats: Partial<Record<string, DraftChatSession>>
 }): string | null {
   const { focusedNoteId, panelChatId, chatsById, draftChats } = args
   if (!panelChatId || !focusedNoteId) {
     return null
   }
   if (isDraftChatId(panelChatId)) {
-    if (!(panelChatId in draftChats)) {
-      return null
-    }
     const session = draftChats[panelChatId]
-    if (session.noteId !== focusedNoteId) {
+    if (session?.noteId !== focusedNoteId) {
       return null
     }
     return panelChatId

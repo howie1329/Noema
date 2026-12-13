@@ -23,14 +23,18 @@ The tree has to be solid before capture or handoff.
 
 ### Sidebar
 
-The sidebar is a file tree organized the way the work sits for that person.
+The sidebar has three collapsible sections. Pinned keeps shortcuts to notes, chats, and folders in the order added. Recent shows up to five unpinned notes and chats the person last opened. Workspace holds the full tree, including loose notes and chats.
+
+Pins and recent activity follow the account across devices. Opening an item or saving a new draft updates history. Filing, edits, and background work leave history alone. Moving an item preserves its shortcuts. Archived and deleted work stays out of both shortcut lists. Global search shares Recent.
+
+Inbox, Vault, and Agents appear as disabled previews until their features ship.
 
 - Notes, chats, and folders live in the tree. A project is a folder.
 - A link opens the vault page.
 - A button opens the inbox.
 - An entry opens automations and custom agents.
 
-Notes and chats are separate items. Filing one leaves the other where it is. The sidebar is that tree. A chat opened from a note still copies the note’s project until filing exists. See `docs/adr/0002-note-project-id-syncs-chats.md`.
+Notes and chats are separate items. Filing one leaves the other where it is. A chat opened from a note still copies the note’s project until filing exists. See `docs/adr/0002-note-project-id-syncs-chats.md`.
 
 ### Notes
 
@@ -97,7 +101,7 @@ As of Dec 12, 2026, the deployed shape is behind this direction.
 
 - Clerk sign-in. Convex notes, chats, and projects. A Hono agent server for model calls.
 - A requested edit from note-scoped chat or an `@noema` line is written with `editNote`. Undo restores the previous body while the note still matches what was written.
-- The sidebar is one file tree. A project is a folder. Notes and chats are sibling rows. A chat opened from a note stays in that note’s folder until filing exists.
+- Workspace is one file tree beneath Pinned and Recent. A project is a folder. Notes and chats are sibling rows. A chat opened from a note stays in that note’s folder until filing exists.
 - There is no vault, no inbox, no embeddings, no filing pass, and no automations.
 
 ## References
