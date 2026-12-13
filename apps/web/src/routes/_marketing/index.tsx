@@ -23,9 +23,5 @@ function LandingPage() {
     }
   }, [isLoaded, isSignedIn, navigate])
 
-  return (
-    <main className="flex flex-1 flex-col">
-      <Hero />
-    </main>
-  )
+  return <Hero />
 }

@@ -60,7 +60,7 @@
   border: 0;
   border-radius: 0.25rem;
   background: transparent;
-  color: hsl(var(--muted-foreground));
+  color: var(--muted-foreground);
   cursor: pointer;
 }
 
@@ -70,7 +70,7 @@
 
 .note-block-gutter-button:hover,
 .note-block-gutter-button[data-popup-open] {
-  background: hsl(var(--muted) / 0.7);
+  background: color-mix(in oklab, var(--muted) 70%, transparent);
   color: var(--prose-foreground);
 }
 
@@ -91,7 +91,7 @@
 }
 
 .note-tiptap-editor ::selection {
-  background: hsl(var(--muted) / 0.85);
+  background: color-mix(in oklab, var(--muted) 85%, transparent);
 }
 
 .note-tiptap-editor .noema-ask {
@@ -109,8 +109,8 @@
   height: 0.8em;
   margin-right: 0.45em;
   border: 2px solid
-    color-mix(in oklab, var(--color-violet-400, #a78bfa) 35%, transparent);
-  border-top-color: var(--color-violet-500, #8b5cf6);
+    color-mix(in oklab, var(--ai-accent) 35%, transparent);
+  border-top-color: var(--ai-accent);
   border-radius: 999px;
   vertical-align: -0.05em;
   animation: noema-ask-spin 0.7s linear infinite;
@@ -119,8 +119,8 @@
 .noema-ask-hint {
   margin: 0.15rem 0 0.55em;
   padding-left: 0.65rem;
-  border-left: 2px solid var(--color-violet-400, #a78bfa);
-  color: hsl(var(--muted-foreground));
+  border-left: 2px solid var(--ai-accent);
+  color: var(--muted-foreground);
   font-size: 0.75rem;
   line-height: 1.45;
   user-select: none;
@@ -134,7 +134,7 @@
 
 .note-tiptap-editor .ai-edit-highlight {
   border-radius: 0.25rem;
-  background: color-mix(in oklab, var(--color-violet-400, #a78bfa) 28%, transparent);
+  background: var(--ai-subtle);
 }
 
 .note-tiptap-editor p {
@@ -153,7 +153,7 @@
   float: left;
   height: 0;
   pointer-events: none;
-  color: hsl(var(--muted-foreground) / 0.6);
+  color: var(--muted-foreground);
   content: "Start writing…";
 }
 
@@ -192,7 +192,7 @@
 .note-tiptap-editor pre {
   margin: 0.65em 0;
   border-radius: 0.375rem;
-  background: hsl(var(--muted) / 0.45);
+  background: color-mix(in oklab, var(--muted) 45%, transparent);
   padding: 0.75em 1em;
   font-size: 0.8125rem;
   line-height: 1.5;
@@ -207,7 +207,7 @@
 
 .note-tiptap-editor :not(pre) > code {
   border-radius: 0.25rem;
-  background: hsl(var(--muted) / 0.35);
+  background: color-mix(in oklab, var(--muted) 35%, transparent);
   padding: 0.1em 0.35em;
 }
 
@@ -231,12 +231,12 @@
 }
 
 .note-tiptap-editor li::marker {
-  color: hsl(var(--muted-foreground) / 0.75);
+  color: var(--muted-foreground);
 }
 
 .note-tiptap-editor blockquote {
   margin: 0.65em 0;
-  border-left: 1px solid hsl(var(--border));
+  border-left: 1px solid var(--border);
   padding-left: 1em;
   color: var(--prose-foreground);
 }
@@ -244,5 +244,5 @@
 .note-tiptap-editor hr {
   margin: 1em 0;
   border: 0;
-  border-top: 1px solid hsl(var(--border));
+  border-top: 1px solid var(--border);
 }

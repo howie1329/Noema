@@ -305,7 +305,7 @@ function NoemaAskView({
     >
       <p>
         <span className="noema-ask-spinner" aria-label="Editing the note" />
-        <span className="font-semibold text-violet-700 dark:text-violet-200">
+        <span className="font-semibold text-ai-accent">
           {trigger}
         </span>
         {rest}

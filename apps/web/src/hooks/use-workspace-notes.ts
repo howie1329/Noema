@@ -6,6 +6,10 @@ import { useSearchItems } from "./use-search-items"
 
 const NOTES_PAGE = { numItems: 100, cursor: null } as const
 
+function noteRequest(noteId: Id<"notes">) {
+  return { query: api.notes.get, args: { noteId } }
+}
+
 export type WorkspaceNotesValue = ReturnType<typeof useWorkspaceNotes>
 
 export function useWorkspaceNotes() {
@@ -21,10 +25,7 @@ export function useWorkspaceNotes() {
     extra,
     include,
     retain,
-  } = useSearchItems(listResult?.page, (id) => ({
-    query: api.notes.get,
-    args: { noteId: id },
-  }))
+  } = useSearchItems(listResult?.page, noteRequest)
   const isLoading = authLoading || (isAuthenticated && listResult === undefined)
 
   const notesById = useMemo(() => {

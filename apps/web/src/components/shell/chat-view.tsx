@@ -146,7 +146,7 @@ export function ChatView({
               <div className={cn("flex w-full flex-col gap-6", CONTENT_COLUMN_CLASS)}>
                 <div className="flex flex-col items-center gap-3 text-center">
                   <span
-                    className="flex size-8 items-center justify-center rounded-full bg-violet-100 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300"
+                    className="flex size-8 items-center justify-center rounded-full bg-ai-subtle text-ai-accent"
                     aria-hidden
                   >
                     <Sparkles className="size-3.5" />

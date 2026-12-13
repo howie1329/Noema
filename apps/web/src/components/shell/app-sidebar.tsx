@@ -304,7 +304,7 @@ export function AppSidebar({
                   render={<button type="button" />}
                   className="rounded-md px-2 text-sm leading-tight data-active:font-normal [&_svg]:size-3.5"
                 >
-                  <Sparkles className="text-violet-600 dark:text-violet-400" />
+                  <Sparkles className="text-ai-accent" />
                   <span>Ask Noema</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -379,7 +379,7 @@ export function AppSidebar({
             >
               <Trash2 className="size-3.5" />
             </Button>
-            <ModeToggle variant="ghost" />
+            <ModeToggle />
             <Button
               type="button"
               variant="ghost"

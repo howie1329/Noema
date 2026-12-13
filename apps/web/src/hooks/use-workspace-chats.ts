@@ -6,6 +6,10 @@ import { useSearchItems } from "./use-search-items"
 
 const CHATS_PAGE = { numItems: 50, cursor: null } as const
 
+function chatRequest(chatId: Id<"chats">) {
+  return { query: api.chats.get, args: { chatId } }
+}
+
 export type WorkspaceChatsValue = ReturnType<typeof useWorkspaceChats>
 
 export function useWorkspaceChats() {
@@ -21,10 +25,7 @@ export function useWorkspaceChats() {
     extra,
     include,
     retain,
-  } = useSearchItems(listResult?.page, (id) => ({
-    query: api.chats.get,
-    args: { chatId: id },
-  }))
+  } = useSearchItems(listResult?.page, chatRequest)
   const isLoading = authLoading || (isAuthenticated && listResult === undefined)
 
   const chatsById = useMemo(() => {
