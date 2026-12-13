@@ -286,7 +286,7 @@ export function MainArea({
                   <div
                     key={tab.id}
                     className={cn(
-                      "group relative flex h-7 max-w-[12rem] shrink-0 items-center gap-1.5 border px-2.5 text-[11px]",
+                      "group relative flex h-7 max-w-[12rem] shrink-0 items-center gap-1.5 border px-2.5 text-xs",
                       isActive
                         ? "-mb-px rounded-t-md border-border/80 border-b-background bg-background font-medium text-foreground shadow-[inset_0_-2px_0_0_hsl(var(--foreground)/0.85)]"
                         : "rounded-md border-transparent text-muted-foreground hover:bg-muted/35 hover:text-foreground",
@@ -332,7 +332,7 @@ export function MainArea({
               <ChatProjectControl
                 chat={focusedChat}
                 projects={activeProjects}
-                className="h-7 text-[11px]"
+                className="h-7 text-xs"
               />
             </div>
           ) : null}

@@ -73,3 +73,27 @@ test("chat answers are Inter and the read-only note keeps prose size", () => {
   assert.equal(view.includes("text-sm leading-relaxed"), false)
   assert.equal(view.includes("text-[11px]"), false)
 })
+
+test("chrome type stays at the 12px floor", () => {
+  const files = [
+    "apps/web/src/components/shell/main-area.tsx",
+    "apps/web/src/components/shell/app-sidebar.tsx",
+    "apps/web/src/components/shell/assistant-message-body.tsx",
+    "apps/web/src/components/chat/assistant-message-actions.tsx",
+    "apps/web/src/components/chat/chat-message.tsx",
+    "apps/web/src/components/chat/note-edit-applied-card.tsx",
+    "apps/web/src/components/shell/note-edit-proposal-card.tsx",
+    "apps/web/src/components/shell/note-version-history.tsx",
+    "apps/web/src/components/landing/account-card.tsx",
+  ]
+  for (const file of files) {
+    const source = read(file)
+    assert.equal(source.includes("text-[11px]"), false, file)
+    assert.equal(source.includes("text-[10px]"), false, file)
+    assert.equal(source.includes("text-[9px]"), false, file)
+  }
+  const sidebar = read("apps/web/src/components/shell/app-sidebar.tsx")
+  assert.match(sidebar, /truncate px-1 text-xs font-medium">/)
+  assert.equal(sidebar.includes("tracking-tight"), false)
+  assert.match(sidebar, /size-4 text-xs leading-none/)
+})

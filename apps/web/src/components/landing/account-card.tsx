@@ -28,7 +28,7 @@ export function AccountCard() {
               Sign in
             </Button>
           </SignInButton>
-          <p className="text-center text-[10px] text-muted-foreground">
+          <p className="text-center text-xs text-muted-foreground">
             Free, with limits.
           </p>
         </Show>

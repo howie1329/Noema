@@ -679,7 +679,7 @@ export function AppSidebar({
       >
         <SidebarHeader className="gap-2 border-b px-2 py-2">
           <div className="flex items-center gap-0.5">
-            <span className="min-w-0 flex-1 truncate px-1 text-xs font-medium tracking-tight">
+            <span className="min-w-0 flex-1 truncate px-1 text-xs font-medium">
               {WORKSPACE_NAME}
             </span>
             <Button
@@ -692,7 +692,7 @@ export function AppSidebar({
               <Bell className="size-3.5" />
               <Badge
                 variant="secondary"
-                className="pointer-events-none absolute -top-0.5 -right-0.5 size-3.5 justify-center rounded-full p-0 text-[9px] leading-none"
+                className="pointer-events-none absolute -top-0.5 -right-0.5 size-4 text-xs leading-none justify-center rounded-full p-0"
               >
                 2
               </Badge>

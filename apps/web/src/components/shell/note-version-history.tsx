@@ -48,7 +48,7 @@ export function NoteVersionHistory({ noteId }: { noteId: Id<"notes"> }) {
               <p className="text-muted-foreground">
                 {version.title.trim() || "Untitled"}
               </p>
-              <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap font-sans text-[11px] text-foreground/80">
+              <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap font-sans text-xs text-foreground/80">
                 {version.body.trim() || "Empty note"}
               </pre>
             </li>

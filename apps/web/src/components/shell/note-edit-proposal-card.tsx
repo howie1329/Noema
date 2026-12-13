@@ -27,10 +27,10 @@ function SpanPreview({
 }) {
   return (
     <div className="space-y-1">
-      <p className="text-[10px] font-medium tracking-wide text-violet-700/80 uppercase dark:text-violet-300/80">
+      <p className="text-xs font-medium tracking-wide text-violet-700/80 uppercase dark:text-violet-300/80">
         {label}
       </p>
-      <pre className="max-h-36 overflow-auto rounded-md bg-background/70 px-2 py-1.5 font-sans text-[11px] leading-relaxed whitespace-pre-wrap text-foreground/90">
+      <pre className="max-h-36 overflow-auto rounded-md bg-background/70 px-2 py-1.5 font-sans text-xs leading-relaxed whitespace-pre-wrap text-foreground/90">
         {text.length === 0 ? emptyLabel : text}
       </pre>
     </div>
@@ -42,7 +42,7 @@ export function NoteEditProposalPending({ compact = false }: { compact?: boolean
     <p
       className={cn(
         "rounded-lg border border-violet-300/70 bg-violet-50/80 px-2.5 py-2 text-violet-800 dark:border-violet-400/30 dark:bg-violet-400/10 dark:text-violet-200",
-        compact ? "text-[11px]" : "text-xs",
+        compact ? "text-xs" : "text-xs",
       )}
     >
       Proposing an edit…
@@ -55,7 +55,7 @@ export function NoteEditProposalFailed({ compact = false }: { compact?: boolean 
     <p
       className={cn(
         "rounded-lg border border-violet-300/70 bg-violet-50/80 px-2.5 py-2 text-violet-800 dark:border-violet-400/30 dark:bg-violet-400/10 dark:text-violet-200",
-        compact ? "text-[11px]" : "text-xs",
+        compact ? "text-xs" : "text-xs",
       )}
     >
       That edit didn&apos;t match the note.
@@ -80,7 +80,7 @@ export function NoteEditProposalCard({
   }
   if (proposal === null) {
     return (
-      <p className={cn("text-muted-foreground", compact ? "text-[11px]" : "text-xs")}>
+      <p className={cn("text-muted-foreground", compact ? "text-xs" : "text-xs")}>
         This edit isn&apos;t available.
       </p>
     )
@@ -131,7 +131,7 @@ export function NoteEditProposalCard({
       aria-label="Proposed note edit"
       className={cn(
         "space-y-2 rounded-lg border border-violet-300/70 bg-violet-50/80 px-2.5 py-2 text-foreground dark:border-violet-400/30 dark:bg-violet-400/10",
-        compact ? "text-[11px]" : "text-xs",
+        compact ? "text-xs" : "text-xs",
       )}
     >
       <p className="leading-relaxed text-violet-950 dark:text-violet-50">{reason}</p>

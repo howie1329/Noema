@@ -30,7 +30,7 @@ export function AssistantMessageBody({
           key={`text-${index}`}
           className={cn(
             "whitespace-pre-wrap text-foreground/90",
-            compact ? "text-[11px] leading-relaxed" : undefined,
+            compact ? "text-xs leading-relaxed" : undefined,
           )}
         >
           {part.text}

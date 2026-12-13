@@ -34,7 +34,7 @@ export function AssistantMessageActions({
   const iconSize = compact ? "icon-xs" : "icon-sm"
 
   return (
-    <MessageFooter className={cn("gap-0.5 px-0", compact && "text-[10px]")}>
+    <MessageFooter className={cn("gap-0.5 px-0", compact && "text-xs")}>
       <Button
         type="button"
         variant="ghost"

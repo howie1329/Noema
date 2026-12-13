@@ -30,7 +30,7 @@ export function NoteEditAppliedPending({
     <p
       className={cn(
         "rounded-lg border border-violet-300/70 bg-violet-50/80 px-2.5 py-2 text-violet-800 dark:border-violet-400/30 dark:bg-violet-400/10 dark:text-violet-200",
-        compact ? "text-[11px]" : "text-xs",
+        compact ? "text-xs" : "text-xs",
       )}
     >
       Editing note…
@@ -49,7 +49,7 @@ export function NoteEditAppliedFailed({
     <p
       className={cn(
         "rounded-lg border border-violet-300/70 bg-violet-50/80 px-2.5 py-2 text-violet-800 dark:border-violet-400/30 dark:bg-violet-400/10 dark:text-violet-200",
-        compact ? "text-[11px]" : "text-xs",
+        compact ? "text-xs" : "text-xs",
       )}
     >
       Couldn&apos;t edit the note{detail ? `: ${detail}` : "."}
@@ -105,7 +105,7 @@ export function NoteEditAppliedCard({
       <p
         className={cn(
           "text-muted-foreground",
-          compact ? "text-[11px]" : "text-xs",
+          compact ? "text-xs" : "text-xs",
         )}
       >
         This edit isn&apos;t available.
@@ -151,7 +151,7 @@ export function NoteEditAppliedCard({
       aria-label="Edited note"
       className={cn(
         "space-y-2 rounded-lg border border-violet-300/70 bg-violet-50/80 px-2.5 py-2 text-foreground dark:border-violet-400/30 dark:bg-violet-400/10",
-        compact ? "text-[11px]" : "text-xs",
+        compact ? "text-xs" : "text-xs",
       )}
     >
       <p className="font-medium text-violet-950 dark:text-violet-50">

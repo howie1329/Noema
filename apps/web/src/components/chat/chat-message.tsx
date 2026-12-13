@@ -57,7 +57,7 @@ export function ChatMessage({
         className={cn("gap-2", surface === "rail" && "max-w-[95%]")}
       >
         <MessageHeader
-          className={cn(surface === "rail" && "text-[10px] font-medium")}
+          className={cn(surface === "rail" && "text-xs font-medium")}
         >
           Noema
         </MessageHeader>
