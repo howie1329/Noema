@@ -250,7 +250,7 @@ export function MainArea({
                     className={cn(
                       "group relative flex h-7 max-w-[12rem] shrink-0 items-center gap-1.5 border px-2.5 text-xs",
                       isActive
-                        ? "-mb-px rounded-t-md border-border/80 border-b-background bg-background font-medium text-foreground shadow-[inset_0_-2px_0_0_hsl(var(--foreground)/0.85)]"
+                        ? "-mb-px rounded-t-md border-border/80 border-b-background bg-background font-medium text-foreground shadow-[inset_0_-2px_0_0_var(--foreground)]"
                         : "rounded-md border-transparent text-muted-foreground hover:bg-muted/35 hover:text-foreground",
                     )}
                   >
@@ -315,7 +315,7 @@ export function MainArea({
               type="button"
               variant="ghost"
               size="icon-xs"
-              className="size-6 text-violet-600 hover:bg-violet-500/10 hover:text-violet-600 dark:text-violet-400 dark:hover:text-violet-400"
+              className="size-6 text-ai-accent hover:bg-ai-subtle hover:text-ai-accent"
               aria-label="Open Ask Noema"
               disabled={chatPanelOpenDisabled}
               onClick={() => onOpenChatPanel()}

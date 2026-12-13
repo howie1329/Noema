@@ -61,7 +61,7 @@ export const Route = createRootRouteWithContext<{
       {
         name: "description",
         content:
-          "An assistant that knows your notes, and notes that can think.",
+          "Write, ask questions, and think through your work in one connected workspace.",
       },
     ],
     links: [
@@ -105,7 +105,7 @@ function RootComponent() {
     <ClerkProvider appearance={{ theme: shadcn }}>
       <ConvexProviderWithClerk client={context.convexClient} useAuth={useAuth}>
         <RootDocument>
-          <ThemeProvider defaultTheme="dark" storageKey="theme">
+          <ThemeProvider defaultTheme="system" storageKey="theme">
             <Outlet />
             <Toaster position="bottom-right" closeButton />
           </ThemeProvider>

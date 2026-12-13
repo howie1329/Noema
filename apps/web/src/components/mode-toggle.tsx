@@ -1,55 +1,57 @@
-import { Moon, Sun } from "lucide-react"
-import { useEffect, useState } from "react"
+import { Monitor, Moon, Sun } from "lucide-react"
+
+import { Button } from "@workspace/ui/components/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/dropdown-menu"
 
 import { useTheme } from "@/components/theme-provider"
-import { Button } from "@workspace/ui/components/button"
-import { cn } from "@workspace/ui/lib/utils"
 
-function readIsDark() {
-  return document.documentElement.classList.contains("dark")
-}
+const modes = [
+  { value: "system", label: "System", icon: Monitor },
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+] as const
 
-type ModeToggleProps = {
-  variant?: "outline" | "ghost"
-  className?: string
-}
-
-export function ModeToggle({
-  variant = "outline",
-  className,
-}: ModeToggleProps) {
+export function ModeToggle({ showLabel = false }: { showLabel?: boolean }) {
   const { theme, setTheme } = useTheme()
-  const [isDark, setIsDark] = useState(false)
-
-  useEffect(() => {
-    const sync = () => setIsDark(readIsDark())
-    sync()
-
-    const media = window.matchMedia("(prefers-color-scheme: dark)")
-    media.addEventListener("change", sync)
-    return () => media.removeEventListener("change", sync)
-  }, [theme])
-
-  function handleToggle() {
-    const next = !readIsDark()
-    setTheme(next ? "dark" : "light")
-    setIsDark(next)
-  }
+  const current = modes.find((mode) => mode.value === theme)!
 
   return (
-    <Button
-      type="button"
-      variant={variant}
-      size="icon-sm"
-      className={cn("size-7 shrink-0 text-muted-foreground", className)}
-      onClick={handleToggle}
-      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-    >
-      {isDark ? (
-        <Moon className="size-3.5" aria-hidden />
-      ) : (
-        <Sun className="size-3.5" aria-hidden />
-      )}
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size={showLabel ? "sm" : "icon-sm"}
+            className={
+              showLabel
+                ? "h-11 text-muted-foreground"
+                : "size-7 text-muted-foreground"
+            }
+            aria-label={`Appearance: ${current.label}`}
+          />
+        }
+      >
+        <current.icon className="size-4" />
+        {showLabel && current.label}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align={showLabel ? "end" : "start"}
+        className="min-w-36 rounded-xl"
+      >
+        <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+          {modes.map(({ value, label, icon: Icon }) => (
+            <DropdownMenuRadioItem key={value} value={value}>
+              <Icon /> {label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

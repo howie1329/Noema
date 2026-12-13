@@ -100,7 +100,7 @@ export function ChatPanel({
   if (!isAuthenticated) {
     return panelShell(
       <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-8 text-center">
-        <Sparkles className="size-4 text-violet-600 dark:text-violet-400" />
+        <Sparkles className="size-4 text-ai-accent" />
         <p className="text-muted-foreground">
           Sign in to ask Noema and save chats.
         </p>
@@ -447,7 +447,7 @@ function ChatHeader({
   return (
     <>
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-border/40 px-2.5">
-        <Sparkles className="size-3.5 shrink-0 text-violet-600 dark:text-violet-400" />
+        <Sparkles className="size-3.5 shrink-0 text-ai-accent" />
         <span className="min-w-0 flex-1 truncate font-medium">Ask Noema</span>
         {onExpand ? (
           <Button

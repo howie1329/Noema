@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { useQueries } from "convex/react"
 import type { FunctionReference } from "convex/server"
 
@@ -8,15 +8,20 @@ export function useSearchItems<T extends { _id: string }>(
   request: (id: T["_id"]) => {
     query: FunctionReference<"query">
     args: Record<string, string>
-  },
+  }
 ) {
   const [included, setIncluded] = useState<T["_id"][]>([])
-  const missing = page
-    ? included.filter((id) => !page.some((row) => row._id === id))
-    : []
-  const extra = useQueries(
-    Object.fromEntries(missing.map((id) => [id, request(id)])),
+  // Convex recreates the subscription when the request object changes.
+  const missing = useMemo(
+    () =>
+      page ? included.filter((id) => !page.some((row) => row._id === id)) : [],
+    [included, page]
   )
+  const queries = useMemo(
+    () => Object.fromEntries(missing.map((id) => [id, request(id)])),
+    [missing, request]
+  )
+  const extra = useQueries(queries)
   const items = missing.length ? [...(page ?? [])] : (page ?? [])
   for (const id of missing) {
     const item = extra[id] as T | null | Error | undefined
@@ -27,7 +32,7 @@ export function useSearchItems<T extends { _id: string }>(
   }, [])
   const retain = useCallback((open: Set<string>) => {
     setIncluded((ids) =>
-      ids.every((id) => open.has(id)) ? ids : ids.filter((id) => open.has(id)),
+      ids.every((id) => open.has(id)) ? ids : ids.filter((id) => open.has(id))
     )
   }, [])
   return { items, extra, include, retain }

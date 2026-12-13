@@ -27,7 +27,7 @@ function SpanPreview({
 }) {
   return (
     <div className="space-y-1">
-      <p className="text-xs font-medium tracking-wide text-violet-700/80 uppercase dark:text-violet-300/80">
+      <p className="text-xs font-medium tracking-wide text-ai-accent uppercase">
         {label}
       </p>
       <pre className="max-h-36 overflow-auto rounded-md bg-background/70 px-2 py-1.5 font-sans text-xs leading-relaxed whitespace-pre-wrap text-foreground/90">
@@ -41,7 +41,7 @@ export function NoteEditProposalPending({ compact = false }: { compact?: boolean
   return (
     <p
       className={cn(
-        "rounded-lg border border-violet-300/70 bg-violet-50/80 px-2.5 py-2 text-violet-800 dark:border-violet-400/30 dark:bg-violet-400/10 dark:text-violet-200",
+        "rounded-lg border border-ai-accent/30 bg-ai-subtle px-2.5 py-2 text-ai-accent",
         compact ? "text-xs" : "text-xs",
       )}
     >
@@ -54,7 +54,7 @@ export function NoteEditProposalFailed({ compact = false }: { compact?: boolean 
   return (
     <p
       className={cn(
-        "rounded-lg border border-violet-300/70 bg-violet-50/80 px-2.5 py-2 text-violet-800 dark:border-violet-400/30 dark:bg-violet-400/10 dark:text-violet-200",
+        "rounded-lg border border-ai-accent/30 bg-ai-subtle px-2.5 py-2 text-ai-accent",
         compact ? "text-xs" : "text-xs",
       )}
     >
@@ -130,21 +130,21 @@ export function NoteEditProposalCard({
     <section
       aria-label="Proposed note edit"
       className={cn(
-        "space-y-2 rounded-lg border border-violet-300/70 bg-violet-50/80 px-2.5 py-2 text-foreground dark:border-violet-400/30 dark:bg-violet-400/10",
+        "space-y-2 rounded-lg border border-ai-accent/30 bg-ai-subtle px-2.5 py-2 text-foreground",
         compact ? "text-xs" : "text-xs",
       )}
     >
-      <p className="leading-relaxed text-violet-950 dark:text-violet-50">{reason}</p>
+      <p className="leading-relaxed text-foreground">{reason}</p>
       <SpanPreview label="Before" text={oldText} emptyLabel="End of the note" />
       <SpanPreview label="After" text={newText} emptyLabel="Remove this span" />
       {proposal.status === "accepted" ? (
-        <p className="text-violet-800 dark:text-violet-200">Accepted</p>
+        <p className="text-ai-accent">Accepted</p>
       ) : null}
       {proposal.status === "rejected" ? (
         <p className="text-muted-foreground">Rejected</p>
       ) : null}
       {proposal.status === "stale" ? (
-        <p className="text-violet-800 dark:text-violet-200">
+        <p className="text-ai-accent">
           The note changed, so this edit no longer matches.
         </p>
       ) : null}
@@ -156,7 +156,7 @@ export function NoteEditProposalCard({
                 type="button"
                 size="xs"
                 disabled={locked}
-                className="bg-violet-600 text-white hover:bg-violet-600/90"
+                className="bg-ai-accent text-primary-foreground hover:bg-ai-accent/90"
                 onClick={() => void onAccept()}
               >
                 Accept

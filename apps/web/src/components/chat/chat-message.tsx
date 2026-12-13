@@ -49,7 +49,7 @@ export function ChatMessage({
   return (
     <Message>
       {surface !== "rail" ? (
-        <MessageAvatar className="size-7 bg-violet-100 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300">
+        <MessageAvatar className="size-7 bg-ai-subtle text-ai-accent">
           <Sparkles className="size-3.5" aria-hidden />
         </MessageAvatar>
       ) : null}
