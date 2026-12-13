@@ -75,13 +75,13 @@ export function NoteView({ noteId }: NoteViewProps) {
           {note.title.trim() || "Untitled"}
         </h1>
         {note.body ? (
-          <div className="prose-noema mt-6 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+          <div className="prose-noema mt-6 max-w-[66ch] whitespace-pre-wrap text-foreground">
             {note.body}
           </div>
         ) : (
           <p className="mt-6 text-sm text-muted-foreground">No content yet.</p>
         )}
-        <p className="mt-8 text-[11px] text-muted-foreground">
+        <p className="mt-8 text-xs text-muted-foreground">
           Created {formatTimestamp(note._creationTime)} · Updated{" "}
           {formatTimestamp(note.updatedAt)}
         </p>

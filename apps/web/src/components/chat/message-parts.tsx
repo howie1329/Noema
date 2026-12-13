@@ -136,7 +136,7 @@ function AssistantTextPart({
   const proseClass =
     surface === "rail"
       ? "text-xs leading-relaxed"
-      : "text-sm leading-relaxed prose-noema"
+      : "font-sans text-[0.9375rem] leading-[1.6]"
 
   return (
     <div className={cn("flex min-w-0 flex-col gap-3", proseClass)}>

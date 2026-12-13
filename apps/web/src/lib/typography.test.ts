@@ -61,3 +61,15 @@ test("prose tracking, title weight, and heading steps", () => {
   assert.match(heads, /font-weight:\s*600/)
   assert.equal(heads.includes("-0.02em"), false)
 })
+
+test("chat answers are Inter and the read-only note keeps prose size", () => {
+  const parts = read("apps/web/src/components/chat/message-parts.tsx")
+  assert.match(parts, /font-sans text-\[0\.9375rem\] leading-\[1\.6\]/)
+  const assistant = parts.match(/function AssistantTextPart[\s\S]*?return \(/)?.[0] ?? ""
+  assert.equal(assistant.includes("prose-noema"), false)
+
+  const view = read("apps/web/src/components/shell/note-view.tsx")
+  assert.match(view, /prose-noema mt-6 max-w-\[66ch\] whitespace-pre-wrap text-foreground/)
+  assert.equal(view.includes("text-sm leading-relaxed"), false)
+  assert.equal(view.includes("text-[11px]"), false)
+})
