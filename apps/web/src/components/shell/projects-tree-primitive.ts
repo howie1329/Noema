@@ -120,7 +120,12 @@ export const projectsTree = definePrimitive({
           toggleExpand(key, event)
           return true
         }
-        if (parsed?.kind === "note" || parsed?.kind === "show-all") {
+        if (
+          parsed?.kind === "note" ||
+          parsed?.kind === "chat" ||
+          parsed?.kind === "anchored-chat" ||
+          parsed?.kind === "show-all"
+        ) {
           const rows = tree.rows(context.store.get())
           const index = rows.findIndex((row) => row.key === key)
           for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
@@ -214,8 +219,8 @@ export const projectsTree = definePrimitive({
         type: "button",
         tabindex: "-1",
         "aria-label": state.expandedKeys.includes(part.key)
-          ? "Collapse project"
-          : "Expand project",
+          ? "Collapse folder"
+          : "Expand folder",
       }),
       on: {
         pointerdown: (event) => {

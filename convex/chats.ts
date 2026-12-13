@@ -15,6 +15,7 @@ import {
   ProjectAssignError,
   requireAssignableProject,
 } from "./lib/project_assign"
+import { sortSidebarNotes } from "./lib/sidebar_order"
 
 const DEFAULT_MODEL_ID = "openai/gpt-4.1-mini"
 
@@ -27,6 +28,7 @@ const chatDoc = v.object({
   modelId: v.string(),
   noteId: v.optional(v.id("notes")),
   projectId: v.optional(v.id("projects")),
+  sidebarOrder: v.optional(v.number()),
   updatedAt: v.number(),
 })
 
@@ -154,14 +156,35 @@ export const listByProject = query({
       return []
     }
     const limit = Math.min(Math.max(args.limit ?? 8, 1), 100)
-    return await ctx.db
+    const fetched = await ctx.db
       .query("chats")
       .withIndex("by_projectId_and_updatedAt", (q) =>
         q.eq("projectId", args.projectId),
       )
       .order("desc")
       .filter((q) => q.eq(q.field("userId"), user._id))
-      .take(limit)
+      .take(Math.min(limit * 4, 100))
+    return sortSidebarNotes(fetched).slice(0, limit)
+  },
+})
+
+export const listLoose = query({
+  args: {
+    limit: v.optional(v.number()),
+  },
+  returns: v.array(chatDoc),
+  handler: async (ctx, args) => {
+    const user = await getCurrentUserIfExists(ctx)
+    if (!user) {
+      return []
+    }
+    const limit = Math.min(Math.max(args.limit ?? 50, 1), 100)
+    const chats = await ctx.db
+      .query("chats")
+      .withIndex("by_userId_and_updatedAt", (q) => q.eq("userId", user._id))
+      .order("desc")
+      .take(limit * 3)
+    return chats.filter((chat) => chat.projectId === undefined).slice(0, limit)
   },
 })
 
@@ -232,6 +255,10 @@ export const update = mutation({
     const user = await requireCurrentUser(ctx)
     const existing = await requireOwnedChat(ctx, args.chatId, user._id)
     const now = Date.now()
+
+    if (args.projectId !== undefined && existing.noteId !== undefined) {
+      throw new Error("This chat stays with its note")
+    }
 
     if (args.projectId !== undefined && args.projectId !== null) {
       await resolveProjectIdForWrite(ctx, user._id, args.projectId)

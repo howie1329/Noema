@@ -30,7 +30,7 @@ The sidebar is a file tree organized the way the work sits for that person.
 - A button opens the inbox.
 - An entry opens automations and custom agents.
 
-Notes and chats are separate items. Filing one leaves the other where it is. The running app still shows Home, Chats, and Library, and still copies a note’s project onto its note-scoped chats. That behavior lasts until filing exists. See `docs/adr/0002-note-project-id-syncs-chats.md`.
+Notes and chats are separate items. Filing one leaves the other where it is. The sidebar is that tree. A chat opened from a note still copies the note’s project until filing exists. See `docs/adr/0002-note-project-id-syncs-chats.md`.
 
 ### Notes
 
@@ -97,7 +97,7 @@ As of Dec 12, 2026, the deployed shape is behind this direction.
 
 - Clerk sign-in. Convex notes, chats, and projects. A Hono agent server for model calls.
 - A requested edit from note-scoped chat or an `@noema` line is written with `editNote`. Undo restores the previous body while the note still matches what was written.
-- The sidebar is Home, Chats, and Library. Projects are containers with instructions, not yet folders in a file tree.
+- The sidebar is one file tree. A project is a folder. Notes and chats are sibling rows. A chat opened from a note stays in that note’s folder until filing exists.
 - There is no vault, no inbox, no embeddings, no filing pass, and no automations.
 
 ## References

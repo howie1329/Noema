@@ -20,6 +20,7 @@ const projectDoc = v.object({
   name: v.string(),
   instructions: v.optional(v.string()),
   archived: v.boolean(),
+  sidebarOrder: v.optional(v.number()),
   updatedAt: v.number(),
 })
 

@@ -107,23 +107,11 @@ A chat filed in a project folder with no note scope.
 _Avoid_: Lens, thread
 
 **Note-scoped chat**:
-A chat tied to a note. In the running app it also carries that note’s project. Once filing exists, the chat is its own tree item and does not silently follow the note.
+A chat tied to a note. It is its own row beside that note, and it still carries the note’s project until filing exists.
 _Avoid_: Side panel (the rail is chrome, not the chat type)
 
 ## App shell
 
 **Sidebar**:
-The file tree of notes, chats, and folders, plus a vault link, an inbox button, and an entry for agents. The running app still uses the Home, Chats, and Library tabs below. Those tabs are the current shell.
-_Avoid_: Dashboard
-
-**Sidebar Home**:
-The current shell tab that lists recent notes and chats, with notes nested under projects.
-_Avoid_: The target sidebar, dashboard
-
-**Sidebar Chats**:
-The current shell tab that lists chats.
-_Avoid_: The target tree, Ask Noema (the rail panel)
-
-**Sidebar Library**:
-The current shell tab that lists notes.
-_Avoid_: The vault, the target tree
+The file tree of notes, chats, and folders. Search and Ask Noema sit above it. A vault link, an inbox button, and an entry for agents arrive with those features.
+_Avoid_: Dashboard, Home / Chats / Library tabs

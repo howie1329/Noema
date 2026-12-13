@@ -23,6 +23,7 @@ import type * as noteEditProposals from "../noteEditProposals.js";
 import type * as noteVersions from "../noteVersions.js";
 import type * as notes from "../notes.js";
 import type * as projects from "../projects.js";
+import type * as sidebar from "../sidebar.js";
 import type * as users from "../users.js";
 
 import type {
@@ -47,6 +48,7 @@ declare const fullApi: ApiFromModules<{
   noteVersions: typeof noteVersions;
   notes: typeof notes;
   projects: typeof projects;
+  sidebar: typeof sidebar;
   users: typeof users;
 }>;
 

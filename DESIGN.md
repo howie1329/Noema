@@ -72,7 +72,7 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 
 - Zinc canvas; **sidebar**, **main**, and the **Ask Noema** rail as floating `rounded-xl` cards with ~8px gap.
 - **Target sidebar:** a file tree of notes, chats, and folders, a link to the vault page, an inbox button that opens a large popover, and an entry for agents. The inbox is not its own page.
-- **Running sidebar:** Home / Chats / Library. Home nests notes under projects. Search, Ask Noema, and New tab are shown; Search and New tab do not act yet. Footer: Trash, appearance, sign out, and Settings. Trash and Settings do not act yet.
+- **Sidebar:** a file tree of folders, notes, and chats. Search and Ask Noema sit above it. Search does not act yet. Footer: Trash, appearance, sign out, and Settings. Trash and Settings do not act yet. Vault, inbox, and agents are absent until they open something.
 - Main: live notes, chats, and project home.
 - Note text is `66ch`; chat keeps the 720px column. Collapse via control + `⌘\`.
 

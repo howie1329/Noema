@@ -40,6 +40,7 @@ export default defineSchema({
     name: v.string(),
     instructions: v.optional(v.string()),
     archived: v.boolean(),
+    sidebarOrder: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_userId", ["userId"])
@@ -69,6 +70,7 @@ export default defineSchema({
     modelId: v.string(),
     noteId: v.optional(v.id("notes")),
     projectId: v.optional(v.id("projects")),
+    sidebarOrder: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_userId", ["userId"])
