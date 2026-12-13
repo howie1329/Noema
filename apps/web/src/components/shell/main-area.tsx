@@ -3,7 +3,7 @@ import {
   ChevronRight,
   Ellipsis,
   Share2,
-  Star,
+  Pin,
   Sparkles,
   Trash2,
   X,
@@ -27,10 +27,7 @@ import { ChatView } from "@/components/shell/chat-view"
 import { DraftNoteEditor } from "@/components/shell/draft-note-editor"
 import { ProjectHome } from "@/components/shell/project-home"
 import { WorkspaceMainEmpty } from "@/components/shell/workspace-main-empty"
-import {
-  NoteEditor,
-  type NoteSaveStatus,
-} from "@/components/shell/note-editor"
+import { NoteEditor, type NoteSaveStatus } from "@/components/shell/note-editor"
 import { useQuietSaveView } from "@/hooks/use-quiet-save-view"
 import type { DraftTabController } from "@/lib/draft-note"
 import type { QuietSaveView } from "@/lib/quiet-save-status"
@@ -40,6 +37,7 @@ import type { OpenTab } from "@/lib/shell-fixtures"
 import type { MutableRefObject } from "react"
 
 type MainAreaProps = {
+  pin: { pinned: boolean; toggle: () => void } | null
   openTabs: OpenTab[]
   focusedId: string | null
   isAuthenticated: boolean
@@ -130,7 +128,10 @@ function NoteTabSaveMark({ view }: { view: QuietSaveView }) {
   }
   if (view === "saved") {
     return (
-      <span role="status" className="shrink-0 font-normal text-muted-foreground">
+      <span
+        role="status"
+        className="shrink-0 font-normal text-muted-foreground"
+      >
         Saved
       </span>
     )
@@ -145,6 +146,7 @@ function NoteTabSaveMark({ view }: { view: QuietSaveView }) {
 }
 
 export function MainArea({
+  pin,
   openTabs,
   focusedId,
   isAuthenticated,
@@ -199,9 +201,7 @@ export function MainArea({
     setNoteFocusTracked(noteFocusKey)
     setNoteSaveStatus(null)
   }
-  const quietSaveView = useQuietSaveView(
-    noteFocusKey ? noteSaveStatus : null,
-  )
+  const quietSaveView = useQuietSaveView(noteFocusKey ? noteSaveStatus : null)
 
   return (
     <div className="flex h-full min-h-0 flex-col text-xs">
@@ -289,7 +289,10 @@ export function MainArea({
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-2">
-          {focusedChatId && focusedChat && !focusedChat.noteId && !focusedDraftChatId ? (
+          {focusedChatId &&
+          focusedChat &&
+          !focusedChat.noteId &&
+          !focusedDraftChatId ? (
             <div className="hidden w-[10rem] sm:block">
               <ChatProjectControl
                 chat={focusedChat}
@@ -335,11 +338,16 @@ export function MainArea({
           <Button
             variant="ghost"
             size="icon-xs"
-            className="size-6 text-muted-foreground/55 hover:text-muted-foreground"
-            aria-label="Favorite"
-            disabled
+            className="size-6 text-muted-foreground hover:text-foreground aria-pressed:text-foreground"
+            aria-label={pin?.pinned ? "Unpin" : "Pin"}
+            title={pin?.pinned ? "Unpin" : "Pin"}
+            aria-pressed={pin?.pinned ?? false}
+            disabled={!pin}
+            onClick={pin?.toggle}
           >
-            <Star className="size-3.5" />
+            <Pin
+              className={pin?.pinned ? "size-3.5 fill-current" : "size-3.5"}
+            />
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger

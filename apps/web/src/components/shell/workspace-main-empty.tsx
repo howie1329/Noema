@@ -1,4 +1,4 @@
-import { BookOpen, FolderKanban, MessageSquare, Plus } from "lucide-react"
+import { BookOpen, Plus } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -41,19 +41,8 @@ export function WorkspaceMainEmpty({
         </EmptyMedia>
         <EmptyTitle>No open tabs</EmptyTitle>
         <EmptyDescription>
-          Open a note, chat, or project from the sidebar — or use{" "}
-          <span className="inline-flex items-center gap-0.5 font-medium text-foreground">
-            <BookOpen className="inline size-3" /> Library
-          </span>
-          ,{" "}
-          <span className="inline-flex items-center gap-0.5 font-medium text-foreground">
-            <MessageSquare className="inline size-3" /> Chats
-          </span>
-          , or{" "}
-          <span className="inline-flex items-center gap-0.5 font-medium text-foreground">
-            <FolderKanban className="inline size-3" /> Projects
-          </span>
-          .
+          Open a note, chat, or folder from the sidebar, or search your
+          workspace.
         </EmptyDescription>
       </EmptyHeader>
       {onCreateNote ? (

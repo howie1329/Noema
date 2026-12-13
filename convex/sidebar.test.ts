@@ -136,3 +136,73 @@ describe("sidebar.move", () => {
     ).rejects.toThrow(/stays with its note/)
   })
 })
+
+describe("sidebar shortcuts", () => {
+  it("keeps insertion order and resolves current titles, folders and visibility", async () => {
+    const { t, asUser } = authed()
+    const { noteId, folderA, folderB, looseChatId, noteChatId } =
+      await seedWorkspace(t)
+    const read = () => asUser.query(api.sidebar.getShortcuts, {})
+    for (const id of [noteId, looseChatId, noteChatId, looseChatId])
+      await asUser.mutation(api.sidebar.recordOpen, { id })
+    for (const id of [folderA, noteId, noteChatId, noteId])
+      await asUser.mutation(api.sidebar.setPinned, { id, pinned: true })
+    expect((await read()).pins.map((row) => row.id)).toEqual([
+      folderA,
+      noteId,
+      noteChatId,
+    ])
+    expect((await read()).recent.map((row) => row.id)).toEqual([looseChatId])
+    await t.run(async (ctx) => {
+      await ctx.db.patch(noteId, { title: "Renamed", projectId: folderB })
+      await ctx.db.patch(folderA, { archived: true })
+      await ctx.db.delete(looseChatId)
+    })
+    expect((await read()).pins).toEqual([
+      { id: noteId, kind: "note", title: "Renamed", folder: "Daily log" },
+    ])
+    await asUser.mutation(api.sidebar.setPinned, { id: noteId, pinned: false })
+    expect((await read()).recent.map((row) => row.id)).toEqual([noteId])
+  })
+
+  it("deduplicates opens, caps history and isolates accounts", async () => {
+    const { t, asUser } = authed()
+    const { noteId } = await seedWorkspace(t)
+    const other = t.withIdentity({ tokenIdentifier: "other", subject: "other" })
+    await other.mutation(api.users.ensureCurrent, {})
+    await expect(
+      other.mutation(api.sidebar.setPinned, { id: noteId, pinned: true }),
+    ).rejects.toThrow()
+    await other.mutation(api.sidebar.recordOpen, { id: noteId })
+    const ids = await t.run(async (ctx) => {
+      const note = (await ctx.db.get(noteId))!
+      return await Promise.all(
+        Array.from({ length: 26 }, (_, i) =>
+          ctx.db.insert("notes", {
+            userId: note.userId,
+            title: String(i),
+            body: "",
+            updatedAt: i,
+          }),
+        ),
+      )
+    })
+    for (const id of [...ids, ids[23]])
+      await asUser.mutation(api.sidebar.recordOpen, { id })
+    expect(
+      (await asUser.query(api.sidebar.getShortcuts, {})).recent.map(
+        (row) => row.title,
+      ),
+    ).toEqual(["23", "25", "24", "22", "21"])
+    expect(
+      await t.run(
+        async (ctx) =>
+          (await ctx.db.query("sidebarPreferences").unique())?.recent.length,
+      ),
+    ).toBe(25)
+    expect(await other.query(api.sidebar.getShortcuts, {})).toEqual({
+      pins: [],
+      recent: [],
+    })
+  })
+})

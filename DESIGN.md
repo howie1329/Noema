@@ -22,8 +22,8 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 | Chrome base | `text-xs` outside the sidebar |
 | Sidebar names | Inter `text-sm` (14px), `leading-tight`, rows `h-8` |
 | Icons (chrome) | `size-3.5`, hit target `size-7`, muted unless active / AI |
-| List / menu rows | sidebar `h-8`, `rounded-md`, `px-2`, `gap-1` |
-| Section labels | `text-sm` in the sidebar; elsewhere `text-xs` uppercase + tracking, muted |
+| List / menu rows | sidebar `h-8`, `rounded-md`, 16px icons, 8px icon gap, 2px between rows |
+| Section labels | 12px medium sentence case in the sidebar; elsewhere `text-xs` uppercase + tracking, muted |
 | Meta / captions | `text-xs` (12px floor — no 10px chrome). Sidebar counts, empty, and loading stay here |
 | Document title | `prose-noema-heading` at `1.875rem`, weight 500, tracking `-0.02em` |
 | Body (notes) | `prose-noema` — 17px / 1.7, tracking 0, oldstyle figures, measure `66ch` |
@@ -74,7 +74,7 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 
 - Zinc canvas; **sidebar**, **main**, and the **Ask Noema** rail as floating `rounded-xl` cards with ~8px gap.
 - **Target sidebar:** a file tree of notes, chats, and folders, a link to the vault page, an inbox button that opens a large popover, and an entry for agents. The inbox is not its own page.
-- **Sidebar:** a file tree of folders, notes, and chats. Search and Ask Noema sit above it. Search does not act yet. Footer: Trash, appearance, sign out, and Settings. Trash and Settings do not act yet. Vault, inbox, and agents are absent until they open something.
+- **Sidebar:** 264px desktop default, resizable from 220 to 400px. Width and collapsed sections persist locally per account. Use a 15px semibold wordmark, 12px outer inset, 20px section gaps and 16px indentation per tree level. Keep New, Ask Noema and the Inbox preview above the scroll area. Pinned and Recent hide when empty. Workspace contains the tree and Archived. Vault and Agents previews sit above the account menu. Global search stays in the workspace header.
 - Main: live notes, chats, and project home.
 - Note text is `66ch`; chat keeps the 720px column. Collapse via control + `⌘\`.
 

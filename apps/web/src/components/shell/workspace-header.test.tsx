@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
+import type { Id } from "@convex/_generated/dataModel"
 import { Window } from "happy-dom"
 
 test("workspace shortcut, recent actions, dismissal and result selection", async () => {
@@ -10,6 +11,9 @@ test("workspace shortcut, recent actions, dismissal and result selection", async
     "window",
     "document",
     "HTMLElement",
+    "HTMLDivElement",
+    "MouseEvent",
+    "PointerEvent",
     "Element",
     "Node",
     "NodeFilter",
@@ -55,13 +59,18 @@ test("workspace shortcut, recent actions, dismissal and result selection", async
       }),
     )
   try {
+    const item = {
+      id: "saved" as Id<"notes">,
+      kind: "note" as const,
+      title: "Saved work",
+    }
     root.render(
       <ConvexProvider client={client}>
         <WorkspaceHeader
           account="test"
           sidebarOpen={false}
           onToggleSidebar={noop}
-          activeId={null}
+          recent={[item]}
           onNewChat={noop}
           onNewFolder={noop}
           onNewNote={noop}
@@ -75,13 +84,14 @@ test("workspace shortcut, recent actions, dismissal and result selection", async
     draft.focus()
     press("k", { metaKey: true })
     await delay(100)
+    assert.match(document.body.textContent, /Saved work/)
     assert.match(document.body.textContent, /New folder/)
     assert.equal(document.activeElement?.getAttribute("role"), "combobox")
     press("ArrowDown")
     await delay(20)
     assert.match(
       document.querySelector('[aria-selected="true"]')?.textContent || "",
-      /New chat/,
+      /New note/,
     )
     press("Escape")
     await delay(150)
@@ -106,6 +116,51 @@ test("workspace shortcut, recent actions, dismissal and result selection", async
     press("Enter")
     await delay(20)
     assert.equal(selected, "note")
+
+    const { SidebarSection } = await import("./sidebar-section")
+    const { ShortcutRows } = await import("./sidebar-shortcuts")
+    let toggled = ""
+    function renderSection(account: string) {
+      root.render(
+        <SidebarSection key={account} account={account} label="Recent">
+          <ShortcutRows
+            items={[item]}
+            activeId={null}
+            actions={{
+              pins: [],
+              toggle: (id) => {
+                toggled = id
+              },
+            }}
+            onSelect={(row) => {
+              selected = row.id
+            }}
+          />
+        </SidebarSection>,
+      )
+    }
+    renderSection("test")
+    await delay(80)
+    host.querySelector<HTMLButtonElement>('[title="Saved work"]')?.click()
+    assert.equal(selected, "saved")
+    host
+      .querySelector<HTMLButtonElement>('[aria-label="Actions for Saved work"]')
+      ?.click()
+    await delay(80)
+    document.querySelector<HTMLElement>("[role=menuitem]")?.click()
+    await delay(60)
+    assert.equal(toggled, "saved")
+    const section = () =>
+      host.querySelector<HTMLButtonElement>("[data-slot=collapsible-trigger]")
+    section()?.click()
+    await delay(80)
+    assert.equal(section()?.getAttribute("aria-expanded"), "false")
+    renderSection("another")
+    await delay(60)
+    assert.equal(section()?.getAttribute("aria-expanded"), "true")
+    renderSection("test")
+    await delay(60)
+    assert.equal(section()?.getAttribute("aria-expanded"), "false")
   } finally {
     root.unmount()
     await client.close()

@@ -1,9 +1,9 @@
 import { v } from "convex/values"
 
 import type { Doc, Id } from "./_generated/dataModel"
-import type { MutationCtx } from "./_generated/server"
-import { mutation } from "./_generated/server"
-import { requireCurrentUser } from "./lib/auth"
+import type { MutationCtx, QueryCtx } from "./_generated/server"
+import { mutation, query } from "./_generated/server"
+import { getCurrentUserIfExists, requireCurrentUser } from "./lib/auth"
 import {
   ProjectAssignError,
   requireAssignableProject,
@@ -74,7 +74,9 @@ async function destinationProjectId(
   }
 }
 
-function replacePlacement<T extends { projectId?: Id<"projects">; sidebarOrder?: number }>(
+function replacePlacement<
+  T extends { projectId?: Id<"projects">; sidebarOrder?: number },
+>(
   existing: T,
   projectId: Id<"projects"> | undefined,
   sidebarOrder: number | undefined,
@@ -166,7 +168,9 @@ export const move = mutation({
       if (sibling.kind === "note") {
         const note = await ctx.db.get("notes", sibling.noteId)
         if (!note || note.userId !== user._id) continue
-        await ctx.db.patch(sibling.noteId, { sidebarOrder: sibling.sidebarOrder })
+        await ctx.db.patch(sibling.noteId, {
+          sidebarOrder: sibling.sidebarOrder,
+        })
         continue
       }
       if (sibling.kind === "chat") {
@@ -174,7 +178,9 @@ export const move = mutation({
         if (!chat || chat.userId !== user._id || chat.noteId !== undefined) {
           continue
         }
-        await ctx.db.patch(sibling.chatId, { sidebarOrder: sibling.sidebarOrder })
+        await ctx.db.patch(sibling.chatId, {
+          sidebarOrder: sibling.sidebarOrder,
+        })
         continue
       }
       const project = await ctx.db.get("projects", sibling.projectId)
@@ -184,6 +190,111 @@ export const move = mutation({
       })
     }
 
+    return null
+  },
+})
+
+const contentId = v.union(v.id("notes"), v.id("chats"))
+const shortcutId = v.union(contentId, v.id("projects"))
+const shortcut = v.object({
+  id: shortcutId,
+  kind: v.union(v.literal("note"), v.literal("chat"), v.literal("folder")),
+  title: v.string(),
+  folder: v.optional(v.string()),
+})
+
+function preferences(ctx: QueryCtx, userId: Id<"users">) {
+  return ctx.db
+    .query("sidebarPreferences")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .unique()
+}
+
+async function resolveShortcut(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  id: Id<"notes" | "chats" | "projects">,
+) {
+  const item = await ctx.db.get(id)
+  if (!item || item.userId !== userId) return null
+  if ("name" in item) {
+    return item.archived
+      ? null
+      : {
+          id,
+          kind: "folder" as const,
+          title: item.name.trim() || "Untitled folder",
+        }
+  }
+  const folder = item.projectId ? await ctx.db.get(item.projectId) : null
+  if (
+    item.projectId &&
+    (!folder || folder.archived || folder.userId !== userId)
+  )
+    return null
+  const kind = "body" in item ? ("note" as const) : ("chat" as const)
+  return {
+    id,
+    kind,
+    title:
+      item.title.trim() || (kind === "note" ? "Untitled" : "Untitled chat"),
+    folder: folder?.name,
+  }
+}
+
+export const getShortcuts = query({
+  args: {},
+  returns: v.object({ pins: v.array(shortcut), recent: v.array(shortcut) }),
+  handler: async (ctx) => {
+    const user = await getCurrentUserIfExists(ctx)
+    const prefs = user && (await preferences(ctx, user._id))
+    if (!user || !prefs) return { pins: [], recent: [] }
+    const pinned = new Set(prefs.pins)
+    const pins = await Promise.all(
+      prefs.pins.map((id) => resolveShortcut(ctx, user._id, id)),
+    )
+    const recent = []
+    for (const id of prefs.recent) {
+      if (pinned.has(id)) continue
+      const row = await resolveShortcut(ctx, user._id, id)
+      if (row) recent.push(row)
+      if (recent.length === 5) break
+    }
+    return { pins: pins.filter((row) => row !== null), recent }
+  },
+})
+
+export const setPinned = mutation({
+  args: { id: shortcutId, pinned: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, { id, pinned }) => {
+    const { _id: userId } = await requireCurrentUser(ctx)
+    if (!(await resolveShortcut(ctx, userId, id)))
+      throw new Error("Item unavailable")
+    const prefs = await preferences(ctx, userId)
+    const current = prefs?.pins ?? []
+    if (current.includes(id) === pinned) return null
+    const pins = pinned ? [...current, id] : current.filter((key) => key !== id)
+    if (prefs) await ctx.db.patch(prefs._id, { pins })
+    else await ctx.db.insert("sidebarPreferences", { userId, pins, recent: [] })
+    return null
+  },
+})
+
+export const recordOpen = mutation({
+  args: { id: contentId },
+  returns: v.null(),
+  handler: async (ctx, { id }) => {
+    const { _id: userId } = await requireCurrentUser(ctx)
+    if (!(await resolveShortcut(ctx, userId, id))) return null
+    const prefs = await preferences(ctx, userId)
+    if (prefs?.recent[0] === id) return null
+    const recent = [
+      id,
+      ...(prefs?.recent ?? []).filter((key) => key !== id),
+    ].slice(0, 25)
+    if (prefs) await ctx.db.patch(prefs._id, { recent })
+    else await ctx.db.insert("sidebarPreferences", { userId, pins: [], recent })
     return null
   },
 })

@@ -38,22 +38,11 @@ type Props = {
   sidebarOpen: boolean
   onToggleSidebar: () => void
   account: string | null
-  activeId: string | null
+  recent: SearchHit[]
   onSelect: (hit: SearchHit) => void
   onNewNote: () => void
   onNewChat: () => void
   onNewFolder: () => void
-}
-
-function readRecent(key: string): string[] {
-  try {
-    const ids: unknown = JSON.parse(localStorage.getItem(key) ?? "[]")
-    if (Array.isArray(ids))
-      return ids.filter((id) => typeof id === "string").slice(0, 5)
-  } catch {
-    // Storage can be unavailable in private browsing.
-  }
-  return []
 }
 
 function highlight(value: string, term: string) {
@@ -68,28 +57,15 @@ export function WorkspaceHeader({
   sidebarOpen,
   onToggleSidebar,
   account,
-  activeId,
+  recent,
   ...actions
 }: Props) {
   const [open, setOpen] = useState(false)
   const [mac, setMac] = useState(false)
-  const key = account ? "noema:recent:" + account : null
+
   const Toggle = sidebarOpen ? PanelLeftClose : PanelLeftOpen
   const input = useRef<HTMLInputElement>(null)
   const navigating = useRef(false)
-
-  useEffect(() => {
-    if (!key || !activeId) return
-    const ids = [
-      activeId,
-      ...readRecent(key).filter((id) => id !== activeId),
-    ].slice(0, 5)
-    try {
-      localStorage.setItem(key, JSON.stringify(ids))
-    } catch {
-      /* Optional history. */
-    }
-  }, [activeId, key])
 
   function show() {
     navigating.current = false
@@ -161,11 +137,11 @@ export function WorkspaceHeader({
           <DialogDescription className="sr-only">
             Use the arrow keys to choose a result and Enter to open it.
           </DialogDescription>
-          {open && key && (
+          {open && account && (
             <WorkspaceSearch
               {...actions}
               input={input}
-              storageKey={key}
+              recent={recent}
               close={() => {
                 navigating.current = true
                 setOpen(false)
@@ -180,7 +156,7 @@ export function WorkspaceHeader({
 
 function WorkspaceSearch({
   input,
-  storageKey,
+  recent,
   close,
   onSelect,
   onNewNote,
@@ -188,50 +164,33 @@ function WorkspaceSearch({
   onNewFolder,
 }: Pick<Props, "onSelect" | "onNewNote" | "onNewChat" | "onNewFolder"> & {
   input: React.RefObject<HTMLInputElement | null>
-  storageKey: string
+  recent: SearchHit[]
   close: () => void
 }) {
   const client = useConvex()
   const [value, setValue] = useState("")
   const [retry, setRetry] = useState(0)
-  const [results, setResults] = useState<SearchHit[] | "error" | null>(null)
+  const [matches, setResults] = useState<SearchHit[] | "error" | null>(null)
   const term = value.trim()
+  const results = term ? matches : recent
 
   useEffect(() => {
+    if (!term) return
     let cancelled = false
     setResults(null)
-    const timer = window.setTimeout(
-      async () => {
-        try {
-          const hits = await client.query(
-            api.search.workspace,
-            term
-              ? { text: term }
-              : { text: "", recent: readRecent(storageKey) },
-          )
-          if (cancelled) return
-          setResults(hits)
-          if (!term) {
-            try {
-              localStorage.setItem(
-                storageKey,
-                JSON.stringify(hits.map((hit) => hit.id)),
-              )
-            } catch {
-              /* Optional history. */
-            }
-          }
-        } catch {
-          if (!cancelled) setResults("error")
-        }
-      },
-      term ? 150 : 0,
-    )
+    const timer = window.setTimeout(async () => {
+      try {
+        const hits = await client.query(api.search.workspace, { text: term })
+        if (!cancelled) setResults(hits)
+      } catch {
+        if (!cancelled) setResults("error")
+      }
+    }, 150)
     return () => {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [client, term, retry, storageKey])
+  }, [client, term, retry])
 
   function run(action: () => void) {
     close()

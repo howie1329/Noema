@@ -1,5 +1,8 @@
 import {
-  Bell,
+  Bot,
+  Files,
+  Inbox,
+  ChevronDown,
   ChevronRight,
   FileText,
   Folder,
@@ -38,7 +41,15 @@ import {
   CollapsibleTrigger,
 } from "@workspace/ui/components/collapsible"
 
-import { ModeToggle } from "@/components/mode-toggle"
+import { useTheme } from "@/components/theme-provider"
+import {
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+} from "@workspace/ui/components/dropdown-menu"
+import { SidebarSection } from "./sidebar-section"
+import { ShortcutRows, type PinActions } from "./sidebar-shortcuts"
+import type { SearchHit } from "./workspace-header"
 import { FileTree } from "@/components/shell/projects-tree"
 import { SidebarListStatus } from "@/components/shell/sidebar-list-status"
 import type { SidebarMovePatch } from "@/lib/sidebar-project-tree"
@@ -48,6 +59,10 @@ import type { Doc, Id } from "@convex/_generated/dataModel"
 import { WORKSPACE_NAME } from "@/lib/shell-fixtures"
 
 type AppSidebarProps = {
+  account: string
+  actions: PinActions
+  recent: SearchHit[]
+  onOpenItem: (item: SearchHit) => void
   isDraftingFolder: boolean
   setIsDraftingFolder: (drafting: boolean) => void
   isAuthenticated: boolean
@@ -104,7 +119,9 @@ function ProjectSidebarRow({
         className="h-8 rounded-md px-2 text-sm leading-tight data-active:font-normal [&_svg]:size-3.5"
       >
         <Folder />
-        <span className="truncate">{project.name.trim() || "Untitled folder"}</span>
+        <span className="truncate">
+          {project.name.trim() || "Untitled folder"}
+        </span>
       </SidebarMenuButton>
     </SidebarMenuItem>
   )
@@ -180,7 +197,25 @@ function ProjectDraftRow({
   )
 }
 
+function Preview({ icon: Icon, label }: { icon: typeof Bot; label: string }) {
+  return (
+    <button
+      type="button"
+      disabled
+      className="flex h-8 w-full items-center gap-2 px-2 text-sm text-muted-foreground"
+    >
+      <Icon className="size-4" />
+      {label}
+      <span className="ml-auto text-xs">Soon</span>
+    </button>
+  )
+}
+
 export function AppSidebar({
+  account,
+  actions,
+  recent,
+  onOpenItem,
   isDraftingFolder,
   setIsDraftingFolder,
   isAuthenticated,
@@ -204,7 +239,11 @@ export function AppSidebar({
   createProjectPending,
   onMove,
 }: AppSidebarProps) {
-  const { signOut } = useClerk()
+  const { signOut, user } = useClerk()
+  const { theme, setTheme } = useTheme()
+  const name = user?.firstName || user?.username || "Account"
+  const initials = (name[0] + (user?.lastName?.[0] ?? "")).toUpperCase()
+  const activeId = focusedChatId ?? focusedNoteId ?? focusedProjectId
   const navigate = useNavigate()
   const projectsState = listChromeState(
     convexAuthLoading,
@@ -223,35 +262,30 @@ export function AppSidebar({
         collapsible="none"
         className="h-full w-full border-0 bg-transparent text-sm leading-tight"
       >
-        <SidebarHeader className="gap-2 border-b px-2 py-2">
+        <SidebarHeader className="gap-3 px-2 pt-3 pb-0">
           <div className="flex items-center gap-1">
-            <span className="min-w-0 flex-1 truncate px-1 text-sm leading-tight font-medium">
+            <span className="min-w-0 flex-1 truncate px-2 text-[15px] leading-tight font-semibold">
               {WORKSPACE_NAME}
             </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="size-7 shrink-0 text-muted-foreground"
-              aria-label="Notifications"
-            >
-              <Bell className="size-3.5" />
-            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-sm"
-                    className="size-7 shrink-0 text-muted-foreground data-popup-open:bg-muted/60"
+                    size="sm"
+                    className="h-7 gap-1 px-2 text-sm hover:bg-sidebar-accent"
                     aria-label="New"
                   />
                 }
               >
-                <Plus className="size-3.5" />
+                <Plus className="size-4" /> New
               </DropdownMenuTrigger>
-              <ShellDropdownMenuContent align="end" side="bottom" sideOffset={6}>
+              <ShellDropdownMenuContent
+                align="end"
+                side="bottom"
+                sideOffset={6}
+              >
                 <ShellDropdownMenuItem
                   disabled={createNotePending}
                   onClick={() => onCreateNote()}
@@ -302,106 +336,164 @@ export function AppSidebar({
                   disabled={askNoemaDisabled}
                   onClick={() => onOpenAskNoema()}
                   render={<button type="button" />}
-                  className="rounded-md px-2 text-sm leading-tight data-active:font-normal [&_svg]:size-3.5"
+                  className="h-8 rounded-md px-2 text-sm leading-tight [&_svg]:size-4"
                 >
                   <Sparkles className="text-ai-accent" />
                   <span>Ask Noema</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
+            <Preview label="Inbox" icon={Inbox} />
           </div>
         </SidebarHeader>
 
-        <SidebarContent className="gap-0 px-1 py-1">
-          {isDraftingFolder ? (
-            <SidebarMenu className="gap-1">
-              <ProjectDraftRow
-                disabled={createProjectPending}
-                onCancel={() => setIsDraftingFolder(false)}
-                onCommit={async (name) => {
-                  await onCreateProject(name)
-                  setIsDraftingFolder(false)
-                }}
+        <SidebarContent className="gap-5 px-2 py-5">
+          {actions.pins.length > 0 && (
+            <SidebarSection account={account} label="Pinned">
+              <ShortcutRows
+                items={actions.pins}
+                actions={actions}
+                activeId={activeId}
+                onSelect={onOpenItem}
               />
-            </SidebarMenu>
-          ) : null}
-          {projectsState === "signed-out" || projectsState === "loading" ? (
-            <SidebarMenu className="gap-1">
-              <SidebarListStatus
-                state={projectsState}
-                kind="notes"
-                onRetry={() => undefined}
-              />
-            </SidebarMenu>
-          ) : (
-            <FileTree
-              projects={projects}
-              focusedProjectId={focusedProjectId}
-              focusedNoteId={focusedNoteId}
-              focusedChatId={focusedChatId}
-              onSelectProject={onSelectProject}
-              onSelectNote={onSelectNote}
-              onSelectChat={onSelectChat}
-              onMove={onMove}
-            />
+            </SidebarSection>
           )}
+          {recent.length > 0 && (
+            <SidebarSection account={account} label="Recent">
+              <ShortcutRows
+                items={recent}
+                actions={actions}
+                activeId={activeId}
+                onSelect={onOpenItem}
+              />
+            </SidebarSection>
+          )}
+          <SidebarSection
+            account={account}
+            label="Workspace"
+            expand={isDraftingFolder}
+            action={
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="New folder"
+                disabled={
+                  createProjectPending ||
+                  isDraftingFolder ||
+                  projectsState !== "ready"
+                }
+                onClick={() => setIsDraftingFolder(true)}
+              >
+                <Plus className="size-4" />
+              </Button>
+            }
+          >
+            {isDraftingFolder ? (
+              <SidebarMenu className="gap-1">
+                <ProjectDraftRow
+                  disabled={createProjectPending}
+                  onCancel={() => setIsDraftingFolder(false)}
+                  onCommit={async (folderName) => {
+                    await onCreateProject(folderName)
+                    setIsDraftingFolder(false)
+                  }}
+                />
+              </SidebarMenu>
+            ) : null}
+            {projectsState === "signed-out" || projectsState === "loading" ? (
+              <SidebarMenu className="gap-1">
+                <SidebarListStatus
+                  state={projectsState}
+                  kind="notes"
+                  onRetry={() => undefined}
+                />
+              </SidebarMenu>
+            ) : (
+              <FileTree
+                account={account}
+                actions={actions}
+                projects={projects}
+                focusedProjectId={focusedProjectId}
+                focusedNoteId={focusedNoteId}
+                focusedChatId={focusedChatId}
+                onSelectProject={onSelectProject}
+                onSelectNote={onSelectNote}
+                onSelectChat={onSelectChat}
+                onMove={onMove}
+              />
+            )}
 
-          {archivedProjects.length > 0 ? (
-            <Collapsible defaultOpen={false} className="px-1 py-1">
-              <CollapsibleTrigger className="flex h-8 w-full items-center gap-1 px-2 text-sm leading-tight text-muted-foreground hover:text-foreground [&[data-panel-open]_svg]:rotate-90">
-                <ChevronRight className="size-3.5 transition-transform" />
-                Archived
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <SidebarMenu className="mt-1 gap-1">
-                  {archivedProjects.map((project) => (
-                    <ProjectSidebarRow
-                      key={project._id}
-                      project={project}
-                      isActive={focusedProjectId === project._id}
-                      onSelect={() => onSelectProject(project._id)}
-                    />
-                  ))}
-                </SidebarMenu>
-              </CollapsibleContent>
-            </Collapsible>
-          ) : null}
+            {archivedProjects.length > 0 ? (
+              <Collapsible defaultOpen={false} className="px-1 py-1">
+                <CollapsibleTrigger className="flex h-8 w-full items-center gap-1 px-2 text-sm leading-tight text-muted-foreground hover:text-foreground [&[data-panel-open]_svg]:rotate-90">
+                  <ChevronRight className="size-3.5 transition-transform" />
+                  Archived
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <SidebarMenu className="mt-1 gap-1">
+                    {archivedProjects.map((project) => (
+                      <ProjectSidebarRow
+                        key={project._id}
+                        project={project}
+                        isActive={focusedProjectId === project._id}
+                        onSelect={() => onSelectProject(project._id)}
+                      />
+                    ))}
+                  </SidebarMenu>
+                </CollapsibleContent>
+              </Collapsible>
+            ) : null}
+          </SidebarSection>
         </SidebarContent>
-
-        <SidebarFooter className="border-t px-2 py-2">
-          <div className="flex items-center gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="size-7 text-muted-foreground"
-              aria-label="Trash"
+        <SidebarFooter className="gap-0 border-t border-border/60 px-2 py-2">
+          <Preview icon={Files} label="Vault" />
+          <Preview icon={Bot} label="Agents" />
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type="button"
+                  className="mt-2 flex h-9 items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent"
+                  aria-label="Account menu"
+                />
+              }
             >
-              <Trash2 className="size-3.5" />
-            </Button>
-            <ModeToggle />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="size-7 text-muted-foreground"
-              aria-label="Sign out"
-              onClick={() => {
-                void handleSignOut()
-              }}
-            >
-              <LogOut className="size-3.5" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="ml-auto size-7 text-muted-foreground"
-              aria-label="Settings"
-            >
-              <Settings className="size-3.5" />
-            </Button>
-          </div>
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
+                {initials}
+              </span>
+              <span className="truncate">{name}</span>
+              <ChevronDown className="ml-auto size-4 text-muted-foreground" />
+            </DropdownMenuTrigger>
+            <ShellDropdownMenuContent align="start" side="top" className="w-48">
+              <div className="px-2 py-1 text-xs text-muted-foreground">
+                Appearance
+              </div>
+              <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+                {["System", "Light", "Dark"].map((mode) => (
+                  <DropdownMenuRadioItem
+                    key={mode}
+                    value={mode.toLowerCase()}
+                    className="text-xs"
+                  >
+                    {mode}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <ShellDropdownMenuItem disabled>
+                <Settings />
+                Settings
+              </ShellDropdownMenuItem>
+              <ShellDropdownMenuItem disabled>
+                <Trash2 />
+                Trash
+              </ShellDropdownMenuItem>
+              <ShellDropdownMenuItem onClick={() => void handleSignOut()}>
+                <LogOut />
+                Sign out
+              </ShellDropdownMenuItem>
+            </ShellDropdownMenuContent>
+          </DropdownMenu>
         </SidebarFooter>
       </Sidebar>
     </SidebarProvider>

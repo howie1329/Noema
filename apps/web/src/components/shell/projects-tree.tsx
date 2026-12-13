@@ -4,21 +4,10 @@ import { api } from "@convex/_generated/api"
 import type { Doc, Id } from "@convex/_generated/dataModel"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useQuery } from "convex/react"
-import {
-  ChevronRight,
-  FileText,
-  Folder,
-  MessageSquare,
-  MoreHorizontal,
-} from "lucide-react"
+import { ChevronRight, FileText, Folder, MessageSquare } from "lucide-react"
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  ShellDropdownMenuContent,
-  ShellDropdownMenuItem,
-} from "@/components/shell/shell-dropdown-menu"
+import { ShellDropdownMenuItem } from "@/components/shell/shell-dropdown-menu"
 import {
   projectsTree,
   type ProjectsTreeRowsChangeDetails,
@@ -38,6 +27,8 @@ import {
   type SidebarMovePatch,
   type TreeRow,
 } from "@/lib/sidebar-project-tree"
+import { ItemMenu, type PinActions } from "./sidebar-shortcuts"
+import type { SearchHit } from "./workspace-header"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -50,17 +41,17 @@ const parts = createParts(projectsTree, {
 })
 
 const rowClassName =
-  "flex h-8 w-full items-center gap-1 overflow-hidden rounded-md px-2 text-left text-sm leading-tight outline-hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-moving:opacity-80 [&_svg]:size-3.5 [&_svg]:shrink-0"
+  "flex h-8 w-full items-center gap-2 overflow-hidden rounded-md pl-1 pr-1 text-left text-sm leading-tight outline-hidden hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-moving:opacity-80 [&_svg]:size-4 [&_svg]:text-muted-foreground [&_svg]:shrink-0"
 
 type FolderChildren = {
   notes: Doc<"notes">[]
   chats: Doc<"chats">[]
 }
 
-function readExpandedProjectIds(): string[] {
+function readExpandedProjectIds(key: string): string[] {
   if (typeof window === "undefined") return []
   try {
-    const raw = window.localStorage.getItem(EXPANDED_STORAGE_KEY)
+    const raw = window.localStorage.getItem(key)
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     return Array.isArray(parsed)
@@ -106,22 +97,22 @@ function ExpandedFolderChildren({
   return null
 }
 
-function ItemMoveMenu({
+function MoveActions({
   item,
-  label,
   fromProjectId,
   projects,
   rows,
   onMove,
 }: {
   item: SidebarMoveItem
-  label: string
   fromProjectId: string | null
   projects: Doc<"projects">[]
   rows: TreeRow[]
   onMove: (patch: SidebarMovePatch) => Promise<void>
 }) {
-  const destinations = projects.filter((project) => project._id !== fromProjectId)
+  const destinations = projects.filter(
+    (project) => project._id !== fromProjectId,
+  )
   if (!fromProjectId && destinations.length === 0) return null
 
   function moveTo(projectId: string | null) {
@@ -132,42 +123,27 @@ function ItemMoveMenu({
   }
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <button
-            type="button"
-            className="ml-auto size-5 shrink-0 rounded-sm text-muted-foreground opacity-100 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
-            aria-label={`Move ${label}`}
-            onPointerDown={(event) => {
-              event.stopPropagation()
-            }}
-            onClick={(event) => event.stopPropagation()}
-          />
-        }
-      >
-        <MoreHorizontal className="size-3.5" />
-      </DropdownMenuTrigger>
-      <ShellDropdownMenuContent align="end" side="bottom" sideOffset={4}>
-        {fromProjectId ? (
-          <ShellDropdownMenuItem onClick={() => moveTo(null)}>
-            Loose
-          </ShellDropdownMenuItem>
-        ) : null}
-        {destinations.map((project) => (
-          <ShellDropdownMenuItem
-            key={project._id}
-            onClick={() => moveTo(project._id)}
-          >
-            {project.name.trim() || "Untitled folder"}
-          </ShellDropdownMenuItem>
-        ))}
-      </ShellDropdownMenuContent>
-    </DropdownMenu>
+    <>
+      {fromProjectId ? (
+        <ShellDropdownMenuItem onClick={() => moveTo(null)}>
+          Move outside folder
+        </ShellDropdownMenuItem>
+      ) : null}
+      {destinations.map((project) => (
+        <ShellDropdownMenuItem
+          key={project._id}
+          onClick={() => moveTo(project._id)}
+        >
+          Move to {project.name.trim() || "Untitled folder"}
+        </ShellDropdownMenuItem>
+      ))}
+    </>
   )
 }
 
 export function FileTree({
+  actions,
+  account,
   projects,
   focusedProjectId,
   focusedNoteId,
@@ -177,6 +153,8 @@ export function FileTree({
   onSelectChat,
   onMove,
 }: {
+  account: string
+  actions: PinActions
   projects: Doc<"projects">[]
   focusedProjectId: Id<"projects"> | null
   focusedNoteId: Id<"notes"> | null
@@ -189,7 +167,10 @@ export function FileTree({
   const countRows = useQuery(api.notes.countsByProject, {})
   const looseNotes = useQuery(api.notes.listLoose, { limit: 50 })
   const looseChats = useQuery(api.chats.listLoose, { limit: 50 })
-  const [expandedIds, setExpandedIds] = useState<string[]>(readExpandedProjectIds)
+  const storageKey = EXPANDED_STORAGE_KEY + ":" + account
+  const [expandedIds, setExpandedIds] = useState<string[]>(() =>
+    readExpandedProjectIds(storageKey),
+  )
   const [childrenByProject, setChildrenByProject] = useState<
     Partial<Record<string, FolderChildren>>
   >({})
@@ -212,14 +193,11 @@ export function FileTree({
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(
-        EXPANDED_STORAGE_KEY,
-        JSON.stringify(expandedIds),
-      )
+      window.localStorage.setItem(storageKey, JSON.stringify(expandedIds))
     } catch {
       // ignore quota / private mode
     }
-  }, [expandedIds])
+  }, [expandedIds, storageKey])
 
   const counts = useMemo(() => {
     const map: Record<string, number> = {}
@@ -275,7 +253,9 @@ export function FileTree({
     for (const chat of looseChats ?? []) {
       map.set(
         chat._id,
-        chat.noteId ? anchoredChatKey(chat.noteId, chat._id) : chatKey(chat._id),
+        chat.noteId
+          ? anchoredChatKey(chat.noteId, chat._id)
+          : chatKey(chat._id),
       )
     }
     for (const chats of Object.values(chatsByProject)) {
@@ -393,7 +373,7 @@ export function FileTree({
       ) : null}
       <parts.Root
         aria-label="Workspace"
-        className="flex flex-col gap-1"
+        className="flex flex-col gap-0.5"
         rows={rows}
         onRowsChange={handleRowsChange}
         expandedKeys={expandedKeys}
@@ -417,7 +397,7 @@ export function FileTree({
           if (parsed.kind === "project") {
             const project = projects.find((item) => item._id === parsed.id)
             if (!project) return null
-            const count = counts[parsed.id] ?? 0
+
             const expanded = expandedIds.includes(parsed.id)
             const children = childrenByProject[parsed.id]
             const loaded = children !== undefined
@@ -433,7 +413,7 @@ export function FileTree({
                 >
                   <parts.Indicator
                     value={row.key}
-                    className="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                    className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                   >
                     <ChevronRight
                       className={cn(
@@ -444,14 +424,17 @@ export function FileTree({
                     />
                   </parts.Indicator>
                   <Folder />
-                  <span className="min-w-0 flex-1 truncate">
+                  <span
+                    title={project.name}
+                    className="min-w-0 flex-1 truncate"
+                  >
                     {project.name.trim() || "Untitled folder"}
                   </span>
-                  {count > 0 ? (
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {count}
-                    </span>
-                  ) : null}
+                  <ItemMenu
+                    actions={actions}
+                    id={project._id}
+                    label={project.name}
+                  />
                 </parts.Row>
                 {expanded && !loaded ? (
                   <p className="px-2 py-1 ps-8 text-xs text-muted-foreground">
@@ -481,8 +464,7 @@ export function FileTree({
 
           const label = labels[row.key] ?? "Untitled"
           const parentId = parentProjectIdOf(row.key, rows)
-          const movable =
-            parsed.kind === "note" || parsed.kind === "chat"
+          const movable = parsed.kind === "note" || parsed.kind === "chat"
           const moveItem: SidebarMoveItem | null =
             parsed.kind === "note"
               ? { kind: "note", noteId: parsed.id }
@@ -494,20 +476,27 @@ export function FileTree({
             <parts.Row
               key={row.key}
               value={row.key}
-              className={cn(rowClassName, "group", indent && "ps-8")}
+              className={cn(rowClassName, "group", indent ? "pl-12" : "pl-8")}
             >
               {parsed.kind === "note" ? <FileText /> : <MessageSquare />}
-              <span className="min-w-0 flex-1 truncate">{label}</span>
-              {movable && moveItem && onMove ? (
-                <ItemMoveMenu
-                  item={moveItem}
-                  label={label}
-                  fromProjectId={parentId}
-                  projects={projects}
-                  rows={rows}
-                  onMove={onMove}
-                />
-              ) : null}
+              <span title={label} className="min-w-0 flex-1 truncate">
+                {label}
+              </span>
+              <ItemMenu
+                actions={actions}
+                id={parsed.id as SearchHit["id"]}
+                label={label}
+              >
+                {movable && moveItem && onMove ? (
+                  <MoveActions
+                    item={moveItem}
+                    fromProjectId={parentId}
+                    projects={projects}
+                    rows={rows}
+                    onMove={onMove}
+                  />
+                ) : null}
+              </ItemMenu>
             </parts.Row>
           )
         })}
