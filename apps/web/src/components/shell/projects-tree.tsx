@@ -50,7 +50,7 @@ const parts = createParts(projectsTree, {
 })
 
 const rowClassName =
-  "flex h-7 w-full items-center gap-1 overflow-hidden rounded-md px-2 text-left text-xs outline-hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground data-moving:opacity-80 [&_svg]:size-3.5 [&_svg]:shrink-0"
+  "flex h-8 w-full items-center gap-1 overflow-hidden rounded-md px-2 text-left text-sm leading-tight outline-hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-moving:opacity-80 [&_svg]:size-3.5 [&_svg]:shrink-0"
 
 type FolderChildren = {
   notes: Doc<"notes">[]
@@ -393,7 +393,7 @@ export function FileTree({
       ) : null}
       <parts.Root
         aria-label="Workspace"
-        className="flex flex-col gap-0.5"
+        className="flex flex-col gap-1"
         rows={rows}
         onRowsChange={handleRowsChange}
         expandedKeys={expandedKeys}
