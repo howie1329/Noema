@@ -17,7 +17,6 @@ import { useClerk } from "@clerk/tanstack-react-start"
 import { useNavigate } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"
 
-import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   DropdownMenu,
@@ -103,7 +102,7 @@ function ProjectSidebarRow({
         isActive={isActive}
         onClick={onSelect}
         render={<button type="button" />}
-        className="rounded-md px-2 [&_svg]:size-3.5"
+        className="h-8 rounded-md px-2 text-sm leading-tight data-active:font-normal [&_svg]:size-3.5"
       >
         <Folder />
         <span className="truncate">{project.name.trim() || "Untitled folder"}</span>
@@ -154,7 +153,7 @@ function ProjectDraftRow({
 
   return (
     <SidebarMenuItem>
-      <div className="flex h-7 items-center gap-2 rounded-md bg-muted/50 px-2">
+      <div className="flex h-8 items-center gap-2 rounded-md border border-border bg-transparent px-2 focus-within:border-ring focus-within:ring-2 focus-within:ring-sidebar-ring">
         <Folder className="size-3.5 shrink-0 text-muted-foreground" />
         <input
           ref={inputRef}
@@ -162,7 +161,7 @@ function ProjectDraftRow({
           disabled={disabled}
           aria-label="New folder name"
           placeholder="Folder name"
-          className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground disabled:opacity-50"
+          className="min-w-0 flex-1 bg-transparent text-sm leading-tight outline-none placeholder:text-xs placeholder:text-muted-foreground disabled:opacity-50"
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
@@ -223,27 +222,21 @@ export function AppSidebar({
     <SidebarProvider className="flex h-full min-h-0 w-full">
       <Sidebar
         collapsible="none"
-        className="h-full w-full border-0 bg-transparent text-xs"
+        className="h-full w-full border-0 bg-transparent text-sm leading-tight"
       >
         <SidebarHeader className="gap-2 border-b px-2 py-2">
-          <div className="flex items-center gap-0.5">
-            <span className="min-w-0 flex-1 truncate px-1 text-xs font-medium">
+          <div className="flex items-center gap-1">
+            <span className="min-w-0 flex-1 truncate px-1 text-sm leading-tight font-medium">
               {WORKSPACE_NAME}
             </span>
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
-              className="relative size-7 shrink-0 text-muted-foreground"
+              className="size-7 shrink-0 text-muted-foreground"
               aria-label="Notifications"
             >
               <Bell className="size-3.5" />
-              <Badge
-                variant="secondary"
-                className="pointer-events-none absolute -top-0.5 -right-0.5 size-4 text-xs leading-none justify-center rounded-full p-0"
-              >
-                2
-              </Badge>
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -312,36 +305,38 @@ export function AppSidebar({
             </Button>
           </div>
 
-          <SidebarMenu className="gap-0.5">
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                size="sm"
-                render={<button type="button" />}
-                className="rounded-md px-2 text-muted-foreground [&_svg]:size-3.5"
-              >
-                <Search />
-                <span>Search</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                size="sm"
-                isActive={false}
-                disabled={askNoemaDisabled}
-                onClick={() => onOpenAskNoema()}
-                render={<button type="button" />}
-                className="rounded-md px-2 [&_svg]:size-3.5"
-              >
-                <Sparkles className="text-violet-600 dark:text-violet-400" />
-                <span>Ask Noema</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
+          <div className="flex flex-col gap-1">
+            <label className="flex h-8 items-center gap-2 rounded-md border border-border px-2 text-muted-foreground focus-within:border-ring focus-within:ring-2 focus-within:ring-sidebar-ring">
+              <Search className="size-3.5 shrink-0" aria-hidden />
+              <input
+                type="text"
+                readOnly
+                aria-label="Search"
+                placeholder="Search"
+                className="min-w-0 flex-1 cursor-text bg-transparent text-sm leading-tight text-foreground outline-none placeholder:text-muted-foreground"
+              />
+            </label>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  size="sm"
+                  isActive={false}
+                  disabled={askNoemaDisabled}
+                  onClick={() => onOpenAskNoema()}
+                  render={<button type="button" />}
+                  className="rounded-md px-2 text-sm leading-tight data-active:font-normal [&_svg]:size-3.5"
+                >
+                  <Sparkles className="text-violet-600 dark:text-violet-400" />
+                  <span>Ask Noema</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </div>
         </SidebarHeader>
 
         <SidebarContent className="gap-0 px-1 py-1">
           {isDraftingFolder ? (
-            <SidebarMenu className="gap-0.5">
+            <SidebarMenu className="gap-1">
               <ProjectDraftRow
                 disabled={createProjectPending}
                 onCancel={() => setIsDraftingFolder(false)}
@@ -353,7 +348,7 @@ export function AppSidebar({
             </SidebarMenu>
           ) : null}
           {projectsState === "signed-out" || projectsState === "loading" ? (
-            <SidebarMenu className="gap-0.5">
+            <SidebarMenu className="gap-1">
               <SidebarListStatus
                 state={projectsState}
                 kind="notes"
@@ -375,12 +370,12 @@ export function AppSidebar({
 
           {archivedProjects.length > 0 ? (
             <Collapsible defaultOpen={false} className="px-1 py-1">
-              <CollapsibleTrigger className="flex w-full items-center gap-1 px-2 text-xs font-medium text-muted-foreground hover:text-foreground [&[data-panel-open]_svg]:rotate-90">
+              <CollapsibleTrigger className="flex h-8 w-full items-center gap-1 px-2 text-sm leading-tight text-muted-foreground hover:text-foreground [&[data-panel-open]_svg]:rotate-90">
                 <ChevronRight className="size-3.5 transition-transform" />
                 Archived
               </CollapsibleTrigger>
               <CollapsibleContent>
-                <SidebarMenu className="mt-1 gap-0.5">
+                <SidebarMenu className="mt-1 gap-1">
                   {archivedProjects.map((project) => (
                     <ProjectSidebarRow
                       key={project._id}
@@ -395,8 +390,8 @@ export function AppSidebar({
           ) : null}
         </SidebarContent>
 
-        <SidebarFooter className="border-t px-1.5 py-1.5">
-          <div className="flex items-center gap-0.5">
+        <SidebarFooter className="border-t px-2 py-2">
+          <div className="flex items-center gap-1">
             <Button
               type="button"
               variant="ghost"

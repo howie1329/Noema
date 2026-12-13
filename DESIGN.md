@@ -19,18 +19,19 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 
 | Role | Pattern |
 | --- | --- |
-| Chrome base | `text-xs` |
+| Chrome base | `text-xs` outside the sidebar |
+| Sidebar names | Inter `text-sm` (14px), `leading-tight`, rows `h-8` |
 | Icons (chrome) | `size-3.5`, hit target `size-7`, muted unless active / AI |
-| List / menu rows | ~`h-7`, `rounded-md`, tight `px-2`, `gap-0.5` |
-| Section labels | `text-xs` uppercase + tracking, muted |
-| Meta / captions | `text-xs` (12px floor — no 10px chrome) |
+| List / menu rows | sidebar `h-8`, `rounded-md`, `px-2`, `gap-1` |
+| Section labels | `text-sm` in the sidebar; elsewhere `text-xs` uppercase + tracking, muted |
+| Meta / captions | `text-xs` (12px floor — no 10px chrome). Sidebar counts, empty, and loading stay here |
 | Document title | `prose-noema-heading` at `1.875rem`, weight 500, tracking `-0.02em` |
 | Body (notes) | `prose-noema` — 17px / 1.7, tracking 0, oldstyle figures, measure `66ch` |
 | Subhead | `text-sm font-semibold` |
 | Compact badges | `h-5`, `text-xs` |
 | AI | Violet only (e.g. Ask Noema, AI checklist marks) |
 
-**Do not:** default sidebar rows at `h-9`/`text-sm` with `rounded-xl`; note titles at `text-2xl+`; footer shortcut captions; violet on non-AI chrome.
+**Do not:** sidebar rows at `h-9` with `rounded-xl`; a weight change on the active sidebar row; note titles at `text-2xl+`; footer shortcut captions; violet on non-AI chrome.
 
 ## Color
 
@@ -52,6 +53,7 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 - **App note title / body:** serif scale via `prose-noema*`; shell stays Inter
 - **Note measure:** `66ch` on the 17px serif. The block gutter sits outside that measure.
 - **Chat answers:** Inter at 15px / 1.6 on the main surface, and `text-xs` on the rail.
+- **Sidebar names:** Inter 14px. Counts, empty, and loading stay 12px. The active row is a wash, with no weight change. Search is a compact field.
 - **Editor pane:** `bg-editor` (slightly lifted from card in dark mode)
 
 ## Marketing page `/`
