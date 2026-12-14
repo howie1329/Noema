@@ -82,7 +82,8 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 
 - Keep the article centered with a 48px desktop top inset, 20px title gap and 25vh after the last block. Use 16px side insets below 480px.
 - Use 22px, 18px and 16px semibold headings. Selection controls and slash commands use 13px Inter.
-- Keep word count and save status below the scrolling document. Properties, history and note chat share one 320px panel, overlaid below 800px of workspace width.
+- Keep word count and save status below the scrolling document. Use one right-panel toggle (⌘.) for Ask Noema, Details and History. Preserve chat input across mode changes. Remember the active mode and panel width (320px default, 280–480px). Overlay below 800px of workspace width and fill the workspace below 500px.
+- Align the 48px workspace header with both sidebars. Use 30px tabs with 13px medium labels, a neutral fill for the active tab and no underline. Keep the panel toggle outside the scrolling tab list.
 - Ask Noema attaches selected text for review before sending. Inline @noema requests remain available in saved notes.
 
 ## Motion

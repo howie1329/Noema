@@ -371,7 +371,7 @@
   }
 }
 .note-side-panel {
-  width: 320px;
+  position: relative;
   min-width: 0;
   max-width: 100%;
   min-height: 0;
@@ -383,6 +383,14 @@
     position: absolute;
     inset: 0 0 0 auto;
     z-index: 35;
+  }
+}
+@container workspace (width < 500px) {
+  .note-side-panel {
+    width: 100% !important;
+  }
+  .note-side-panel > [role="separator"] {
+    display: none;
   }
 }
 .note-editor-surface {

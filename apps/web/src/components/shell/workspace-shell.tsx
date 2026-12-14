@@ -1,3 +1,4 @@
+import { WorkspaceInspector, type PanelMode } from "./workspace-inspector"
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { Sheet, SheetContent, SheetTitle } from "@workspace/ui/components/sheet"
 import { useWorkspaceHistory } from "./workspace-history"
@@ -139,15 +140,11 @@ function WorkspaceShellBody({
   const [drawerOpen, setDrawerOpen] = useState(false)
   const sidebarOpen = !mobile && desktopOpen
   const setSidebarOpen = mobile ? setDrawerOpen : setDesktopOpen
-  const [chatOpen, setChatVisible] = useState(false)
-  const [details, setDetails] = useState<{
-    noteId: Id<"notes">
-    mode: "properties" | "history"
-  } | null>(null)
-  const setChatOpen = useCallback((open: boolean) => {
-    setDetails(null)
-    setChatVisible(open)
-  }, [])
+  const [panelMode, setPanelMode] = useState<PanelMode | null>(null)
+  const setChatOpen = useCallback(
+    (open: boolean) => setPanelMode(open ? "chat" : null),
+    [],
+  )
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const [openTabs, setOpenTabs] = useState<OpenTab[]>([])
 
@@ -280,7 +277,7 @@ function WorkspaceShellBody({
     return isNoteId(focusedId, noteTitleById, notes) ? focusedId : null
   }, [focusedId, noteTitleById, notes, pendingNoteFocusId])
 
-  if (details && details.noteId !== focusedId) setDetails(null)
+  const chatOpen = Boolean(panelMode && focusedNoteId)
   const allProjects = useMemo(
     () => [...projects, ...archivedProjects],
     [archivedProjects, projects],
@@ -869,7 +866,7 @@ function WorkspaceShellBody({
 
   useEffect(() => {
     registerOpenNote((noteId, mode) => {
-      if (mode) setDetails({ noteId: noteId as Id<"notes">, mode })
+      if (mode) setPanelMode(mode)
       selectNote(noteId as Id<"notes">)
     })
     return () => registerOpenNote(null)
@@ -918,25 +915,6 @@ function WorkspaceShellBody({
   const clearPanelChat = useCallback(() => {
     setPanelChatId(null)
   }, [])
-
-  const openAskNoema = useCallback(() => {
-    if (!isAuthenticated) {
-      toastConvexError(
-        "Couldn't open Ask Noema",
-        new Error("Not signed in to Convex"),
-      )
-      return
-    }
-    setChatOpen(true)
-    setPanelChatId((current) =>
-      resolveEffectivePanelChatId({
-        focusedNoteId,
-        panelChatId: current,
-        chatsById,
-        draftChats,
-      }),
-    )
-  }, [chatsById, draftChats, focusedNoteId, isAuthenticated])
 
   const selectTab = useCallback(
     (itemId: string) => {
@@ -1136,8 +1114,44 @@ function WorkspaceShellBody({
     selectProject,
   ])
 
+  const panelAvailable = Boolean(
+    isAuthenticated && (focusedNoteId || focusedChatId || focusedProjectId),
+  )
+  const panelOpen = panelAvailable && panelMode !== null
+  useEffect(() => {
+    if (!panelMode || !focusedNoteId) return
+    try {
+      localStorage.setItem("noema.panel.mode", panelMode)
+    } catch {
+      /* Storage is optional. */
+    }
+  }, [panelMode, focusedNoteId])
+  const togglePanel = useCallback(() => {
+    if (!panelAvailable) return
+    if (panelOpen) {
+      setPanelMode(null)
+      return
+    }
+    let mode: PanelMode = "chat"
+    try {
+      const value = localStorage.getItem("noema.panel.mode")
+      if (value === "properties" || value === "history") mode = value
+    } catch {
+      /* Use chat by default. */
+    }
+    setPanelMode(focusedNoteId ? mode : "properties")
+  }, [panelOpen, panelAvailable, focusedNoteId])
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (
+        event.metaKey &&
+        event.key === "." &&
+        !event.isComposing &&
+        !event.repeat
+      ) {
+        event.preventDefault()
+        togglePanel()
+      }
       if (event.metaKey && event.key === "\\") {
         event.preventDefault()
         toggleSidebar()
@@ -1146,7 +1160,7 @@ function WorkspaceShellBody({
 
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [toggleSidebar])
+  }, [toggleSidebar, togglePanel])
 
   const focusedNoteTitle = focusedNoteId
     ? noteTitleById[focusedNoteId]
@@ -1312,14 +1326,6 @@ function WorkspaceShellBody({
                 sidebarOpen || (mobile && drawerOpen) ? null : searchTrigger
               }
               onToggleSidebar={toggleSidebar}
-              pin={
-                pinId && shortcuts
-                  ? {
-                      pinned: pins.some((pin) => pin.id === pinId),
-                      toggle: () => toggle(pinId),
-                    }
-                  : null
-              }
               openTabs={openTabs}
               focusedId={focusedId}
               isAuthenticated={isAuthenticated}
@@ -1344,13 +1350,6 @@ function WorkspaceShellBody({
               onCloseTab={closeTab}
               onCreateNote={createNote}
               createNotePending={false}
-              onDeleteNote={deleteNote}
-              deleteNotePending={isDeletingNote}
-              onDeleteChat={deleteChat}
-              deleteChatPending={isDeletingChat}
-              onNoteDetails={(mode) => {
-                if (focusedNoteId) setDetails({ mode, noteId: focusedNoteId })
-              }}
               onAskSelection={(text) => {
                 if (!focusedNoteId || !isAuthenticated) return
                 const chatId =
@@ -1359,13 +1358,9 @@ function WorkspaceShellBody({
                 setChatOpen(true)
                 setPassage({ noteId: focusedNoteId, chatId, text })
               }}
-              chatPanelOpen={chatOpen && !details}
-              onOpenChatPanel={openAskNoema}
-              chatPanelOpenDisabled={
-                !isAuthenticated ||
-                Boolean(focusedDraftId) ||
-                Boolean(focusedDraftChatId)
-              }
+              panelOpen={panelOpen}
+              onTogglePanel={togglePanel}
+              panelDisabled={!panelAvailable}
               showBackToNote={Boolean(
                 returnNoteId && expandedChatId && focusedId === expandedChatId,
               )}
@@ -1379,42 +1374,76 @@ function WorkspaceShellBody({
               createChatPending={false}
             />
           </section>
-          {details && (
-            <NoteDetails
-              key={details.noteId}
-              noteId={details.noteId}
-              mode={details.mode}
-              onMode={(mode) => setDetails({ ...details, mode })}
-              onClose={() => setDetails(null)}
-            />
-          )}
-          {chatOpen ? (
-            <ChatPanel
-              className={details ? "hidden!" : undefined}
-              focusedNoteId={focusedNoteId}
-              focusedNoteTitle={focusedNoteTitle}
-              effectivePanelChatId={effectivePanelChatId}
-              panelChat={effectivePanelChat}
-              onClose={() => setChatOpen(false)}
-              onSelectChatInPanel={selectChatInPanel}
-              onCreateNoteChat={createNoteChat}
-              createNoteChatPending={false}
-              onClearPanelChat={clearPanelChat}
-              onExpand={expandPanelChat}
-              ensureChatId={ensureChatId}
-              onCommitDraftChat={commitDraftChatPromotion}
-              pendingExplain={
-                pendingExplain && pendingExplain.chatId === effectivePanelChatId
-                  ? { id: pendingExplain.id, text: pendingExplain.text }
+          {panelOpen && (
+            <WorkspaceInspector
+              mode={focusedNoteId ? panelMode : "properties"}
+              note={Boolean(focusedNoteId)}
+              onMode={setPanelMode}
+              onClose={() => setPanelMode(null)}
+              kind={focusedNoteId ? "note" : focusedChatId ? "chat" : "folder"}
+              pin={
+                pinId && shortcuts
+                  ? {
+                      pinned: pins.some((pin) => pin.id === pinId),
+                      toggle: () => toggle(pinId),
+                    }
                   : null
               }
-              passage={passage}
-              onRemovePassage={(sent) =>
-                setPassage((current) => (current === sent ? null : current))
+              remove={
+                focusedNoteId && !isDeletingNote
+                  ? () => void deleteNote(focusedNoteId)
+                  : focusedChatId && !isDeletingChat
+                    ? () => void deleteChat(focusedChatId)
+                    : undefined
               }
-              onExplainConsumed={() => setPendingExplain(null)}
-            />
-          ) : null}
+              details={
+                focusedNoteId ? (
+                  <NoteDetails
+                    key={focusedNoteId}
+                    noteId={focusedNoteId}
+                    history={panelMode === "history"}
+                    onCopy={(id) => {
+                      notesData.include(id)
+                      setPendingNoteFocusId(id)
+                      selectNote(id)
+                    }}
+                  />
+                ) : (
+                  <h2 className="text-[13px] font-medium break-words">
+                    {focusedChatId
+                      ? chatTitleById[focusedChatId]
+                      : focusedProject?.name}
+                  </h2>
+                )
+              }
+            >
+              <ChatPanel
+                focusedNoteId={focusedNoteId}
+                focusedNoteTitle={focusedNoteTitle}
+                effectivePanelChatId={effectivePanelChatId}
+                panelChat={effectivePanelChat}
+
+                onSelectChatInPanel={selectChatInPanel}
+                onCreateNoteChat={createNoteChat}
+                createNoteChatPending={false}
+                onClearPanelChat={clearPanelChat}
+                onExpand={expandPanelChat}
+                ensureChatId={ensureChatId}
+                onCommitDraftChat={commitDraftChatPromotion}
+                pendingExplain={
+                  pendingExplain &&
+                  pendingExplain.chatId === effectivePanelChatId
+                    ? { id: pendingExplain.id, text: pendingExplain.text }
+                    : null
+                }
+                passage={passage}
+                onRemovePassage={(sent) =>
+                  setPassage((current) => (current === sent ? null : current))
+                }
+                onExplainConsumed={() => setPendingExplain(null)}
+              />
+            </WorkspaceInspector>
+          )}
         </ResizablePanel>
       </Resizable>
     </div>

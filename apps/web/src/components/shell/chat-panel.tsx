@@ -7,11 +7,9 @@ import { useConvexAuth, useMutation, useQuery } from "convex/react"
 import { Loader2, Maximize2, MessageSquare, Sparkles, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 
-import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { MessageScrollerProvider } from "@workspace/ui/components/message-scroller"
-import { cn } from "@workspace/ui/lib/utils"
 
 import {
   ChatComposer,
@@ -32,8 +30,6 @@ type ChatPanelProps = {
   focusedNoteTitle?: string
   effectivePanelChatId: string | null
   panelChat?: Doc<"chats">
-  className?: string
-  onClose?: () => void
   onSelectChatInPanel: (chatId: Id<"chats"> | string) => void
   onCreateNoteChat: () => void
   createNoteChatPending: boolean
@@ -52,8 +48,6 @@ export function ChatPanel({
   focusedNoteTitle,
   effectivePanelChatId,
   panelChat,
-  className,
-  onClose,
   onSelectChatInPanel,
   onCreateNoteChat,
   createNoteChatPending,
@@ -81,15 +75,10 @@ export function ChatPanel({
           : "Workspace"
 
   const panelShell = (children: React.ReactNode) => (
-    <aside
-      className={cn(
-        "note-side-panel flex shrink-0 flex-col text-xs",
-        className,
-      )}
-    >
-      <ChatHeader scopeLabel={scopeLabel} onClose={onClose} />
+    <div className="flex min-h-0 flex-1 flex-col text-xs">
+      <ChatHeader scopeLabel={scopeLabel} />
       {children}
-    </aside>
+    </div>
   )
 
   if (authLoading) {
@@ -116,8 +105,6 @@ export function ChatPanel({
         key={effectivePanelChatId}
         chatId={effectivePanelChatId}
         scopeLabel={scopeLabel}
-        className={className}
-        onClose={onClose}
         onBack={focusedNoteId ? onClearPanelChat : undefined}
         onExpand={
           !panelIsDraft &&
@@ -142,8 +129,6 @@ export function ChatPanel({
       <NoteChatPicker
         noteId={focusedNoteId}
         noteTitle={focusedNoteTitle ?? "Untitled"}
-        className={className}
-        onClose={onClose}
         onSelectChat={onSelectChatInPanel}
         onCreateChat={onCreateNoteChat}
         createPending={createNoteChatPending}
@@ -163,16 +148,12 @@ export function ChatPanel({
 function NoteChatPicker({
   noteId,
   noteTitle,
-  className,
-  onClose,
   onSelectChat,
   onCreateChat,
   createPending,
 }: {
   noteId: Id<"notes">
   noteTitle: string
-  className?: string
-  onClose?: () => void
   onSelectChat: (chatId: Id<"chats">) => void
   onCreateChat: () => void
   createPending: boolean
@@ -180,13 +161,8 @@ function NoteChatPicker({
   const { chats, isLoading } = useNoteChats(noteId)
 
   return (
-    <aside
-      className={cn(
-        "note-side-panel flex shrink-0 flex-col text-xs",
-        className,
-      )}
-    >
-      <ChatHeader scopeLabel={`Scoped to ${noteTitle}`} onClose={onClose} />
+    <div className="flex min-h-0 flex-1 flex-col text-xs">
+      <ChatHeader scopeLabel={`Scoped to ${noteTitle}`} />
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-1 px-2.5 py-3">
           {isLoading ? (
@@ -225,7 +201,7 @@ function NoteChatPicker({
           {createPending ? "Creating…" : "New chat"}
         </Button>
       </div>
-    </aside>
+    </div>
   )
 }
 
@@ -252,8 +228,6 @@ function NoteChatRow({
 function LiveChatPanel({
   chatId,
   scopeLabel,
-  className,
-  onClose,
   onBack,
   onExpand,
   ensureChatId,
@@ -265,8 +239,6 @@ function LiveChatPanel({
 }: {
   chatId: string
   scopeLabel: string
-  className?: string
-  onClose?: () => void
   onBack?: () => void
   onExpand?: () => void
   ensureChatId: (id: string) => Promise<string>
@@ -413,18 +385,8 @@ function LiveChatPanel({
   }
 
   return (
-    <aside
-      className={cn(
-        "note-side-panel flex shrink-0 flex-col text-xs",
-        className,
-      )}
-    >
-      <ChatHeader
-        scopeLabel={scopeLabel}
-        onClose={onClose}
-        onBack={onBack}
-        onExpand={onExpand}
-      />
+    <div className="flex min-h-0 flex-1 flex-col text-xs">
+      <ChatHeader scopeLabel={scopeLabel} onBack={onBack} onExpand={onExpand} />
       <MessageScrollerProvider autoScroll>
         <div className="flex min-h-0 flex-1 flex-col">
           <ChatThread
@@ -479,26 +441,28 @@ function LiveChatPanel({
           onSend={sendText}
         />
       </div>
-    </aside>
+    </div>
   )
 }
 
 function ChatHeader({
   scopeLabel,
-  onClose,
   onBack,
   onExpand,
 }: {
   scopeLabel: string
-  onClose?: () => void
   onBack?: () => void
   onExpand?: () => void
 }) {
   return (
     <>
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-border/40 px-2.5">
-        <Sparkles className="size-3.5 shrink-0 text-ai-accent" />
-        <span className="min-w-0 flex-1 truncate font-medium">Ask Noema</span>
+        <span
+          className="min-w-0 flex-1 truncate text-muted-foreground"
+          title={scopeLabel}
+        >
+          {scopeLabel}
+        </span>
         {onExpand ? (
           <Button
             type="button"
@@ -523,27 +487,7 @@ function ChatHeader({
             <MessageSquare className="size-3" />
           </Button>
         ) : null}
-        {onClose ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="size-6 text-muted-foreground"
-            onClick={onClose}
-            aria-label="Close chat panel"
-          >
-            <X className="size-3" />
-          </Button>
-        ) : null}
       </header>
-      <div className="shrink-0 border-b border-border/30 px-2.5 py-1.5">
-        <Badge
-          variant="secondary"
-          className="h-5 max-w-full truncate px-1.5 font-normal"
-        >
-          {scopeLabel}
-        </Badge>
-      </div>
     </>
   )
 }

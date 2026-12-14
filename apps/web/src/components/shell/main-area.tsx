@@ -1,21 +1,6 @@
-import {
-  ChevronLeft,
-  Ellipsis,
-  PanelLeftOpen,
-  Share2,
-  Pin,
-  Sparkles,
-  Trash2,
-  X,
-} from "lucide-react"
+import { ChevronLeft, PanelLeftOpen, PanelRight, Plus, X } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  ShellDropdownMenuContent,
-  ShellDropdownMenuItem,
-} from "@/components/shell/shell-dropdown-menu"
 import { ScrollArea, ScrollBar } from "@workspace/ui/components/scroll-area"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -37,7 +22,6 @@ type MainAreaProps = {
   historyControls: React.ReactNode
   collapsedSearch: React.ReactNode
   onToggleSidebar: () => void
-  pin: { pinned: boolean; toggle: () => void } | null
   openTabs: OpenTab[]
   focusedId: string | null
   isAuthenticated: boolean
@@ -80,15 +64,10 @@ type MainAreaProps = {
   >
   onCreateNote: () => void
   createNotePending: boolean
-  onDeleteNote: (noteId: Id<"notes">) => void
-  deleteNotePending: boolean
-  onDeleteChat: (chatId: Id<"chats">) => void
-  deleteChatPending: boolean
-  chatPanelOpen: boolean
-  onNoteDetails: (mode: "history" | "properties") => void
+  panelOpen: boolean
   onAskSelection: (text: string) => void
-  onOpenChatPanel: () => void
-  chatPanelOpenDisabled?: boolean
+  onTogglePanel: () => void
+  panelDisabled?: boolean
   showBackToNote?: boolean
   onBackToNote?: () => void
   onOpenItem: (item: SearchHit) => void
@@ -114,7 +93,6 @@ export function MainArea({
   historyControls,
   collapsedSearch,
   onToggleSidebar,
-  pin,
   openTabs,
   focusedId,
   isAuthenticated,
@@ -140,15 +118,10 @@ export function MainArea({
   noteTitleMetaRef,
   onCreateNote,
   createNotePending,
-  onDeleteNote,
-  deleteNotePending,
-  onDeleteChat,
-  deleteChatPending,
-  chatPanelOpen,
-  onNoteDetails,
+  panelOpen,
   onAskSelection,
-  onOpenChatPanel,
-  chatPanelOpenDisabled = false,
+  onTogglePanel,
+  panelDisabled = false,
   showBackToNote = false,
   onBackToNote,
   onOpenItem,
@@ -157,9 +130,6 @@ export function MainArea({
   createChatPending,
 }: MainAreaProps) {
   const focusedChat = focusedChatId ? chatsById[focusedChatId] : undefined
-  const canDeleteNote = Boolean(focusedNoteId) && !deleteNotePending
-  const canDeleteChat = Boolean(focusedChatId) && !deleteChatPending
-  const moreMenuEnabled = canDeleteNote || canDeleteChat
   const activeChatThreadId = focusedDraftChatId ?? focusedChatId
 
   return (
@@ -194,15 +164,18 @@ export function MainArea({
                   <div
                     key={tab.id}
                     className={cn(
-                      "group relative flex h-7 max-w-[12rem] shrink-0 items-center gap-1.5 border px-2.5 text-xs",
+                      "group relative flex h-[30px] max-w-[12rem] shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium",
                       isActive
-                        ? "-mb-px rounded-t-md border-border/80 border-b-background bg-background font-medium text-foreground shadow-[inset_0_-2px_0_0_var(--foreground)]"
-                        : "rounded-md border-transparent text-muted-foreground hover:bg-muted/35 hover:text-foreground",
+                        ? openTabs.length === 1
+                          ? "text-foreground"
+                          : "bg-[#ededed] text-[#222] dark:bg-[#303030] dark:text-[#e0e0e0]"
+                        : "text-[#636363] hover:bg-[#f5f5f5] dark:text-[#989898] dark:hover:bg-[#232323]",
                     )}
                   >
                     <button
                       type="button"
                       className="min-w-0 truncate text-left"
+                      aria-current={isActive ? "page" : undefined}
                       onClick={() => onSelectTab(tab.itemId)}
                     >
                       {title}
@@ -213,7 +186,7 @@ export function MainArea({
                         "rounded p-0.5 hover:bg-muted",
                         isActive
                           ? "opacity-60"
-                          : "opacity-0 group-hover:opacity-60",
+                          : "opacity-0 group-hover:opacity-60 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100",
                       )}
                       aria-label={`Close ${title}`}
                       onClick={(event) => {
@@ -226,6 +199,18 @@ export function MainArea({
                   </div>
                 )
               })}
+              {openTabs.length > 0 && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="New note"
+                  title="New note"
+                  onClick={onCreateNote}
+                  disabled={!isAuthenticated || createNotePending}
+                >
+                  <Plus />
+                </Button>
+              )}
             </div>
             <ScrollBar orientation="horizontal" />
           </ScrollArea>
@@ -258,105 +243,18 @@ export function MainArea({
                 Back to note
               </Button>
             ) : null}
-            {!chatPanelOpen ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                className="size-6 text-ai-accent hover:bg-ai-subtle hover:text-ai-accent"
-                aria-label="Open Ask Noema"
-                title="Ask Noema"
-                disabled={chatPanelOpenDisabled}
-                onClick={() => onOpenChatPanel()}
-              >
-                <Sparkles className="size-3.5" />
-              </Button>
-            ) : null}
             <Button
               variant="ghost"
-              size="icon-xs"
-              className="size-6 text-muted-foreground/55 hover:text-muted-foreground"
-              aria-label="Share"
-              disabled
+              size="icon-sm"
+              className="rounded-md aria-expanded:bg-muted"
+              aria-expanded={panelOpen}
+              aria-label={panelOpen ? "Close right panel" : "Open right panel"}
+              title="Toggle right panel (⌘.)"
+              disabled={panelDisabled}
+              onClick={onTogglePanel}
             >
-              <Share2 className="size-3.5" />
+              <PanelRight />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="size-6 text-muted-foreground hover:text-foreground aria-pressed:text-foreground"
-              aria-label={pin?.pinned ? "Unpin" : "Pin"}
-              title={pin?.pinned ? "Unpin" : "Pin"}
-              aria-pressed={pin?.pinned ?? false}
-              disabled={!pin}
-              onClick={pin?.toggle}
-            >
-              <Pin
-                className={pin?.pinned ? "size-3.5 fill-current" : "size-3.5"}
-              />
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                disabled={!moreMenuEnabled}
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    className="size-6 text-muted-foreground/55 hover:text-muted-foreground data-popup-open:bg-muted/60"
-                    aria-label="More options"
-                    disabled={!moreMenuEnabled}
-                  />
-                }
-              >
-                <Ellipsis className="size-3.5" />
-              </DropdownMenuTrigger>
-              <ShellDropdownMenuContent
-                align="end"
-                side="bottom"
-                sideOffset={6}
-              >
-                {focusedNoteId && (
-                  <>
-                    <ShellDropdownMenuItem
-                      onClick={() => onNoteDetails("properties")}
-                    >
-                      Properties
-                    </ShellDropdownMenuItem>
-                    <ShellDropdownMenuItem
-                      onClick={() => onNoteDetails("history")}
-                    >
-                      Version history
-                    </ShellDropdownMenuItem>
-                  </>
-                )}
-                {focusedChatId ? (
-                  <ShellDropdownMenuItem
-                    variant="destructive"
-                    disabled={!canDeleteChat}
-                    onClick={() => {
-                      if (!focusedChatId) return
-                      onDeleteChat(focusedChatId)
-                    }}
-                  >
-                    <Trash2 className="size-3.5" aria-hidden />
-                    Delete chat
-                  </ShellDropdownMenuItem>
-                ) : (
-                  <ShellDropdownMenuItem
-                    variant="destructive"
-                    disabled={!canDeleteNote}
-                    onClick={() => {
-                      if (!focusedNoteId) return
-                      onDeleteNote(focusedNoteId)
-                    }}
-                  >
-                    <Trash2 className="size-3.5" aria-hidden />
-                    Delete note
-                  </ShellDropdownMenuItem>
-                )}
-              </ShellDropdownMenuContent>
-            </DropdownMenu>
           </div>
         )}
       </header>
