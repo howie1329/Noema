@@ -9,7 +9,7 @@ import {
   type NoteSpanError,
 } from "./lib/apply_note_span"
 import { getCurrentUserIfExists, requireCurrentUser } from "./lib/auth"
-import { buildNoteFields } from "./lib/note_properties"
+import { updateNote } from "./lib/note_writes"
 
 const proposalStatus = v.union(
   v.literal("pending"),
@@ -219,8 +219,7 @@ export const accept = mutation({
       return proposalResult("stale")
     }
 
-    const fields = buildNoteFields(note, { body: applied.body, updatedAt: now })
-    await ctx.db.replace(note._id, fields)
+    await updateNote(ctx, note, { body: applied.body, updatedAt: now })
     await ctx.db.patch(proposal._id, { status: "accepted", updatedAt: now })
     return proposalResult("accepted")
   },

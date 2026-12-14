@@ -11,10 +11,8 @@ import {
   getCurrentUserIfExists,
   requireCurrentUser,
 } from "./lib/auth"
-import {
-  buildNoteFields,
-  noteStatus,
-} from "./lib/note_properties"
+import { noteStatus } from "./lib/note_properties"
+import { deleteNote, insertNote, updateNote } from "./lib/note_writes"
 import {
   ProjectAssignError,
   requireAssignableProject,
@@ -206,32 +204,10 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
     const now = Date.now()
-    const body = args.body ?? ""
-    const patch: Parameters<typeof buildNoteFields>[1] = {
-      title: args.title,
-      body,
-      type: args.type,
-      status: args.status,
-      tags: args.tags,
-      updatedAt: now,
-    }
     if (args.projectId !== undefined) {
-      const resolved = await resolveProjectIdForWrite(
-        ctx,
-        user._id,
-        args.projectId,
-      )
-      patch.projectId = resolved ?? null
+      await resolveProjectIdForWrite(ctx, user._id, args.projectId)
     }
-    const fields = buildNoteFields(
-      {
-        userId: user._id,
-        title: args.title,
-        body,
-      },
-      patch,
-    )
-    return await ctx.db.insert("notes", fields)
+    return await insertNote(ctx, user._id, { ...args, updatedAt: now })
   },
 })
 
@@ -256,7 +232,7 @@ export const update = mutation({
       await resolveProjectIdForWrite(ctx, user._id, args.projectId)
     }
 
-    const fields = buildNoteFields(existing, {
+    const fields = await updateNote(ctx, existing, {
       title: args.title,
       body: args.body,
       type: args.type,
@@ -265,7 +241,6 @@ export const update = mutation({
       projectId: projectPatch,
       updatedAt: now,
     })
-    await ctx.db.replace(args.noteId, fields)
 
     if (args.projectId !== undefined) {
       await syncChatsProjectForNote(
@@ -284,8 +259,8 @@ export const remove = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
-    await requireOwnedNote(ctx, args.noteId, user._id)
-    await ctx.db.delete(args.noteId)
+    const note = await requireOwnedNote(ctx, args.noteId, user._id)
+    await deleteNote(ctx, note)
     return null
   },
 })

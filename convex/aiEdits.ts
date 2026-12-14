@@ -9,7 +9,7 @@ import {
   type NoteSpanError,
 } from "./lib/apply_note_span"
 import { getCurrentUserIfExists, requireCurrentUser } from "./lib/auth"
-import { buildNoteFields } from "./lib/note_properties"
+import { updateNote } from "./lib/note_writes"
 import { writeSnapshot } from "./lib/note_versions"
 
 const MAX_EDITS = 5
@@ -118,8 +118,7 @@ async function snapshotAndPatch(
   const preVersionId = await writeSnapshot(ctx, note, "ai-edit", {
     force: true,
   })
-  const fields = buildNoteFields(note, { body, updatedAt: now })
-  await ctx.db.replace(note._id, fields)
+  await updateNote(ctx, note, { body, updatedAt: now })
   const updated = await ctx.db.get("notes", note._id)
   if (!updated) {
     throw new Error("Note not found")
@@ -310,12 +309,11 @@ export const undo = mutation({
       return { status: "conflict" as const }
     }
     const now = Date.now()
-    const fields = buildNoteFields(note, {
+    await updateNote(ctx, note, {
       body: pre.body,
       title: pre.title,
       updatedAt: now,
     })
-    await ctx.db.replace(note._id, fields)
     await ctx.db.patch(edit._id, { status: "undone", updatedAt: now })
     return { status: "undone" as const }
   },
