@@ -1,6 +1,5 @@
 import {
   ChevronLeft,
-  ChevronRight,
   Ellipsis,
   PanelLeftOpen,
   Share2,
@@ -35,6 +34,7 @@ import type { OpenTab } from "@/lib/shell-fixtures"
 import type { MutableRefObject } from "react"
 
 type MainAreaProps = {
+  historyControls: React.ReactNode
   collapsedSearch: React.ReactNode
   onToggleSidebar: () => void
   pin: { pinned: boolean; toggle: () => void } | null
@@ -111,6 +111,7 @@ function tabTitle(
 }
 
 export function MainArea({
+  historyControls,
   collapsedSearch,
   onToggleSidebar,
   pin,
@@ -163,7 +164,7 @@ export function MainArea({
 
   return (
     <div className="flex h-full min-h-0 flex-col text-xs">
-      <header className="@container flex h-[46px] shrink-0 items-center gap-2 overflow-x-auto border-b border-border/60 px-2">
+      <header className="@container flex h-12 shrink-0 items-center gap-2 overflow-x-auto border-b border-border/60 px-2">
         {collapsedSearch && (
           <Button
             variant="ghost"
@@ -176,26 +177,9 @@ export function MainArea({
           </Button>
         )}
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="hidden size-6 text-muted-foreground @[420px]:inline-flex"
-            aria-label="Back"
-            disabled
-          >
-            <ChevronLeft className="size-3.5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="hidden size-6 text-muted-foreground @[420px]:inline-flex"
-            aria-label="Forward"
-            disabled
-          >
-            <ChevronRight className="size-3.5" />
-          </Button>
+          {collapsedSearch && (
+            <div className="hidden @[420px]:flex">{historyControls}</div>
+          )}
           <ScrollArea className="min-w-0 flex-1 whitespace-nowrap">
             <div className="flex items-center gap-1 pr-1">
               {openTabs.map((tab) => {
@@ -281,6 +265,7 @@ export function MainArea({
                 size="icon-xs"
                 className="size-6 text-ai-accent hover:bg-ai-subtle hover:text-ai-accent"
                 aria-label="Open Ask Noema"
+                title="Ask Noema"
                 disabled={chatPanelOpenDisabled}
                 onClick={() => onOpenChatPanel()}
               >

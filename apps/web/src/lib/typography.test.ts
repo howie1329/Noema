@@ -91,11 +91,16 @@ test("chrome type stays at the 12px floor", () => {
     assert.equal(source.includes("text-[9px]"), false, file)
   }
   const sidebar = read("apps/web/src/components/shell/app-sidebar.tsx")
-  assert.match(sidebar, /truncate text-\[15px\] leading-tight font-semibold">/)
-  assert.equal(sidebar.includes("tracking-tight"), false)
-  assert.match(sidebar, /size-4/)
+  assert.ok(
+    sidebar.indexOf('label="Workspace"') < sidebar.indexOf('label="Recent"'),
+  )
+  assert.ok(sidebar.includes("New chat") && sidebar.includes("New note"))
+  assert.ok(!sidebar.includes("Soon"))
+  const styles = read("apps/web/src/components/shell/workspace-sidebar.css")
+  assert.match(styles, /--nav-row: 28px/)
+  assert.match(styles, /--nav-text: 13px/)
+  assert.match(styles, /--nav-row: 44px/)
   const tree = read("apps/web/src/components/shell/projects-tree.tsx")
-  assert.match(tree, /h-8 w-full items-center gap-2/)
-  assert.match(tree, /text-sm leading-tight/)
+  assert.ok(tree.includes("nav-row"))
   assert.equal(tree.includes("data-active:font-medium"), false)
 })

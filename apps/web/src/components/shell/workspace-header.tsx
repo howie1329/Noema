@@ -74,6 +74,7 @@ export function SearchTrigger({
           ? "shrink-0 text-muted-foreground"
           : "h-[30px] w-full rounded-md bg-sidebar-accent px-2 font-normal text-muted-foreground"
       }
+      title={mac ? "Search (⌘K)" : "Search (Ctrl K)"}
       aria-label="Search Noema"
       aria-haspopup="dialog"
       aria-keyshortcuts="Meta+K Control+K"

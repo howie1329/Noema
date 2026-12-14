@@ -245,9 +245,9 @@ async function resolveShortcut(
 }
 
 export const getShortcuts = query({
-  args: {},
+  args: { allRecent: v.optional(v.boolean()) },
   returns: v.object({ pins: v.array(shortcut), recent: v.array(shortcut) }),
-  handler: async (ctx) => {
+  handler: async (ctx, { allRecent }) => {
     const user = await getCurrentUserIfExists(ctx)
     const prefs = user && (await preferences(ctx, user._id))
     if (!user || !prefs) return { pins: [], recent: [] }
@@ -260,7 +260,7 @@ export const getShortcuts = query({
       if (pinned.has(id)) continue
       const row = await resolveShortcut(ctx, user._id, id)
       if (row) recent.push(row)
-      if (recent.length === 5) break
+      if (recent.length === (allRecent ? 25 : 5)) break
     }
     return { pins: pins.filter((row) => row !== null), recent }
   },

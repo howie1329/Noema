@@ -20,9 +20,9 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 | Role | Pattern |
 | --- | --- |
 | Chrome base | `text-xs` outside the sidebar |
-| Sidebar names | Inter `text-sm` (14px), `leading-tight`, rows `h-8` |
+| Sidebar names | Inter 13px, 28px rows |
 | Icons (chrome) | `size-3.5`, hit target `size-7`, muted unless active / AI |
-| List / menu rows | sidebar `h-8`, `rounded-md`, 16px icons, 8px icon gap, 2px between rows |
+| List / menu rows | sidebar 28px, `rounded-md`, 16px icons, 8px icon gap, 2px between rows |
 | Section labels | 12px medium sentence case in the sidebar; elsewhere `text-xs` uppercase + tracking, muted |
 | Meta / captions | `text-xs` (12px floor — no 10px chrome). Sidebar counts, empty, and loading stay here |
 | Document title | Inter 28px/600, 24px on narrow screens, wrapping |
@@ -53,7 +53,7 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 - **App note title / body:** Inter 28px/600 and 16px/26px; shell stays Inter
 - **Note measure:** `720px` on the 16px Inter body. The block gutter sits outside that measure.
 - **Chat answers:** Inter at 15px / 1.6 on the main surface, and `text-xs` on the rail.
-- **Sidebar names:** Inter 14px. Counts, empty, and loading stay 12px. The active row is a wash, with no weight change. Search is a compact field.
+- **Sidebar names:** Inter 13px. Counts, empty, and loading stay 12px. The active row is a wash, with no weight change. Search sits beside New chat.
 - **Editor pane** uses white with #333333 body text or #151515 with #CECECE body text. Borders and code surfaces derive from the text color.
 
 ## Marketing page `/`
@@ -73,8 +73,8 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 ## App shell `/home`
 
 - Zinc canvas; **sidebar**, **main**, and the **Ask Noema** rail as floating `rounded-xl` cards with ~8px gap.
-- **Target sidebar:** a file tree of notes, chats, and folders, a link to the vault page, an inbox button that opens a large popover, and an entry for agents. The inbox is not its own page.
-- **Sidebar:** 264px desktop default, resizable from 220 to 400px. Width and collapsed sections persist locally per account. Use a 15px semibold wordmark, 12px outer inset, 20px section gaps and 16px indentation per tree level. Keep New, Ask Noema and the Inbox preview above the scroll area. Pinned and Recent hide when empty. Workspace contains the tree and Archived. Vault and Agents previews sit above the account menu. Global search stays in the workspace header.
+- **Sidebar** uses a 288px default width, resizable from 220 to 400px. Place history beside collapse, then New chat, Search and New note. Keep Pinned, Workspace and Recent in that order with 24px gaps. Show five recent items before expansion and anchor the account avatar at the bottom.
+- Use #1C1C1C in dark mode with #292929 hover and #404040 selection. Below 768px use a drawer with 44px rows and 15px labels.
 - Main: live notes, chats, and project home.
 - Note text is `720px`; chat keeps the 720px column. Collapse via control + `⌘\`.
 

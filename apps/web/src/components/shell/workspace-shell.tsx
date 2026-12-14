@@ -1,3 +1,6 @@
+import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
+import { Sheet, SheetContent, SheetTitle } from "@workspace/ui/components/sheet"
+import { useWorkspaceHistory } from "./workspace-history"
 import { useAuth as useClerkAuth } from "@clerk/tanstack-react-start"
 import { api } from "@convex/_generated/api"
 import type { Id } from "@convex/_generated/dataModel"
@@ -131,7 +134,11 @@ function WorkspaceShellBody({
   } = projectsData
 
   const [searchOpen, setSearchOpen] = useState(false)
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const mobile = useIsMobile()
+  const [desktopOpen, setDesktopOpen] = useState(true)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const sidebarOpen = !mobile && desktopOpen
+  const setSidebarOpen = mobile ? setDrawerOpen : setDesktopOpen
   const [chatOpen, setChatVisible] = useState(false)
   const [details, setDetails] = useState<{
     noteId: Id<"notes">
@@ -148,7 +155,7 @@ function WorkspaceShellBody({
   const { isAuthenticated, isLoading: convexAuthLoading } = useConvexAuth()
   const shortcuts = useQuery(
     api.sidebar.getShortcuts,
-    isAuthenticated ? {} : "skip",
+    isAuthenticated ? { allRecent: true } : "skip",
   )
   const recordOpen = useMutation(api.sidebar.recordOpen)
   const setPinned = useMutation(api.sidebar.setPinned)
@@ -1091,7 +1098,7 @@ function WorkspaceShellBody({
 
   const toggleSidebar = useCallback(() => {
     setSidebarOpen((open) => !open)
-  }, [])
+  }, [setSidebarOpen])
 
   useEffect(() => {
     if (!target) return
@@ -1178,18 +1185,92 @@ function WorkspaceShellBody({
 
   const searchTrigger = (
     <SearchTrigger
-      iconOnly={!sidebarOpen}
+      iconOnly
       disabled={!account}
-      onClick={() => setSearchOpen(true)}
+      onClick={() => {
+        setDrawerOpen(false)
+        setSearchOpen(true)
+      }}
     />
+  )
+  const historyControls = useWorkspaceHistory(focusedId, openTabs, (id) => {
+    setDrawerOpen(false)
+    selectTab(id)
+  })
+  const sidebar = (
+    <aside className="h-full min-h-0">
+      <AppSidebar
+        searchTrigger={searchTrigger}
+        onToggleSidebar={toggleSidebar}
+        key={account}
+        account={account ?? ""}
+        actions={{ pins, toggle }}
+        recent={recent}
+        onOpenItem={(item) => {
+          setDrawerOpen(false)
+          openItem(item)
+        }}
+        isDraftingFolder={isDraftingFolder}
+        setIsDraftingFolder={setIsDraftingFolder}
+        isAuthenticated={isAuthenticated}
+        convexAuthLoading={convexAuthLoading}
+        focusedNoteId={focusedNoteId}
+        onSelectNote={(item) => {
+          setDrawerOpen(false)
+          selectNote(item)
+        }}
+        onCreateNote={() => {
+          setDrawerOpen(false)
+          createNote()
+        }}
+        createNotePending={false}
+        focusedChatId={activeChatId}
+        onSelectChat={(item) => {
+          setDrawerOpen(false)
+          selectChat(item)
+        }}
+        onCreateChat={() => {
+          setDrawerOpen(false)
+          createChat()
+        }}
+        createChatPending={false}
+        historyControls={historyControls}
+        projects={projects}
+        archivedProjects={archivedProjects}
+        projectsLoading={projectsLoading}
+        focusedProjectId={focusedProjectId}
+        onSelectProject={(item) => {
+          setDrawerOpen(false)
+          selectProject(item)
+        }}
+        onCreateProject={createProject}
+        createProjectPending={isCreatingProject}
+        onMove={moveInSidebar}
+      />
+    </aside>
   )
   return (
     <div className="shell-unified-window flex h-dvh w-full min-w-0 flex-col">
+      {mobile && (
+        <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
+          <SheetContent
+            side="left"
+            showCloseButton={false}
+            className="data-[side=left]:w-[min(320px,90vw)] gap-0 motion-reduce:transition-none"
+          >
+            <SheetTitle className="sr-only">Workspace navigation</SheetTitle>
+            {sidebar}
+          </SheetContent>
+        </Sheet>
+      )}
       <WorkspaceSearchDialog
         open={searchOpen}
-        onOpenChange={setSearchOpen}
+        onOpenChange={(open) => {
+          if (open) setDrawerOpen(false)
+          setSearchOpen(open)
+        }}
         account={account}
-        recent={recent}
+        recent={recent.slice(0, 5)}
         onNewNote={createNote}
         onNewChat={() => createChat()}
         onNewFolder={() => {
@@ -1206,50 +1287,18 @@ function WorkspaceShellBody({
         {sidebarOpen ? (
           <ResizablePanel
             id="sidebar"
-            defaultSize="264px"
+            defaultSize="288px"
             minSize="220px"
             maxSize="400px"
-            className="shell-pane-inset max-sm:w-60! max-sm:flex-none!"
+            className="shell-pane-inset"
           >
-            <aside className="h-full min-h-0">
-              <AppSidebar
-                searchTrigger={searchTrigger}
-                onToggleSidebar={toggleSidebar}
-                key={account}
-                account={account ?? ""}
-                actions={{ pins, toggle }}
-                recent={recent}
-                onOpenItem={openItem}
-                isDraftingFolder={isDraftingFolder}
-                setIsDraftingFolder={setIsDraftingFolder}
-                isAuthenticated={isAuthenticated}
-                convexAuthLoading={convexAuthLoading}
-                focusedNoteId={focusedNoteId}
-                onSelectNote={selectNote}
-                onCreateNote={createNote}
-                createNotePending={false}
-                focusedChatId={activeChatId}
-                onSelectChat={selectChat}
-                onCreateChat={() => createChat()}
-                createChatPending={false}
-                onOpenAskNoema={openAskNoema}
-                askNoemaDisabled={!isAuthenticated}
-                projects={projects}
-                archivedProjects={archivedProjects}
-                projectsLoading={projectsLoading}
-                focusedProjectId={focusedProjectId}
-                onSelectProject={selectProject}
-                onCreateProject={createProject}
-                createProjectPending={isCreatingProject}
-                onMove={moveInSidebar}
-              />
-            </aside>
+            {sidebar}
           </ResizablePanel>
         ) : null}
         {sidebarOpen && (
           <ResizableHandle
             aria-label="Resize sidebar"
-            className="w-px shrink-0 bg-border/60 hover:bg-ring focus-visible:bg-ring max-sm:hidden"
+            className="w-px shrink-0 bg-border/60 hover:bg-ring focus-visible:bg-ring"
           />
         )}
         <ResizablePanel
@@ -1258,7 +1307,10 @@ function WorkspaceShellBody({
         >
           <section className="shell-pane-inset flex min-h-0 min-w-0 flex-1 flex-col">
             <MainArea
-              collapsedSearch={sidebarOpen ? null : searchTrigger}
+              historyControls={historyControls}
+              collapsedSearch={
+                sidebarOpen || (mobile && drawerOpen) ? null : searchTrigger
+              }
               onToggleSidebar={toggleSidebar}
               pin={
                 pinId && shortcuts

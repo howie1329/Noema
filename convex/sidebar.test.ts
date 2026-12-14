@@ -194,6 +194,9 @@ describe("sidebar shortcuts", () => {
         (row) => row.title,
       ),
     ).toEqual(["23", "25", "24", "22", "21"])
+    const expanded = await asUser.query(api.sidebar.getShortcuts, { allRecent: true })
+    expect(expanded.recent).toHaveLength(25)
+    expect(expanded.recent[0].id).toEqual(ids[23])
     expect(
       await t.run(
         async (ctx) =>
