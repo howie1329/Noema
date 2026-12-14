@@ -11,9 +11,8 @@ import {
   EmptyTitle,
 } from "@workspace/ui/components/empty"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
-import { Skeleton } from "@workspace/ui/components/skeleton"
-import { CONTENT_COLUMN_CLASS } from "@/lib/content-layout"
-import { cn } from "@workspace/ui/lib/utils"
+import { NoteEditorSkeleton } from "./note-page-chrome"
+import "./note-editor.css"
 
 type NoteViewProps = {
   noteId: Id<"notes">
@@ -26,17 +25,6 @@ function formatTimestamp(ms: number) {
   }).format(new Date(ms))
 }
 
-function NoteViewSkeleton() {
-  return (
-    <div className={cn("space-y-4 pb-5 pt-7", CONTENT_COLUMN_CLASS)}>
-      <Skeleton className="h-9 w-2/3 max-w-md" />
-      <Skeleton className="h-4 w-full" />
-      <Skeleton className="h-4 w-full" />
-      <Skeleton className="h-4 w-5/6" />
-    </div>
-  )
-}
-
 export function NoteView({ noteId }: NoteViewProps) {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
   const note = useQuery(
@@ -46,8 +34,8 @@ export function NoteView({ noteId }: NoteViewProps) {
 
   if (authLoading || (isAuthenticated && note === undefined)) {
     return (
-      <ScrollArea className="h-full min-h-0 flex-1">
-        <NoteViewSkeleton />
+      <ScrollArea className="note-editor-scroll h-full min-h-0 flex-1">
+        <NoteEditorSkeleton />
       </ScrollArea>
     )
   }
@@ -69,19 +57,19 @@ export function NoteView({ noteId }: NoteViewProps) {
   }
 
   return (
-    <ScrollArea className="h-full min-h-0 flex-1">
-      <article className={cn("pb-5 pt-7", CONTENT_COLUMN_CLASS)}>
-        <h1 className="prose-noema-heading text-[1.875rem] leading-[1.2] text-foreground">
+    <ScrollArea className="note-editor-scroll h-full min-h-0 flex-1">
+      <article className="note-editor-article">
+        <h1 className="note-title">
           {note.title.trim() || "Untitled"}
         </h1>
         {note.body ? (
-          <div className="prose-noema mt-6 max-w-[66ch] whitespace-pre-wrap text-foreground">
+          <div className="note-body whitespace-pre-wrap">
             {note.body}
           </div>
         ) : (
-          <p className="mt-6 text-sm text-muted-foreground">No content yet.</p>
+          <p className="text-sm text-muted-foreground">No content yet.</p>
         )}
-        <p className="mt-8 text-xs text-muted-foreground">
+        <p className="note-footer mt-8">
           Created {formatTimestamp(note._creationTime)} · Updated{" "}
           {formatTimestamp(note.updatedAt)}
         </p>

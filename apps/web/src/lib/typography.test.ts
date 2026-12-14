@@ -23,19 +23,12 @@ test("Source Serif loads the optical-size roman and italic", () => {
   )
 })
 
-test("the note measure is 66ch on the serif article", () => {
-  const layout = read("apps/web/src/lib/content-layout.ts")
-  assert.match(
-    layout,
-    /NOTE_EDITOR_COLUMN_CLASS =\s*\n?\s*"mx-auto w-full px-6"/,
-  )
-  assert.equal(layout.includes("52rem"), false)
+test("note text stays centered with room for block controls", () => {
   const css = read("apps/web/src/components/shell/note-editor.css")
-  assert.match(css, /\.note-editor-article\.note-block-lane \{[^}]*font-size:\s*1\.0625rem/s)
-  assert.match(
-    css,
-    /max-width:\s*calc\(66ch \+ 4\.75rem \+ 1\.5rem\)/,
-  )
+  assert.ok(css.includes("max-width: calc(40rem + 2 * var(--gutter))"))
+  assert.ok(css.includes("padding: 3.25rem var(--gutter) 25vh"))
+  assert.ok(css.includes("@container (width < 480px)"))
+  assert.ok(css.includes(".note-tiptap-editor > :first-child"))
 })
 
 test("prose tracking, title weight, and heading steps", () => {
@@ -51,15 +44,10 @@ test("prose tracking, title weight, and heading steps", () => {
   assert.match(heading, /font-variant-numeric:\s*lining-nums/)
 
   const editor = read("apps/web/src/components/shell/note-editor.css")
-  const h3 =
-    editor.match(/\.note-tiptap-editor h3 \{\s*font-size:[^}]*\}/s)?.[0] ?? ""
-  assert.match(h3, /font-size:\s*1\.125rem/)
-  const heads = editor.match(
-    /\.note-tiptap-editor h1,\s*\.note-tiptap-editor h2,\s*\.note-tiptap-editor h3 \{[^}]*\}/s,
-  )?.[0] ?? ""
-  assert.match(heads, /letter-spacing:\s*0/)
-  assert.match(heads, /font-weight:\s*600/)
-  assert.equal(heads.includes("-0.02em"), false)
+  assert.ok(editor.includes("550 2.125rem/1.2 var(--font-serif-display)"))
+  assert.ok(editor.includes("400 1.0625rem/1.6875rem var(--font-serif-display)"))
+  assert.match(editor, /:is\(h1, h2, h3\) \{[^}]*font-family: var\(--font-sans\)/)
+  assert.match(editor, /h3 \{\s*font-size: 1\.0625rem/)
 })
 
 test("chat answers are Inter and the read-only note keeps prose size", () => {
@@ -69,7 +57,7 @@ test("chat answers are Inter and the read-only note keeps prose size", () => {
   assert.equal(assistant.includes("prose-noema"), false)
 
   const view = read("apps/web/src/components/shell/note-view.tsx")
-  assert.match(view, /prose-noema mt-6 max-w-\[66ch\] whitespace-pre-wrap text-foreground/)
+  assert.match(view, /note-body whitespace-pre-wrap/)
   assert.equal(view.includes("text-sm leading-relaxed"), false)
   assert.equal(view.includes("text-[11px]"), false)
 })
@@ -96,7 +84,7 @@ test("chrome type stays at the 12px floor", () => {
     assert.equal(source.includes("text-[9px]"), false, file)
   }
   const sidebar = read("apps/web/src/components/shell/app-sidebar.tsx")
-  assert.match(sidebar, /truncate px-2 text-\[15px\] leading-tight font-semibold">/)
+  assert.match(sidebar, /truncate text-\[15px\] leading-tight font-semibold">/)
   assert.equal(sidebar.includes("tracking-tight"), false)
   assert.match(sidebar, /size-4/)
   const tree = read("apps/web/src/components/shell/projects-tree.tsx")

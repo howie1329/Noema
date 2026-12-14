@@ -1,3 +1,16 @@
+.note-editor-scroll {
+  container-type: inline-size;
+  --note-text: var(--prose-foreground);
+  --note-heading: var(--foreground);
+  --note-secondary: var(--muted-foreground);
+}
+
+.dark .note-editor-scroll {
+  --note-text: #deddd8;
+  --note-heading: #f3f1ed;
+  --note-secondary: #aaa9a5;
+}
+
 .note-editor-scroll [data-slot="scroll-area-viewport"] {
   display: flex;
   flex-direction: column;
@@ -9,16 +22,64 @@
 }
 
 .note-editor-article {
-  flex: 1 1 auto;
+  /* Equal gutters center the text and leave room for the block controls. */
+  --gutter: 3.5rem;
+  width: 100%;
+  max-width: calc(40rem + 2 * var(--gutter));
+  margin-inline: auto;
+  padding: 3.25rem var(--gutter) 25vh;
   min-height: 100%;
-  padding-bottom: 1.5rem;
+  flex: 1 0 auto;
+  overflow-wrap: anywhere;
 }
 
-.note-editor-article.note-block-lane {
-  padding-left: 4.75rem;
-  font-family: var(--font-prose);
-  font-size: 1.0625rem;
-  max-width: calc(66ch + 4.75rem + 1.5rem);
+.note-title {
+  margin-bottom: 1.375rem;
+  font: 550 2.125rem/1.2 var(--font-serif-display);
+  letter-spacing: -0.025em;
+  font-variant-numeric: lining-nums;
+  color: var(--note-heading);
+}
+
+.note-body {
+  font: 400 1.0625rem/1.6875rem var(--font-serif-display);
+  font-variant-numeric: lining-nums;
+  text-wrap: pretty;
+  color: var(--note-text);
+}
+
+.note-body strong {
+  color: var(--note-heading);
+}
+
+.note-footer {
+  font: 0.75rem/1.5 var(--font-sans);
+  color: var(--note-secondary);
+}
+
+@container (width < 768px) {
+  .note-editor-article {
+    padding-top: 2rem;
+  }
+
+  .note-title {
+    font-size: 1.875rem;
+  }
+}
+
+@container (width < 480px) {
+  .note-editor-article {
+    padding-right: 1rem;
+  }
+
+  .note-title {
+    font-size: 1.75rem;
+  }
+
+  .note-body {
+    font-size: 1rem;
+    line-height: 1.625rem;
+  }
 }
 
 .note-editor-surface {
@@ -71,7 +132,7 @@
 .note-block-gutter-button:hover,
 .note-block-gutter-button[data-popup-open] {
   background: color-mix(in oklab, var(--muted) 70%, transparent);
-  color: var(--prose-foreground);
+  color: var(--note-text);
 }
 
 .note-block-gutter-button svg {
@@ -137,16 +198,8 @@
   background: var(--ai-subtle);
 }
 
-.note-tiptap-editor p {
-  margin: 0.55em 0;
-}
-
-.note-tiptap-editor p:first-child {
-  margin-top: 0;
-}
-
-.note-tiptap-editor p:last-child {
-  margin-bottom: 0;
+.note-tiptap-editor p + p {
+  margin-top: 0.875rem;
 }
 
 .note-tiptap-editor p.is-editor-empty:first-child::before {
@@ -157,36 +210,26 @@
   content: "Start writing…";
 }
 
-.note-tiptap-editor h1,
-.note-tiptap-editor h2,
-.note-tiptap-editor h3 {
-  font-family: var(--font-heading);
+.note-tiptap-editor :is(h1, h2, h3) {
+  font-family: var(--font-sans);
   font-weight: 600;
-  letter-spacing: 0;
-  font-optical-sizing: auto;
-  font-variant-numeric: lining-nums;
-  color: var(--prose-foreground);
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  color: var(--note-heading);
+  margin-block: 1.875rem 0.5625rem;
 }
 
 .note-tiptap-editor h1 {
-  font-size: 1.375rem;
-  line-height: 1.3;
-  margin-top: 1.15em;
-  margin-bottom: 0.3em;
+  font-size: 1.4375rem;
 }
 
 .note-tiptap-editor h2 {
-  font-size: 1.1875rem;
-  line-height: 1.35;
-  margin-top: 1em;
-  margin-bottom: 0.25em;
+  font-size: 1.25rem;
 }
 
 .note-tiptap-editor h3 {
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
   line-height: 1.4;
-  margin-top: 0.9em;
-  margin-bottom: 0.2em;
 }
 
 .note-tiptap-editor pre {
@@ -197,15 +240,17 @@
   font-size: 0.8125rem;
   line-height: 1.5;
   overflow-x: auto;
+  white-space: pre;
   font-variant-numeric: lining-nums;
 }
 
 .note-tiptap-editor code {
-  font-size: 0.875em;
+  font-size: 1em;
   font-variant-numeric: lining-nums;
 }
 
 .note-tiptap-editor :not(pre) > code {
+  font-size: 0.875rem;
   border-radius: 0.25rem;
   background: color-mix(in oklab, var(--muted) 35%, transparent);
   padding: 0.1em 0.35em;
@@ -215,7 +260,7 @@
 .note-tiptap-editor ol {
   padding-left: 1.35rem;
   margin: 0.45em 0;
-  color: var(--prose-foreground);
+  color: var(--note-text);
 }
 
 .note-tiptap-editor ul {
@@ -226,8 +271,8 @@
   list-style-type: decimal;
 }
 
-.note-tiptap-editor li {
-  margin: 0.15em 0;
+.note-tiptap-editor li + li {
+  margin-top: 0.375rem;
 }
 
 .note-tiptap-editor li::marker {
@@ -238,11 +283,16 @@
   margin: 0.65em 0;
   border-left: 1px solid var(--border);
   padding-left: 1em;
-  color: var(--prose-foreground);
+  color: var(--note-text);
 }
 
 .note-tiptap-editor hr {
   margin: 1em 0;
   border: 0;
   border-top: 1px solid var(--border);
+}
+
+.note-tiptap-editor > :first-child,
+.note-tiptap-editor > :is(h1, h2, h3) + * {
+  margin-top: 0;
 }

@@ -8,16 +8,15 @@ import { useConvexAuth } from "convex/react"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
-import { Skeleton } from "@workspace/ui/components/skeleton"
 import { BlockGutter } from "@/components/shell/editor/block-gutter"
 import { SlashCommand } from "@/components/shell/editor/slash-command-extension"
 import {
   NotePageFooter,
   NoteSaveError,
+  NoteEditorSkeleton,
   noteTitleInputClassName,
 } from "@/components/shell/note-page-chrome"
 import type { DraftTabController } from "@/lib/draft-note"
-import { NOTE_EDITOR_COLUMN_CLASS } from "@/lib/content-layout"
 import { countWords } from "@/lib/note-meta"
 import type { NoteSaveStatus } from "@/lib/quiet-save-status"
 import { toastConvexError } from "@/lib/toast-convex-error"
@@ -153,7 +152,7 @@ export function DraftNoteEditor({
     contentType: "markdown",
     editorProps: {
       attributes: {
-        class: cn("note-tiptap-editor prose-noema w-full"),
+        class: cn("note-tiptap-editor note-body w-full"),
         "aria-label": "Note body",
       },
     },
@@ -198,19 +197,14 @@ export function DraftNoteEditor({
   if (!editor) {
     return (
       <ScrollArea className={cn("note-editor-scroll h-full min-h-0 flex-1", className)}>
-        <Skeleton className="mt-7 min-h-[50vh] w-full" />
+        <NoteEditorSkeleton />
       </ScrollArea>
     )
   }
 
   return (
     <ScrollArea className={cn("note-editor-scroll h-full min-h-0 flex-1", className)}>
-      <article
-        className={cn(
-          "note-editor-article note-block-lane flex min-h-full flex-col pb-5 pt-7",
-          NOTE_EDITOR_COLUMN_CLASS,
-        )}
-      >
+      <article className="note-editor-article flex flex-col">
         {saveUiStatus === "error" ? (
           <NoteSaveError onRetry={() => void flushSave()} />
         ) : null}
@@ -234,7 +228,7 @@ export function DraftNoteEditor({
           aria-label="Note title"
         />
         <div
-          className="note-editor-surface mt-4"
+          className="note-editor-surface"
           onMouseDown={(event) => {
             if (event.target !== event.currentTarget) return
             if (event.button !== 0) return

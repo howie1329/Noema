@@ -25,8 +25,6 @@ import {
   EmptyTitle,
 } from "@workspace/ui/components/empty"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
-import { Skeleton } from "@workspace/ui/components/skeleton"
-import { NOTE_EDITOR_COLUMN_CLASS } from "@/lib/content-layout"
 import { serverBodySync } from "@/lib/note-body-sync"
 import {
   rangesForMarkdown,
@@ -68,6 +66,7 @@ import { NotePropertiesPanel } from "@/components/shell/note-properties-panel"
 import {
   NotePageFooter,
   NoteSaveError,
+  NoteEditorSkeleton,
   noteTitleInputClassName,
 } from "@/components/shell/note-page-chrome"
 import { postNoteAsk } from "@/lib/post-note-ask"
@@ -152,22 +151,6 @@ function restoreEditorPlace(
   requestAnimationFrame(() => {
     viewport.scrollTop = top
   })
-}
-
-function NoteEditorSkeleton() {
-  return (
-    <div
-      className={cn(
-        "note-editor-article note-block-lane space-y-4 pb-5 pt-7",
-        NOTE_EDITOR_COLUMN_CLASS,
-      )}
-    >
-      <Skeleton className="h-9 w-2/3 max-w-md" />
-      <Skeleton className="h-4 w-full" />
-      <Skeleton className="h-4 w-full" />
-      <Skeleton className="h-4 w-5/6" />
-    </div>
-  )
 }
 
 type NoteEditorContentProps = {
@@ -282,7 +265,7 @@ function NoteEditorContent({
       contentType: "markdown",
       editorProps: {
         attributes: {
-          class: cn("note-tiptap-editor prose-noema w-full"),
+          class: cn("note-tiptap-editor note-body w-full"),
           "aria-label": "Note body",
         },
       },
@@ -666,25 +649,11 @@ function NoteEditorContent({
   )
 
   if (!editor) {
-    return (
-      <div
-        className={cn(
-          "note-editor-article note-block-lane flex min-h-full flex-col pb-5 pt-7",
-          NOTE_EDITOR_COLUMN_CLASS,
-        )}
-      >
-        <Skeleton className="mt-5 min-h-[50vh] w-full flex-1" />
-      </div>
-    )
+    return <NoteEditorSkeleton />
   }
 
   return (
-    <article
-      className={cn(
-        "note-editor-article note-block-lane flex min-h-full flex-col pb-5 pt-7",
-        NOTE_EDITOR_COLUMN_CLASS,
-      )}
-    >
+    <article className="note-editor-article flex flex-col">
       {saveUiStatus === "error" ? (
         <NoteSaveError onRetry={() => void flushSave()} />
       ) : null}
@@ -708,7 +677,7 @@ function NoteEditorContent({
         aria-label="Note title"
       />
       <div
-        className="note-editor-surface mt-4"
+        className="note-editor-surface"
         onMouseDown={handleEditorSurfaceMouseDown}
       >
         <BlockGutter editor={editor} />

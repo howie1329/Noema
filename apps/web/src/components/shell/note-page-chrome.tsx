@@ -1,13 +1,25 @@
 import { useEffect, useMemo, useState } from "react"
 
+import { Skeleton } from "@workspace/ui/components/skeleton"
 import { formatEditedAgo } from "@/lib/note-meta"
 import { cn } from "@workspace/ui/lib/utils"
 
 export const noteTitleInputClassName = cn(
-  "prose-noema-heading w-full shrink-0 border-0 bg-transparent p-0 text-[1.875rem] leading-[1.2] text-foreground outline-none",
+  "note-title w-full shrink-0 border-0 bg-transparent p-0 outline-none",
   "placeholder:text-muted-foreground/60",
   "rounded-none focus-visible:ring-0",
 )
+
+export function NoteEditorSkeleton() {
+  return (
+    <div className="note-editor-article space-y-4">
+      <Skeleton className="note-title h-[1.2em] w-2/3 max-w-md" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-5/6" />
+    </div>
+  )
+}
 
 export function NoteSaveError({ onRetry }: { onRetry: () => void }) {
   return (
@@ -56,7 +68,7 @@ export function NotePageFooter({
   const wordLabel = wordCount === 1 ? "1 word" : `${wordCount} words`
 
   return (
-    <p className="mt-8 font-sans text-xs leading-relaxed text-muted-foreground/80">
+    <p className="note-footer mt-8">
       {showWords ? <span>{wordLabel}</span> : null}
       {showWords && editedAt !== undefined ? (
         <span> · Edited {editedLabel}</span>
