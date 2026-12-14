@@ -39,7 +39,6 @@ import { cn } from "@workspace/ui/lib/utils"
 import {
   CHAT_MODELS,
   CHAT_MODEL_NAMES,
-  CHAT_SUGGESTIONS,
   DEFAULT_CHAT_MODEL_ID,
   type ChatModelId,
 } from "@/components/chat/constants"
@@ -69,34 +68,9 @@ type PendingAttachment = {
   file: File
 }
 
-function ChatSuggestionRow({
-  busy,
-  onSelect,
-}: {
-  busy: boolean
-  onSelect: (label: string) => void
-}) {
-  return (
-    <div className="flex gap-2 overflow-x-auto overscroll-x-contain">
-      {CHAT_SUGGESTIONS.map((suggestion) => (
-        <Button
-          key={suggestion}
-          type="button"
-          variant="outline"
-          size="sm"
-          className="shrink-0"
-          disabled={busy}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onSelect(suggestion)}
-        >
-          {suggestion}
-        </Button>
-      ))}
-    </div>
-  )
-}
-
 export type ChatComposerProps = {
+  context?: React.ReactNode
+  followUp?: boolean
   hasPassage?: boolean
   formRef: RefObject<HTMLFormElement | null>
   input: string
@@ -110,6 +84,8 @@ export type ChatComposerProps = {
 }
 
 export function ChatComposer({
+  context,
+  followUp,
   hasPassage,
   formRef,
   input,
@@ -126,7 +102,8 @@ export function ChatComposer({
   const [files, setFiles] = useState<PendingAttachment[]>([])
   const currentModelName = CHAT_MODEL_NAMES[modelId]
   const hasDraft = input.trim().length > 0
-  const expanded = surface === "hero" || focused || hasDraft || files.length > 0
+  const expanded =
+    surface !== "thread" || focused || hasDraft || files.length > 0
   const canSend = hasDraft && !busy
   const compact = surface === "rail"
 
@@ -148,9 +125,6 @@ export function ChatComposer({
         setFocused(false)
       }}
     >
-      {compact && focused && !hasPassage ? (
-        <ChatSuggestionRow busy={busy} onSelect={onInputChange} />
-      ) : null}
       <form
         className={compact ? undefined : "chat-form"}
         ref={formRef}
@@ -183,10 +157,10 @@ export function ChatComposer({
             "has-[[data-slot=input-group-control]:focus-visible]:border-border",
             "has-[[data-slot=input-group-control]:focus-visible]:ring-1",
             "has-[[data-slot=input-group-control]:focus-visible]:ring-ring/20",
-            compact && (expanded ? "rounded-xl!" : "rounded-full!"),
-            compact && "text-xs",
+            compact && "rounded-xl! bg-transparent! shadow-none! text-[13px]",
           )}
         >
+          {context}
           {expanded && files.length > 0 ? (
             <InputGroupAddon align="block-start" className="flex-wrap">
               {files.map((file) => (
@@ -221,7 +195,9 @@ export function ChatComposer({
               hasPassage
                 ? "Ask about this selection…"
                 : compact
-                  ? "Chat, delegate, or search…"
+                  ? followUp
+                    ? "Ask a follow-up…"
+                    : "Ask Noema…"
                   : surface === "hero"
                     ? "Ask Noema…"
                     : "Ask a follow-up…"
@@ -229,7 +205,7 @@ export function ChatComposer({
             aria-label="Message"
             disabled={busy}
             className={cn(
-              compact ? "text-xs" : "text-sm",
+              compact ? "text-[13px]" : "text-sm",
               expanded
                 ? "min-h-10 overflow-y-auto p-3"
                 : "overflow-hidden px-3.5 py-2 leading-5",
@@ -269,7 +245,7 @@ export function ChatComposer({
               <InputGroupButton
                 type="button"
                 size="icon-sm"
-                variant={compact ? "outline" : "ghost"}
+                variant="ghost"
                 className="rounded-full"
                 aria-label="Attach files"
                 disabled={busy}
@@ -282,11 +258,11 @@ export function ChatComposer({
                   render={
                     <InputGroupButton
                       size="sm"
-                      variant={compact ? "outline" : "ghost"}
+                      variant="ghost"
                       aria-label={`Model: ${currentModelName}`}
                       className={
                         compact
-                          ? "ml-auto"
+                          ? "min-w-0 truncate text-xs text-muted-foreground"
                           : "text-[13px] font-normal text-muted-foreground"
                       }
                       disabled={busy}
@@ -318,7 +294,7 @@ export function ChatComposer({
                 type="submit"
                 size="icon-sm"
                 variant="default"
-                className={compact ? "rounded-full" : "ml-auto rounded-full"}
+                className="ml-auto rounded-full"
                 disabled={!canSend}
                 aria-label="Send"
               >

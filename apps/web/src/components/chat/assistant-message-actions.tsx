@@ -1,5 +1,5 @@
 import type { UIMessage } from "ai"
-import { Check, Copy, Square } from "lucide-react"
+import { Check, Copy, Square, RotateCcw } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { Button } from "@workspace/ui/components/button"
@@ -13,6 +13,7 @@ type AssistantMessageActionsProps = {
   showStop?: boolean
   onStop?: () => void
   compact?: boolean
+  onRetry?: () => void
 }
 
 export function AssistantMessageActions({
@@ -20,6 +21,7 @@ export function AssistantMessageActions({
   showStop,
   onStop,
   compact,
+  onRetry,
 }: AssistantMessageActionsProps) {
   const [copied, setCopied] = useState(false)
   const copyText = textFromParts(message.parts)
@@ -34,7 +36,15 @@ export function AssistantMessageActions({
   const iconSize = compact ? "icon-xs" : "icon-sm"
 
   return (
-    <MessageFooter className={cn("gap-0.5 px-0", compact && "text-xs")}>
+    <MessageFooter
+      className={cn(
+        "gap-0.5 px-0",
+        compact && "text-xs",
+        compact &&
+          !showStop &&
+          "[@media(hover:hover)]:opacity-0 group-hover/answer:opacity-100 focus-within:opacity-100",
+      )}
+    >
       <Button
         type="button"
         variant="ghost"
@@ -56,6 +66,18 @@ export function AssistantMessageActions({
         {copied ? <Check /> : <Copy />}
         {!compact && (copied ? "Copied" : "Copy")}
       </Button>
+      {onRetry && (
+        <Button
+          type="button"
+          variant="ghost"
+          size={iconSize}
+          aria-label="Retry question"
+          title="Ask again"
+          onClick={onRetry}
+        >
+          <RotateCcw />
+        </Button>
+      )}
       {showStop ? (
         <Button
           type="button"

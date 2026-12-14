@@ -101,15 +101,16 @@ test("full-screen suggestions prefill without sending and preserve keyboard subm
     for (const surface of ["thread", "rail"] as const) {
       root.render(<Harness key={surface} surface={surface} />)
       await delay(30)
-      assert.equal(host.querySelector('[aria-label="Attach files"]'), null)
+      assert.equal(
+        Boolean(host.querySelector('[aria-label="Attach files"]')),
+        surface === "rail",
+      )
       host.querySelector("textarea")?.focus()
       await delay(20)
       assert.ok(host.querySelector('[aria-label="Attach files"]'))
       assert.equal(
         host.querySelector("textarea")?.placeholder,
-        surface === "thread"
-          ? "Ask a follow-up…"
-          : "Chat, delegate, or search…",
+        surface === "thread" ? "Ask a follow-up…" : "Ask Noema…",
       )
       assert.equal(host.textContent.includes("Draft a note"), false)
     }

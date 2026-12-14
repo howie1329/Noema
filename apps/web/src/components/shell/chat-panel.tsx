@@ -4,11 +4,16 @@ import type { Doc, Id } from "@convex/_generated/dataModel"
 import { api } from "@convex/_generated/api"
 import { useChat } from "@ai-sdk/react"
 import { useConvexAuth, useMutation, useQuery } from "convex/react"
-import { Loader2, Maximize2, MessageSquare, Sparkles, X } from "lucide-react"
+import { History, Maximize2, Plus, Sparkles, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 
 import { Button } from "@workspace/ui/components/button"
-import { ScrollArea } from "@workspace/ui/components/scroll-area"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  ShellDropdownMenuContent,
+  ShellDropdownMenuItem,
+} from "./shell-dropdown-menu"
 import { MessageScrollerProvider } from "@workspace/ui/components/message-scroller"
 
 import {
@@ -17,7 +22,7 @@ import {
 } from "@/components/chat/chat-composer"
 import { ChatThread } from "@/components/chat/chat-thread"
 import type { ChatModelId } from "@/components/chat/constants"
-import { useChatMessages, useNoteChats } from "@/hooks/use-workspace-chats"
+import { useChatMessages } from "@/hooks/use-workspace-chats"
 import { createAgentChatTransport } from "@/lib/chat-send-transport"
 import { docsToUiMessages } from "@/lib/chat-messages"
 import { isDraftChatId } from "@/lib/draft-chat"
@@ -26,14 +31,12 @@ import { useCommitDraftChatAfterTurn } from "@/lib/use-commit-draft-chat-after-t
 
 type Passage = { text: string }
 type ChatPanelProps = {
-  focusedNoteId: Id<"notes"> | null
+  chats: Doc<"chats">[]
   focusedNoteTitle?: string
   effectivePanelChatId: string | null
   panelChat?: Doc<"chats">
   onSelectChatInPanel: (chatId: Id<"chats"> | string) => void
   onCreateNoteChat: () => void
-  createNoteChatPending: boolean
-  onClearPanelChat: () => void
   onExpand?: () => void
   ensureChatId: (id: string) => Promise<string>
   onCommitDraftChat: (draftId: string) => void
@@ -44,14 +47,12 @@ type ChatPanelProps = {
 }
 
 export function ChatPanel({
-  focusedNoteId,
+  chats,
   focusedNoteTitle,
   effectivePanelChatId,
   panelChat,
   onSelectChatInPanel,
   onCreateNoteChat,
-  createNoteChatPending,
-  onClearPanelChat,
   onExpand,
   ensureChatId,
   onCommitDraftChat,
@@ -60,60 +61,83 @@ export function ChatPanel({
   pendingExplain = null,
   onExplainConsumed,
 }: ChatPanelProps) {
-  const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
-
-  const scopeLabel =
-    panelChat &&
-    focusedNoteId &&
-    panelChat.noteId === focusedNoteId &&
-    focusedNoteTitle
-      ? `Scoped to ${focusedNoteTitle}`
-      : panelChat
-        ? panelChat.title.trim() || "Untitled chat"
-        : focusedNoteTitle
-          ? `Scoped to ${focusedNoteTitle}`
-          : "Workspace"
-
-  const panelShell = (children: React.ReactNode) => (
-    <div className="flex min-h-0 flex-1 flex-col text-xs">
-      <ChatHeader scopeLabel={scopeLabel} />
-      {children}
-    </div>
-  )
-
-  if (authLoading) {
-    return panelShell(
-      <p className="px-2.5 py-3 text-muted-foreground">Connecting…</p>,
-    )
-  }
-
-  if (!isAuthenticated) {
-    return panelShell(
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-8 text-center">
-        <Sparkles className="size-4 text-ai-accent" />
-        <p className="text-muted-foreground">
-          Sign in to ask Noema and save chats.
-        </p>
-      </div>,
-    )
-  }
-
-  if (effectivePanelChatId) {
-    const panelIsDraft = isDraftChatId(effectivePanelChatId)
+  if (!effectivePanelChatId)
     return (
+      <p role="status" className="p-4 text-muted-foreground">
+        Loading conversation…
+      </p>
+    )
+  return (
+    <>
+      <header className="flex h-11 shrink-0 items-center gap-1 px-4">
+        <span
+          className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground"
+          title={focusedNoteTitle}
+        >
+          {focusedNoteTitle || "Untitled"}
+        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Previous conversations"
+                title="Previous conversations"
+              />
+            }
+          >
+            <History />
+          </DropdownMenuTrigger>
+          <ShellDropdownMenuContent
+            align="end"
+            className="max-h-72 w-60 overflow-y-auto"
+          >
+            {chats.length === 0 ? (
+              <ShellDropdownMenuItem disabled>
+                No previous conversations
+              </ShellDropdownMenuItem>
+            ) : (
+              chats.map((chat) => (
+                <ShellDropdownMenuItem
+                  key={chat._id}
+                  className={
+                    chat._id === effectivePanelChatId ? "bg-muted" : undefined
+                  }
+                  onClick={() => onSelectChatInPanel(chat._id)}
+                >
+                  <span className="truncate">
+                    {chat.title || "Untitled chat"}
+                  </span>
+                </ShellDropdownMenuItem>
+              ))
+            )}
+          </ShellDropdownMenuContent>
+        </DropdownMenu>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="New conversation"
+          title="New conversation"
+          onClick={onCreateNoteChat}
+        >
+          <Plus />
+        </Button>
+        {panelChat && onExpand && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Expand chat"
+            title="Expand chat"
+            onClick={onExpand}
+          >
+            <Maximize2 />
+          </Button>
+        )}
+      </header>
       <LiveChatPanel
         key={effectivePanelChatId}
         chatId={effectivePanelChatId}
-        scopeLabel={scopeLabel}
-        onBack={focusedNoteId ? onClearPanelChat : undefined}
-        onExpand={
-          !panelIsDraft &&
-          panelChat &&
-          focusedNoteId &&
-          panelChat.noteId === focusedNoteId
-            ? onExpand
-            : undefined
-        }
         ensureChatId={ensureChatId}
         onCommitDraftChat={onCommitDraftChat}
         passage={passage}
@@ -121,115 +145,12 @@ export function ChatPanel({
         pendingExplain={pendingExplain}
         onExplainConsumed={onExplainConsumed}
       />
-    )
-  }
-
-  if (focusedNoteId) {
-    return (
-      <NoteChatPicker
-        noteId={focusedNoteId}
-        noteTitle={focusedNoteTitle ?? "Untitled"}
-        onSelectChat={onSelectChatInPanel}
-        onCreateChat={onCreateNoteChat}
-        createPending={createNoteChatPending}
-      />
-    )
-  }
-
-  return panelShell(
-    <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-8 text-center">
-      <p className="text-muted-foreground">
-        Open a note, or pick a chat from the Chats tab.
-      </p>
-    </div>,
-  )
-}
-
-function NoteChatPicker({
-  noteId,
-  noteTitle,
-  onSelectChat,
-  onCreateChat,
-  createPending,
-}: {
-  noteId: Id<"notes">
-  noteTitle: string
-  onSelectChat: (chatId: Id<"chats">) => void
-  onCreateChat: () => void
-  createPending: boolean
-}) {
-  const { chats, isLoading } = useNoteChats(noteId)
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col text-xs">
-      <ChatHeader scopeLabel={`Scoped to ${noteTitle}`} />
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-1 px-2.5 py-3">
-          {isLoading ? (
-            <p className="flex items-center gap-2 px-1 py-1 text-muted-foreground">
-              <Loader2 className="size-3.5 animate-spin" aria-hidden />
-              Loading chats…
-            </p>
-          ) : null}
-          {!isLoading && chats.length === 0 ? (
-            <p className="px-1 py-1 text-muted-foreground">
-              No chats on this note yet.
-            </p>
-          ) : null}
-          {chats.map((chat) => (
-            <NoteChatRow
-              key={chat._id}
-              chat={chat}
-              onSelect={() => onSelectChat(chat._id)}
-            />
-          ))}
-        </div>
-      </ScrollArea>
-      <div className="shrink-0 border-t border-border/40 p-2.5">
-        <Button
-          type="button"
-          size="sm"
-          className="w-full"
-          disabled={createPending}
-          onClick={() => onCreateChat()}
-        >
-          {createPending ? (
-            <Loader2 className="size-3.5 animate-spin" aria-hidden />
-          ) : (
-            <MessageSquare className="size-3.5" aria-hidden />
-          )}
-          {createPending ? "Creating…" : "New chat"}
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-function NoteChatRow({
-  chat,
-  onSelect,
-}: {
-  chat: Doc<"chats">
-  onSelect: () => void
-}) {
-  const title = chat.title.trim() || "Untitled chat"
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted/60"
-    >
-      <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 truncate text-xs">{title}</span>
-    </button>
+    </>
   )
 }
 
 function LiveChatPanel({
   chatId,
-  scopeLabel,
-  onBack,
-  onExpand,
   ensureChatId,
   onCommitDraftChat,
   passage,
@@ -238,9 +159,6 @@ function LiveChatPanel({
   onExplainConsumed,
 }: {
   chatId: string
-  scopeLabel: string
-  onBack?: () => void
-  onExpand?: () => void
   ensureChatId: (id: string) => Promise<string>
   onCommitDraftChat?: (draftId: string) => void
   passage: Passage | null
@@ -289,7 +207,10 @@ function LiveChatPanel({
     [ensureChatId, getToken],
   )
 
-  const submitted = useRef<{ passage: Passage; question: string } | null>(null)
+  const submitted = useRef<{
+    passage: Passage | null
+    question: string
+  } | null>(null)
   const { messages, sendMessage, status, setMessages, error, stop } = useChat({
     id: chatId,
     messages: initialMessages,
@@ -297,9 +218,13 @@ function LiveChatPanel({
     onFinish: ({ isError, isAbort, isDisconnect }) => {
       const sent = submitted.current
       submitted.current = null
-      if (!sent || isError || isAbort || isDisconnect) return
+      if (!sent) return
+      if (isError || isAbort || isDisconnect) {
+        setInput((current) => current || sent.question)
+        return
+      }
       setInput((current) => (current === sent.question ? "" : current))
-      onRemovePassage(sent.passage)
+      if (sent.passage) onRemovePassage(sent.passage)
     },
   })
 
@@ -330,6 +255,23 @@ function LiveChatPanel({
 
   const busy = status === "submitted" || status === "streaming"
   const lastMessage = messages.at(-1)
+  const previous = messages.at(-2)
+  const retryQuestion =
+    !busy &&
+    !input &&
+    !passage &&
+    lastMessage?.role === "assistant" &&
+    lastMessage.parts.every(
+      (part) =>
+        part.type === "text" ||
+        part.type === "step-start" ||
+        part.type === "reasoning",
+    ) &&
+    previous?.role === "user" &&
+    previous.parts.length === 1 &&
+    previous.parts[0].type === "text"
+      ? previous.parts[0].text
+      : null
   const streamingAssistantId =
     busy && lastMessage?.role === "assistant" ? lastMessage.id : null
 
@@ -356,8 +298,8 @@ function LiveChatPanel({
   const sendText = async (text: string, files?: File[]) => {
     const trimmed = text.trim()
     if (!trimmed || busy) return
-    if (passage) submitted.current = { passage, question: text }
-    else setInput("")
+    submitted.current = { passage, question: text }
+    if (!passage) setInput("")
     const message = passage
       ? questionWithPassage(passage.text, trimmed)
       : trimmed
@@ -386,10 +328,38 @@ function LiveChatPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col text-xs">
-      <ChatHeader scopeLabel={scopeLabel} onBack={onBack} onExpand={onExpand} />
       <MessageScrollerProvider autoScroll>
         <div className="flex min-h-0 flex-1 flex-col">
+          {!messagesLoading && messages.length === 0 && !passage && !input && (
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4">
+              <div className="my-auto flex flex-col gap-1 py-4">
+                <Sparkles className="mx-auto mb-2 size-5 text-ai-accent" />
+                <h2 className="text-center">Ask about this note</h2>
+                {[
+                  "Summarize this note",
+                  "Extract action items",
+                  "Suggest improvements",
+                ].map((prompt) => (
+                  <Button
+                    key={prompt}
+                    variant="ghost"
+                    size="sm"
+                    className="justify-start font-normal text-[13px]"
+                    onClick={() => {
+                      setInput(prompt)
+                      formRef.current?.querySelector("textarea")?.focus()
+                    }}
+                  >
+                    {prompt}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
           <ChatThread
+            onRetry={
+              retryQuestion ? () => void sendText(retryQuestion) : undefined
+            }
             messages={messages}
             busy={busy}
             loading={messagesLoading}
@@ -400,40 +370,38 @@ function LiveChatPanel({
               if (busy) return
               void sendMessage({ text })
             }}
-            emptyHint={
-              !messagesLoading && messages.length === 0
-                ? "Ask about this note. Replies save to Convex."
-                : undefined
-            }
           />
         </div>
       </MessageScrollerProvider>
-      <div className="shrink-0 border-t border-border/40 px-2.5 pt-2 pb-2.5">
-        {passage && (
-          <div className="mb-2 flex items-start gap-2 rounded-md border bg-muted/40 p-2">
-            <div className="min-w-0 flex-1">
-              <span className="font-medium">Selected text</span>
-              <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-muted-foreground">
-                {passage.text}
-              </p>
-            </div>
-            <Button
-              type="button"
-              size="icon-xs"
-              variant="ghost"
-              aria-label="Remove selected text"
-              disabled={busy}
-              onClick={() => onRemovePassage(passage)}
-            >
-              <X />
-            </Button>
-          </div>
-        )}
+      <div className="shrink-0 p-4 pt-2">
         <ChatComposer
           hasPassage={!!passage}
+          followUp={messages.length > 0}
+          context={
+            passage && (
+              <div className="mt-3 flex w-[calc(100%-24px)] items-start gap-1 border-l-2 border-ai-accent pl-2 text-xs">
+                <div className="min-w-0 flex-1">
+                  <span className="font-medium">Selected text</span>
+                  <p className="line-clamp-2 whitespace-pre-wrap break-words text-muted-foreground">
+                    {passage.text}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Remove selected text"
+                  disabled={busy}
+                  onClick={() => onRemovePassage(passage)}
+                >
+                  <X />
+                </Button>
+              </div>
+            )
+          }
           formRef={formRef}
           input={input}
-          busy={busy}
+          busy={busy || !hydrated}
           surface="rail"
           modelId={modelId}
           onModelIdChange={onModelIdChange}
@@ -442,52 +410,5 @@ function LiveChatPanel({
         />
       </div>
     </div>
-  )
-}
-
-function ChatHeader({
-  scopeLabel,
-  onBack,
-  onExpand,
-}: {
-  scopeLabel: string
-  onBack?: () => void
-  onExpand?: () => void
-}) {
-  return (
-    <>
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b border-border/40 px-2.5">
-        <span
-          className="min-w-0 flex-1 truncate text-muted-foreground"
-          title={scopeLabel}
-        >
-          {scopeLabel}
-        </span>
-        {onExpand ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="size-6 text-muted-foreground"
-            onClick={onExpand}
-            aria-label="Expand chat"
-          >
-            <Maximize2 className="size-3" />
-          </Button>
-        ) : null}
-        {onBack ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="size-6 text-muted-foreground"
-            onClick={onBack}
-            aria-label="Back to note chats"
-          >
-            <MessageSquare className="size-3" />
-          </Button>
-        ) : null}
-      </header>
-    </>
   )
 }

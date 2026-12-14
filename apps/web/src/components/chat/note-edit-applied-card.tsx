@@ -103,10 +103,7 @@ export function NoteEditAppliedCard({
   if (edit === null) {
     return (
       <p
-        className={cn(
-          "text-muted-foreground",
-          compact ? "text-xs" : "text-xs",
-        )}
+        className={cn("text-muted-foreground", compact ? "text-xs" : "text-xs")}
       >
         This edit isn&apos;t available.
       </p>
@@ -157,13 +154,9 @@ export function NoteEditAppliedCard({
       <p className="font-medium text-foreground">
         {edit.status === "undone" ? "Edit undone" : "Edited note"}
       </p>
-      <p className="leading-relaxed text-foreground">
-        {title}
-      </p>
+      <p className="leading-relaxed text-foreground">{title}</p>
       {edit.reason ? (
-        <p className="leading-relaxed text-foreground/90">
-          {edit.reason}
-        </p>
+        <p className="leading-relaxed text-foreground/90">{edit.reason}</p>
       ) : null}
       <p className="font-mono text-ai-accent">
         +{counts.added} −{counts.removed}
@@ -174,7 +167,12 @@ export function NoteEditAppliedCard({
           <button
             type="button"
             className="underline underline-offset-2"
-            onClick={() => requestNoteHistory(edit.noteId)}
+            onClick={() =>
+              requestNoteHistory(
+                edit.noteId,
+                edit.postVersionId ?? edit.preVersionId,
+              )
+            }
           >
             Open version history
           </button>

@@ -20,6 +20,7 @@ export function ChatMessage({
   showStop,
   onStop,
   chatBusy = false,
+  onRetry,
   onExplain,
 }: {
   message: UIMessage
@@ -27,17 +28,22 @@ export function ChatMessage({
   showStop?: boolean
   onStop?: () => void
   chatBusy?: boolean
+  onRetry?: () => void
   onExplain?: (text: string) => void
 }) {
   if (message.role === "user") {
     return (
       <Message align="end">
-        <MessageContent className={cn(surface === "rail" && "max-w-[95%]")}>
+        <MessageContent className={cn(surface === "rail" && "max-w-[85%]")}>
           <Bubble
             align="end"
-            variant="muted"
+            variant={surface === "rail" ? "ghost" : "muted"}
             className={
-              surface === "thread" ? "chat-question max-w-[85%]" : undefined
+              surface === "thread"
+                ? "chat-question max-w-[85%]"
+                : surface === "rail"
+                  ? "max-w-full rounded-xl border! border-border bg-foreground/[0.06] px-3 py-2 [&_[data-slot=bubble-content]]:text-[13px] [&_[data-slot=bubble-content]]:leading-[21px]"
+                  : undefined
             }
           >
             <MessagePartsRenderer
@@ -54,16 +60,13 @@ export function ChatMessage({
   return (
     <Message>
       <MessageContent
-        className={cn("gap-2", surface === "rail" && "max-w-[95%]")}
+        className={cn(
+          "gap-2",
+          surface === "rail" && "group/answer w-full max-w-full",
+        )}
       >
-        <MessageHeader
-          className={
-            surface === "rail"
-              ? "text-xs font-medium"
-              : "gap-2 px-0 text-[13px] font-medium text-foreground"
-          }
-        >
-          {surface !== "rail" && (
+        {surface !== "rail" && (
+          <MessageHeader className="gap-2 px-0 text-[13px] font-medium text-foreground">
             <Sparkles
               aria-hidden
               className={cn(
@@ -71,13 +74,10 @@ export function ChatMessage({
                 showStop && "motion-safe:animate-pulse",
               )}
             />
-          )}
-          Noema
-        </MessageHeader>
-        <Bubble
-          variant="ghost"
-          className={surface === "thread" ? "w-full" : undefined}
-        >
+            Noema
+          </MessageHeader>
+        )}
+        <Bubble variant="ghost" className="w-full">
           <MessagePartsRenderer
             parts={message.parts}
             role="assistant"
@@ -87,6 +87,7 @@ export function ChatMessage({
           />
         </Bubble>
         <AssistantMessageActions
+          onRetry={onRetry}
           message={message}
           showStop={showStop}
           onStop={onStop}

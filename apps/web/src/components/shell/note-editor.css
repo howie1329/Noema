@@ -1,5 +1,8 @@
 .note-editor-scroll {
   container-type: inline-size;
+}
+.note-side-panel,
+.note-editor-scroll {
   --editor: #fff;
   --note-text: #333333;
   --note-heading: #222222;
@@ -10,6 +13,7 @@
   --note-recessed: color-mix(in oklab, var(--note-text) 6%, transparent);
   background: var(--editor);
 }
+.dark .note-side-panel,
 .dark .note-editor-scroll {
   --editor: #151515;
   --note-text: #cecece;
@@ -375,10 +379,13 @@
   min-width: 0;
   max-width: 100%;
   min-height: 0;
-  background: var(--sidebar);
+  background: var(--editor);
   border-left: 1px solid var(--border);
 }
 @container workspace (width < 800px) {
+  .note-side-panel[data-preview="true"] {
+    display: none;
+  }
   .note-side-panel {
     position: absolute;
     inset: 0 0 0 auto;
@@ -400,4 +407,42 @@
 .note-selection :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
+}
+
+.note-side-panel {
+  color: var(--note-text);
+}
+.note-side-panel h2 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--note-heading);
+  margin-bottom: 10px;
+}
+.note-side-panel .property-control {
+  height: 32px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+}
+.note-side-panel .property-control:is(:hover, :focus-within) {
+  background: var(--note-recessed);
+}
+.note-side-panel .property-control input {
+  font-size: 13px;
+}
+.note-side-panel .property-control:focus-within {
+  outline: 1px solid var(--ring);
+}
+.note-info {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  row-gap: 10px;
+  font-size: 13px;
+}
+.note-info dt {
+  color: var(--note-secondary);
+}
+.note-info dd {
+  overflow-wrap: anywhere;
 }

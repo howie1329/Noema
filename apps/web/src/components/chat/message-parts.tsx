@@ -136,7 +136,7 @@ function AssistantTextPart({
   if (surface !== "rail") return <ChatMarkdown text={text} />
   const segments = splitTextWithFences(text)
   return (
-    <div className="flex min-w-0 flex-col gap-3 text-xs leading-relaxed">
+    <div className="flex min-w-0 flex-col gap-3 text-[13px] leading-[21px]">
       {segments.map((segment, index) => {
         if (segment.kind === "code") {
           return (

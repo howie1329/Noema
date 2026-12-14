@@ -5,13 +5,13 @@ import { Button } from "@workspace/ui/components/button"
 export type PanelMode = "chat" | "properties" | "history"
 const widthKey = "noema.panel.width"
 function clamp(width: number) {
-  return Math.min(480, Math.max(280, width))
+  return Math.min(520, Math.max(300, width))
 }
 function readWidth() {
   try {
-    return clamp(Number(localStorage.getItem(widthKey)) || 320)
+    return clamp(Number(localStorage.getItem(widthKey)) || 340)
   } catch {
-    return 320
+    return 340
   }
 }
 
@@ -22,6 +22,8 @@ export function WorkspaceInspector({
   note,
   children,
   details,
+  history,
+  previewing,
   pin,
   remove,
   kind,
@@ -32,6 +34,8 @@ export function WorkspaceInspector({
   note: boolean
   children: ReactNode
   details: ReactNode
+  history: ReactNode
+  previewing: boolean
   pin: { pinned: boolean; toggle: () => void } | null
   remove?: () => void
   kind: string
@@ -49,8 +53,9 @@ export function WorkspaceInspector({
   return (
     <aside
       aria-label="Right panel"
+      data-preview={previewing}
       style={{ width }}
-      className="note-side-panel relative flex shrink-0 flex-col text-xs"
+      className="note-side-panel relative flex shrink-0 flex-col text-[13px]"
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented) {
           event.stopPropagation()
@@ -63,8 +68,8 @@ export function WorkspaceInspector({
         aria-orientation="vertical"
         aria-label="Resize right panel"
         aria-valuenow={width}
-        aria-valuemin={280}
-        aria-valuemax={480}
+        aria-valuemin={300}
+        aria-valuemax={520}
         tabIndex={0}
         className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize touch-none hover:bg-foreground/10 focus-visible:bg-ring/30"
         onPointerDown={(event) => {
@@ -83,7 +88,7 @@ export function WorkspaceInspector({
             )
         }}
         onLostPointerCapture={() => resize(width)}
-        onDoubleClick={() => resize(320)}
+        onDoubleClick={() => resize(340)}
         onKeyDown={(event) => {
           if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
             event.preventDefault()
@@ -99,7 +104,7 @@ export function WorkspaceInspector({
               type="button"
               aria-pressed={mode === item}
               onClick={() => onMode(item)}
-              className="flex h-[30px] min-w-0 items-center justify-center gap-1 rounded-md px-1.5 text-[13px] font-medium whitespace-nowrap text-muted-foreground hover:bg-foreground/5 aria-pressed:bg-foreground/10 aria-pressed:text-foreground"
+              className="flex h-full min-w-0 items-center justify-center gap-1 border-b-2 border-transparent px-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground hover:text-foreground aria-pressed:border-foreground aria-pressed:text-foreground"
             >
               {item === "chat" ? (
                 <>
@@ -127,52 +132,57 @@ export function WorkspaceInspector({
       {note && (
         <div
           className="flex min-h-0 flex-1 flex-col"
-          hidden={mode !== "chat"}
           style={{ display: mode === "chat" ? "flex" : "none" }}
         >
           {children}
         </div>
       )}
-      {mode !== "chat" && (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-          {details}
-          {mode === "properties" && (
-            <div className="mt-2 flex flex-col gap-1 border-t pt-2">
-              {pin && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="justify-start"
-                  onClick={pin.toggle}
-                >
-                  <Pin className={pin.pinned ? "fill-current" : ""} />
-                  {pin.pinned ? "Unpin" : "Pin"} {kind}
-                </Button>
-              )}
-              {remove && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="justify-start text-destructive"
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        "Permanently delete this " +
-                          kind +
-                          "? This cannot be undone.",
-                      )
-                    )
-                      remove()
-                  }}
-                >
-                  <Trash2 />
-                  Delete {kind}
-                </Button>
-              )}
-            </div>
+      <div
+        style={{ display: mode === "history" ? "block" : "none" }}
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+      >
+        {history}
+      </div>
+      <div
+        style={{ display: mode === "properties" ? "block" : "none" }}
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+      >
+        {details}
+
+        <div className="flex flex-col gap-1 pt-1">
+          {pin && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="justify-start"
+              onClick={pin.toggle}
+            >
+              <Pin className={pin.pinned ? "fill-current" : ""} />
+              {pin.pinned ? "Unpin" : "Pin"} {kind}
+            </Button>
+          )}
+          {remove && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mt-3 justify-start text-destructive"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Permanently delete this " +
+                      kind +
+                      "? This cannot be undone.",
+                  )
+                )
+                  remove()
+              }}
+            >
+              <Trash2 />
+              Delete {kind}
+            </Button>
           )}
         </div>
-      )}
+      </div>
     </aside>
   )
 }

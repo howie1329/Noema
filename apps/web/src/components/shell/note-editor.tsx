@@ -64,6 +64,7 @@ import "./note-editor.css"
 export type { NoteSaveStatus }
 
 type NoteEditorProps = {
+  onLiveBody?: (body: string) => void
   noteId: Id<"notes">
   className?: string
   takeDraft?: (noteId: string) => DraftResume | undefined
@@ -148,6 +149,7 @@ function NoteEditorContent({
   note,
   noteId,
   takeDraft,
+  onLiveBody,
   onAskSelection,
   registerTabController,
   initialUserEditedTitle = false,
@@ -210,7 +212,11 @@ function NoteEditorContent({
   const latestBodyMarkdownRef = useRef(note.body)
   const applyingAiRef = useRef(false)
   const pendingHighlightRef = useRef<AiEditSpan[] | null>(null)
-  const [wordCount, setWordCount] = useState(() => countWords(note.body))
+  const [liveBody, setLiveBody] = useState(note.body)
+  const wordCount = countWords(liveBody)
+  useEffect(() => {
+    onLiveBody?.(liveBody)
+  }, [liveBody, onLiveBody])
   const [saveUiStatus, reportSaveStatus] = useState<NoteSaveStatus>("saved")
 
   titleRef.current = title
@@ -386,7 +392,7 @@ function NoteEditorContent({
       }
       latestBodyMarkdownRef.current = markdown
       lastSeenServerBodyRef.current = body
-      setWordCount(countWords(markdown))
+      setLiveBody(markdown)
       const pending = pendingHighlightRef.current
       if (pending) {
         pendingHighlightRef.current = null
@@ -414,7 +420,7 @@ function NoteEditorContent({
           emitUpdate: false,
         })
         latestBodyMarkdownRef.current = editor.getMarkdown()
-        setWordCount(countWords(draft.body))
+        setLiveBody(draft.body)
         scheduleSave()
       }
       const caret = draft.selection
@@ -479,7 +485,7 @@ function NoteEditorContent({
       }
       askIdsRef.current = nextIds
       latestBodyMarkdownRef.current = editor.getMarkdown()
-      setWordCount(countWords(latestBodyMarkdownRef.current))
+      setLiveBody(latestBodyMarkdownRef.current)
     }
 
     editor.on("update", onEditorUpdate)
@@ -557,6 +563,7 @@ function NoteEditorContent({
           body,
         }
         latestBodyMarkdownRef.current = body
+        setLiveBody(body)
         lastSeenServerBodyRef.current = body
         flashAiEditHighlight(instance, spliced.ranges)
       } finally {
@@ -680,6 +687,7 @@ export function NoteEditor({
   noteId,
   className,
   takeDraft,
+  onLiveBody,
   onAskSelection,
   registerTabController,
   initialUserEditedTitle,
@@ -724,6 +732,7 @@ export function NoteEditor({
       noteId={noteId}
       note={note}
       takeDraft={takeDraft}
+      onLiveBody={onLiveBody}
       onAskSelection={onAskSelection}
       registerTabController={registerTabController}
       initialUserEditedTitle={initialUserEditedTitle}

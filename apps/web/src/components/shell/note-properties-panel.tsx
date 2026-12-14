@@ -7,7 +7,7 @@ import {
   normalizeNoteType,
 } from "@convex/lib/note_properties"
 import { useMutation } from "convex/react"
-import { Plus, X } from "lucide-react"
+import { Plus, X, Folder, Tag, CircleDashed, Hash } from "lucide-react"
 import {
   useCallback,
   useEffect,
@@ -24,7 +24,6 @@ import {
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-  InputGroupText,
 } from "@workspace/ui/components/input-group"
 import {
   Select,
@@ -34,7 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select"
-import { Separator } from "@workspace/ui/components/separator"
+
 import { ProjectSelect } from "@/components/shell/project-select"
 import { useWorkspaceProjects } from "@/hooks/use-workspace-projects"
 import { toastConvexError } from "@/lib/toast-convex-error"
@@ -50,28 +49,25 @@ const STATUS_LABELS: Record<NoteStatus, string> = {
   archived: "Archived",
 }
 
-/** Operate chrome: h-8, rounded-md, text-xs — matches DESIGN.md shell density. */
-const CONTROL = "h-8 rounded-md text-xs shadow-none"
-
-function formatTimestamp(ms: number) {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(ms))
-}
-
+const CONTROL = "property-control rounded-md"
+const icons = { Folder, Type: Hash, Status: CircleDashed, Tags: Tag }
 function PropertyRow({
   label,
   htmlFor,
   children,
 }: {
-  label: string
+  label: keyof typeof icons
   htmlFor?: string
   children: ReactNode
 }) {
+  const Icon = icons[label]
   return (
-    <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1 font-sans text-xs">
-      <label htmlFor={htmlFor} className="pt-2 text-muted-foreground">
+    <div className="grid grid-cols-[104px_minmax(0,1fr)] items-start text-[13px]">
+      <label
+        htmlFor={htmlFor}
+        className="flex h-8 items-center gap-2 text-muted-foreground"
+      >
+        <Icon className="size-4" aria-hidden />
         {label}
       </label>
       <div className="min-w-0">{children}</div>
@@ -93,7 +89,6 @@ export function NotePropertiesPanel({
   const [typeDraft, setTypeDraft] = useState(note.type ?? "")
   const [tagInput, setTagInput] = useState("")
   const typeFocusedRef = useRef(false)
-  const savingRef = useRef(false)
   const typeId = useId()
   const tagId = useId()
   const statusId = useId()
@@ -117,14 +112,10 @@ export function NotePropertiesPanel({
         "type" | "status" | "tags" | "projectId"
       >,
     ) => {
-      if (savingRef.current) return
-      savingRef.current = true
       try {
         await updateNote({ noteId, ...args })
       } catch (error) {
         toastConvexError("Couldn't save properties", error)
-      } finally {
-        savingRef.current = false
       }
     },
     [noteId, updateNote],
@@ -182,8 +173,8 @@ export function NotePropertiesPanel({
   const selectValue = note.status ?? STATUS_NONE
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <PropertyRow label="Project" htmlFor={projectId}>
+    <div className="flex min-w-0 flex-col gap-1">
+      <PropertyRow label="Folder" htmlFor={projectId}>
         <ProjectSelect
           id={projectId}
           value={note.projectId}
@@ -198,12 +189,7 @@ export function NotePropertiesPanel({
       </PropertyRow>
 
       <PropertyRow label="Type" htmlFor={typeId}>
-        <InputGroup className={cn(CONTROL, "font-mono")}>
-          <InputGroupAddon>
-            <InputGroupText className="text-xs text-muted-foreground">
-              @
-            </InputGroupText>
-          </InputGroupAddon>
+        <InputGroup className={CONTROL}>
           <InputGroupInput
             id={typeId}
             value={typeDraft}
@@ -215,7 +201,7 @@ export function NotePropertiesPanel({
               typeFocusedRef.current = false
               void saveType()
             }}
-            placeholder="type/name"
+            placeholder="Add type"
             spellCheck={false}
           />
         </InputGroup>
@@ -232,7 +218,7 @@ export function NotePropertiesPanel({
             className={cn(CONTROL, "w-full")}
           >
             <SelectValue>
-              {note.status ? STATUS_LABELS[note.status] : "None"}
+              {note.status ? STATUS_LABELS[note.status] : "Set status"}
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
@@ -279,7 +265,7 @@ export function NotePropertiesPanel({
               value={tagInput}
               onChange={(event) => setTagInput(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter") {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                   event.preventDefault()
                   void addTagFromInput()
                 }
@@ -292,6 +278,7 @@ export function NotePropertiesPanel({
                 type="button"
                 size="icon-xs"
                 aria-label="Add tag"
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => void addTagFromInput()}
               >
                 <Plus />
@@ -299,20 +286,6 @@ export function NotePropertiesPanel({
             </InputGroupAddon>
           </InputGroup>
         </div>
-      </PropertyRow>
-
-      <Separator className="bg-border/80" />
-
-      <PropertyRow label="Created">
-        <span className="block pt-2 text-foreground">
-          {formatTimestamp(note._creationTime)}
-        </span>
-      </PropertyRow>
-
-      <PropertyRow label="Updated">
-        <span className="block pt-2 text-foreground">
-          {formatTimestamp(note.updatedAt)}
-        </span>
       </PropertyRow>
     </div>
   )

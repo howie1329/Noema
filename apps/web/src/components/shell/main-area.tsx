@@ -1,3 +1,4 @@
+import { VersionPreview } from "./note-version-history"
 import { ChevronLeft, PanelLeftOpen, PanelRight, Plus, X } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
@@ -19,6 +20,9 @@ import type { OpenTab } from "@/lib/shell-fixtures"
 import type { MutableRefObject } from "react"
 
 type MainAreaProps = {
+  preview?: Doc<"noteVersions">
+  onBackToCurrent: () => void
+  onLiveBody?: (body: string) => void
   historyControls: React.ReactNode
   collapsedSearch: React.ReactNode
   onToggleSidebar: () => void
@@ -90,6 +94,9 @@ function tabTitle(
 }
 
 export function MainArea({
+  preview,
+  onBackToCurrent,
+  onLiveBody,
   historyControls,
   collapsedSearch,
   onToggleSidebar,
@@ -274,19 +281,34 @@ export function MainArea({
             }
           />
         ) : focusedNoteId ? (
-          <NoteEditor
-            takeDraft={takeDraft}
-            onAskSelection={onAskSelection}
-            className="min-h-0 flex-1"
-            noteId={focusedNoteId}
-            registerTabController={registerTabController}
-            initialUserEditedTitle={
-              noteTitleMetaRef.current.get(focusedNoteId)?.userEditedTitle
-            }
-            initialAiTitleAttempted={
-              noteTitleMetaRef.current.get(focusedNoteId)?.aiTitleAttempted
-            }
-          />
+          <>
+            {preview && (
+              <VersionPreview
+                key={preview._id}
+                version={preview}
+                onBack={onBackToCurrent}
+              />
+            )}
+            <div
+              className="flex min-h-0 flex-1 flex-col"
+              style={preview ? { display: "none" } : undefined}
+            >
+              <NoteEditor
+                onLiveBody={onLiveBody}
+                takeDraft={takeDraft}
+                onAskSelection={onAskSelection}
+                className="min-h-0 flex-1"
+                noteId={focusedNoteId}
+                registerTabController={registerTabController}
+                initialUserEditedTitle={
+                  noteTitleMetaRef.current.get(focusedNoteId)?.userEditedTitle
+                }
+                initialAiTitleAttempted={
+                  noteTitleMetaRef.current.get(focusedNoteId)?.aiTitleAttempted
+                }
+              />
+            </div>
+          </>
         ) : focusedProjectId && focusedProject ? (
           <ProjectHome
             className="min-h-0 flex-1"

@@ -1,3 +1,4 @@
+import { NoteVersionHistory } from "./note-version-history"
 import { WorkspaceInspector, type PanelMode } from "./workspace-inspector"
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { Sheet, SheetContent, SheetTitle } from "@workspace/ui/components/sheet"
@@ -24,7 +25,10 @@ import {
   NotesQueryHost,
   ProjectsQueryHost,
 } from "@/components/shell/workspace-data-hosts"
-import type { WorkspaceChatsValue } from "@/hooks/use-workspace-chats"
+import {
+  useNoteChats,
+  type WorkspaceChatsValue,
+} from "@/hooks/use-workspace-chats"
 import type { WorkspaceNotesValue } from "@/hooks/use-workspace-notes"
 import type { WorkspaceProjectsValue } from "@/hooks/use-workspace-projects"
 import { isProjectId } from "@/lib/shell-focus"
@@ -125,7 +129,7 @@ function WorkspaceShellBody({
   const [target, setTarget] = useState<SearchHit | null>(null)
   const [isDraftingFolder, setIsDraftingFolder] = useState(false)
   const { notes, notesById, noteTitleById } = notesData
-  const { chats, chatsById, chatTitleById } = chatsData
+  const { chats, chatsById: workspaceChats, chatTitleById } = chatsData
   const {
     projects,
     archivedProjects,
@@ -278,6 +282,39 @@ function WorkspaceShellBody({
   }, [focusedId, noteTitleById, notes, pendingNoteFocusId])
 
   const chatOpen = Boolean(panelMode && focusedNoteId)
+  const [snapshot, setSnapshot] = useState<{
+    noteId: string
+    id: Id<"noteVersions">
+  } | null>(null)
+  if (snapshot && (snapshot.noteId !== focusedId || panelMode !== "history"))
+    setSnapshot(null)
+  const [historyNote, setHistoryNote] = useState<string | null>(null)
+  if (historyNote && (!panelMode || historyNote !== focusedNoteId))
+    setHistoryNote(null)
+  else if (
+    panelMode === "history" &&
+    focusedNoteId &&
+    historyNote !== focusedNoteId
+  )
+    setHistoryNote(focusedNoteId)
+  const versions = useQuery(
+    api.noteVersions.listByNote,
+    focusedNoteId && historyNote === focusedNoteId
+      ? { noteId: focusedNoteId }
+      : "skip",
+  )
+  const preview =
+    panelMode === "history" && snapshot?.noteId === focusedNoteId
+      ? versions?.find((v) => v._id === snapshot.id)
+      : undefined
+  const [live, setLive] = useState<{ id: string; body: string } | null>(null)
+  const reportBody = useCallback(
+    (body: string) => {
+      if (focusedNoteId) setLive({ id: focusedNoteId, body })
+    },
+    [focusedNoteId],
+  )
+
   const allProjects = useMemo(
     () => [...projects, ...archivedProjects],
     [archivedProjects, projects],
@@ -311,6 +348,15 @@ function WorkspaceShellBody({
     return isChatId(focusedId, chatTitleById, chats) ? focusedId : null
   }, [chatTitleById, chats, focusedId, pendingChatFocusId])
 
+  const { chats: noteChats, isLoading: loadingNoteChats } = useNoteChats(
+    chatOpen ? focusedNoteId : null,
+  )
+  const chatsById = useMemo(() => {
+    if (!noteChats.length) return workspaceChats
+    const map = { ...workspaceChats }
+    for (const chat of noteChats) map[chat._id] = chat
+    return map
+  }, [workspaceChats, noteChats])
   const effectivePanelChatId = useMemo(
     () =>
       resolveEffectivePanelChatId({
@@ -576,10 +622,8 @@ function WorkspaceShellBody({
 
         let projectId = session.projectId
         if (session.noteId && projectId === undefined) {
-          const note = notesById[session.noteId]
-          if (note.projectId !== undefined) {
-            projectId = note.projectId
-          }
+          if (session.noteId in notesById)
+            projectId = notesById[session.noteId].projectId
         }
 
         const chatId = await createChatMutation({
@@ -620,10 +664,8 @@ function WorkspaceShellBody({
       }
       let projectId = options?.projectId
       if (options?.noteId && projectId === undefined) {
-        const note = notesById[options.noteId]
-        if (note.projectId !== undefined) {
-          projectId = note.projectId
-        }
+        if (options.noteId in notesById)
+          projectId = notesById[options.noteId].projectId
       }
       if (projectId === undefined && !options?.noteId) {
         projectId = inheritedProjectId
@@ -865,7 +907,8 @@ function WorkspaceShellBody({
   )
 
   useEffect(() => {
-    registerOpenNote((noteId, mode) => {
+    registerOpenNote((noteId, mode, version) => {
+      setSnapshot(version ? { noteId, id: version } : null)
       if (mode) setPanelMode(mode)
       selectNote(noteId as Id<"notes">)
     })
@@ -905,16 +948,40 @@ function WorkspaceShellBody({
 
   const selectChatInPanel = useCallback(
     (chatId: Id<"chats"> | string) => {
-      if (!isDraftChatId(chatId)) remember(chatId as Id<"chats">)
+      if (!isDraftChatId(chatId)) {
+        remember(chatId as Id<"chats">)
+        chatsData.include(chatId as Id<"chats">)
+      }
       setPanelChatId(chatId)
       setChatOpen(true)
     },
-    [remember],
+    [remember, chatsData.include],
   )
 
-  const clearPanelChat = useCallback(() => {
-    setPanelChatId(null)
-  }, [])
+  const startingChat = useRef<string | null>(null)
+  useEffect(() => {
+    if (
+      panelMode !== "chat" ||
+      !focusedNoteId ||
+      !isAuthenticated ||
+      effectivePanelChatId
+    ) {
+      startingChat.current = null
+      return
+    }
+    if (loadingNoteChats || startingChat.current === focusedNoteId) return
+    startingChat.current = focusedNoteId
+    if (noteChats[0]) setPanelChatId(noteChats[0]._id)
+    else createNoteChat()
+  }, [
+    panelMode,
+    focusedNoteId,
+    isAuthenticated,
+    effectivePanelChatId,
+    loadingNoteChats,
+    noteChats,
+    createNoteChat,
+  ])
 
   const selectTab = useCallback(
     (itemId: string) => {
@@ -1321,6 +1388,9 @@ function WorkspaceShellBody({
         >
           <section className="shell-pane-inset flex min-h-0 min-w-0 flex-1 flex-col">
             <MainArea
+              preview={preview}
+              onBackToCurrent={() => setSnapshot(null)}
+              onLiveBody={panelMode === "properties" ? reportBody : undefined}
               historyControls={historyControls}
               collapsedSearch={
                 sidebarOpen || (mobile && drawerOpen) ? null : searchTrigger
@@ -1376,6 +1446,19 @@ function WorkspaceShellBody({
           </section>
           {panelOpen && (
             <WorkspaceInspector
+              key={focusedId}
+              previewing={!!preview}
+              history={
+                focusedNoteId && historyNote === focusedNoteId ? (
+                  <NoteVersionHistory
+                    versions={versions}
+                    selected={preview?._id}
+                    onSelect={(id) =>
+                      setSnapshot(id ? { id, noteId: focusedNoteId } : null)
+                    }
+                  />
+                ) : null
+              }
               mode={focusedNoteId ? panelMode : "properties"}
               note={Boolean(focusedNoteId)}
               onMode={setPanelMode}
@@ -1401,7 +1484,9 @@ function WorkspaceShellBody({
                   <NoteDetails
                     key={focusedNoteId}
                     noteId={focusedNoteId}
-                    history={panelMode === "history"}
+                    liveBody={
+                      live?.id === focusedNoteId ? live.body : undefined
+                    }
                     onCopy={(id) => {
                       notesData.include(id)
                       setPendingNoteFocusId(id)
@@ -1418,15 +1503,12 @@ function WorkspaceShellBody({
               }
             >
               <ChatPanel
-                focusedNoteId={focusedNoteId}
                 focusedNoteTitle={focusedNoteTitle}
                 effectivePanelChatId={effectivePanelChatId}
                 panelChat={effectivePanelChat}
-
                 onSelectChatInPanel={selectChatInPanel}
                 onCreateNoteChat={createNoteChat}
-                createNoteChatPending={false}
-                onClearPanelChat={clearPanelChat}
+                chats={noteChats}
                 onExpand={expandPanelChat}
                 ensureChatId={ensureChatId}
                 onCommitDraftChat={commitDraftChatPromotion}
