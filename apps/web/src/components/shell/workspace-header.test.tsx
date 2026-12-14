@@ -37,7 +37,8 @@ test("workspace shortcut, recent actions, dismissal and result selection", async
   }
   const { createRoot } = await import("react-dom/client")
   const { ConvexProvider, ConvexReactClient } = await import("convex/react")
-  const { WorkspaceHeader } = await import("./workspace-header")
+  const { WorkspaceSearchDialog, SearchTrigger } =
+    await import("./workspace-header")
   const client = new ConvexReactClient("https://example.convex.cloud")
   Object.assign(client, {
     query: async (_: unknown, { text }: { text: string }) =>
@@ -64,21 +65,48 @@ test("workspace shortcut, recent actions, dismissal and result selection", async
       kind: "note" as const,
       title: "Saved work",
     }
-    root.render(
-      <ConvexProvider client={client}>
-        <WorkspaceHeader
-          account="test"
-          sidebarOpen={false}
-          onToggleSidebar={noop}
-          recent={[item]}
-          onNewChat={noop}
-          onNewFolder={noop}
-          onNewNote={noop}
-          onSelect={(hit) => {
-            selected = hit.id
-          }}
-        />
-      </ConvexProvider>,
+    const { useState } = await import("react")
+    function Harness({ iconOnly }: { iconOnly: boolean }) {
+      const [open, setOpen] = useState(false)
+      return (
+        <ConvexProvider client={client}>
+          <SearchTrigger
+            disabled={false}
+            iconOnly={iconOnly}
+            onClick={() => setOpen(true)}
+          />
+          <WorkspaceSearchDialog
+            open={open}
+            onOpenChange={setOpen}
+            account="test"
+            recent={[item]}
+            onNewChat={noop}
+            onNewFolder={noop}
+            onNewNote={noop}
+            onSelect={(hit) => {
+              selected = hit.id
+            }}
+          />
+        </ConvexProvider>
+      )
+    }
+    root.render(<Harness iconOnly={false} />)
+    await delay(60)
+    const trigger = host.querySelector<HTMLButtonElement>(
+      '[aria-label="Search Noema"]',
+    )
+    assert.ok(trigger)
+    assert.match(trigger.textContent, /Search/)
+    trigger.click()
+    await delay(100)
+    assert.equal(document.activeElement?.getAttribute("role"), "combobox")
+    press("Escape")
+    await delay(150)
+    root.render(<Harness iconOnly />)
+    await delay(60)
+    assert.equal(
+      host.querySelector('[aria-label="Search Noema"]')?.textContent,
+      "",
     )
     await delay(60)
     draft.focus()
@@ -86,7 +114,7 @@ test("workspace shortcut, recent actions, dismissal and result selection", async
     await delay(100)
     assert.match(document.body.textContent, /Saved work/)
     assert.match(document.body.textContent, /New folder/)
-    assert.equal(document.activeElement?.getAttribute("role"), "combobox")
+    assert.equal(document.activeElement.getAttribute("role"), "combobox")
     press("ArrowDown")
     await delay(20)
     assert.match(

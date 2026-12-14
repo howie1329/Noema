@@ -9,8 +9,6 @@ import {
   FolderPlus,
   MessageSquare,
   MessageSquarePlus,
-  PanelLeftClose,
-  PanelLeftOpen,
   Search,
 } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
@@ -35,8 +33,8 @@ export type SearchHit = FunctionReturnType<typeof api.search.workspace>[number]
 const icons = { note: FileText, folder: Folder, chat: MessageSquare }
 
 type Props = {
-  sidebarOpen: boolean
-  onToggleSidebar: () => void
+  open: boolean
+  onOpenChange: (open: boolean) => void
   account: string | null
   recent: SearchHit[]
   onSelect: (hit: SearchHit) => void
@@ -53,27 +51,57 @@ function highlight(value: string, term: string) {
     .map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))
 }
 
-export function WorkspaceHeader({
-  sidebarOpen,
-  onToggleSidebar,
+export function SearchTrigger({
+  iconOnly = false,
+  disabled,
+  onClick,
+}: {
+  iconOnly?: boolean
+  disabled: boolean
+  onClick: () => void
+}) {
+  const [mac, setMac] = useState(false)
+  useEffect(() => {
+    setMac(/Mac|iPhone|iPad/.test(navigator.platform))
+  }, [])
+  return (
+    <Button
+      variant={iconOnly ? "ghost" : "secondary"}
+      size={iconOnly ? "icon-sm" : "sm"}
+      className={
+        iconOnly
+          ? "shrink-0 text-muted-foreground"
+          : "h-[30px] w-full rounded-md bg-sidebar-accent px-2 font-normal text-muted-foreground"
+      }
+      aria-label="Search Noema"
+      aria-haspopup="dialog"
+      aria-keyshortcuts="Meta+K Control+K"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <Search />
+      {!iconOnly && (
+        <>
+          <span className="min-w-0 flex-1 truncate text-left">Search</span>
+          <Kbd className="hidden sm:inline-flex">{mac ? "⌘ K" : "Ctrl K"}</Kbd>
+        </>
+      )}
+    </Button>
+  )
+}
+
+export function WorkspaceSearchDialog({
+  open,
+  onOpenChange,
   account,
   recent,
   ...actions
 }: Props) {
-  const [open, setOpen] = useState(false)
-  const [mac, setMac] = useState(false)
-
-  const Toggle = sidebarOpen ? PanelLeftClose : PanelLeftOpen
   const input = useRef<HTMLInputElement>(null)
   const navigating = useRef(false)
 
-  function show() {
-    navigating.current = false
-    setOpen(true)
-  }
-
   useEffect(() => {
-    setMac(/Mac|iPhone|iPad/.test(navigator.platform))
+    if (open) navigating.current = false
     function shortcut(event: KeyboardEvent) {
       if (
         !account ||
@@ -94,63 +122,37 @@ export function WorkspaceHeader({
       event.preventDefault()
       event.stopPropagation()
       if (open) input.current?.focus()
-      else if (!event.repeat) show()
+      else if (!event.repeat) onOpenChange(true)
     }
     window.addEventListener("keydown", shortcut, true)
     return () => window.removeEventListener("keydown", shortcut, true)
-  }, [account, open])
+  }, [account, open, onOpenChange])
 
   return (
-    <header className="grid h-10 shrink-0 grid-cols-[2rem_minmax(0,1fr)_2rem] items-center gap-2 border-b border-border/60 px-2">
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-        aria-expanded={sidebarOpen}
-        onClick={onToggleSidebar}
+    <Dialog open={open && !!account} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        initialFocus={input}
+        finalFocus={() => !navigating.current}
+        className="top-[12dvh] translate-y-0 gap-0 overflow-hidden rounded-xl p-0 sm:max-w-[600px]"
       >
-        <Toggle />
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-7 w-full max-w-[440px] justify-self-center rounded-md px-2 font-normal text-muted-foreground"
-        aria-haspopup="dialog"
-        aria-keyshortcuts="Meta+K Control+K"
-        disabled={!account}
-        onClick={show}
-      >
-        <Search />
-        <span className="min-w-0 flex-1 truncate text-left">
-          Search Noema...
-        </span>
-        <Kbd className="hidden sm:inline-flex">{mac ? "⌘ K" : "Ctrl K"}</Kbd>
-      </Button>
-      <Dialog open={open && !!account} onOpenChange={setOpen}>
-        <DialogContent
-          showCloseButton={false}
-          initialFocus={input}
-          finalFocus={() => !navigating.current}
-          className="top-[12dvh] translate-y-0 gap-0 overflow-hidden rounded-xl p-0 sm:max-w-[600px]"
-        >
-          <DialogTitle className="sr-only">Search Noema</DialogTitle>
-          <DialogDescription className="sr-only">
-            Use the arrow keys to choose a result and Enter to open it.
-          </DialogDescription>
-          {open && account && (
-            <WorkspaceSearch
-              {...actions}
-              input={input}
-              recent={recent}
-              close={() => {
-                navigating.current = true
-                setOpen(false)
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-    </header>
+        <DialogTitle className="sr-only">Search Noema</DialogTitle>
+        <DialogDescription className="sr-only">
+          Use the arrow keys to choose a result and Enter to open it.
+        </DialogDescription>
+        {open && account && (
+          <WorkspaceSearch
+            {...actions}
+            input={input}
+            recent={recent}
+            close={() => {
+              navigating.current = true
+              onOpenChange(false)
+            }}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 

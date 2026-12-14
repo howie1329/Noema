@@ -6,7 +6,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
 import { sidebarSectionKey } from "./sidebar-section"
-import { WorkspaceHeader, type SearchHit } from "./workspace-header"
+import {
+  SearchTrigger,
+  WorkspaceSearchDialog,
+  type SearchHit,
+} from "./workspace-header"
 import { AppSidebar } from "@/components/shell/app-sidebar"
 import { ChatPanel } from "@/components/shell/chat-panel"
 import { MainArea } from "@/components/shell/main-area"
@@ -124,6 +128,7 @@ function WorkspaceShellBody({
     isLoading: projectsLoading,
   } = projectsData
 
+  const [searchOpen, setSearchOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [chatOpen, setChatOpen] = useState(false)
   const [focusedId, setFocusedId] = useState<string | null>(null)
@@ -1132,13 +1137,20 @@ function WorkspaceShellBody({
     setTarget(hit)
   }
 
+  const searchTrigger = (
+    <SearchTrigger
+      iconOnly={!sidebarOpen}
+      disabled={!account}
+      onClick={() => setSearchOpen(true)}
+    />
+  )
   return (
     <div className="shell-unified-window flex h-dvh w-full min-w-0 flex-col">
-      <WorkspaceHeader
+      <WorkspaceSearchDialog
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
         account={account}
         recent={recent}
-        sidebarOpen={sidebarOpen}
-        onToggleSidebar={toggleSidebar}
         onNewNote={createNote}
         onNewChat={() => createChat()}
         onNewFolder={() => {
@@ -1162,6 +1174,8 @@ function WorkspaceShellBody({
           >
             <aside className="h-full min-h-0">
               <AppSidebar
+                searchTrigger={searchTrigger}
+                onToggleSidebar={toggleSidebar}
                 key={account}
                 account={account ?? ""}
                 actions={{ pins, toggle }}
@@ -1202,6 +1216,8 @@ function WorkspaceShellBody({
         <ResizablePanel id="workspace" className="flex min-h-0 min-w-0">
           <section className="shell-pane-inset flex min-h-0 min-w-0 flex-1 flex-col">
             <MainArea
+              collapsedSearch={sidebarOpen ? null : searchTrigger}
+              onToggleSidebar={toggleSidebar}
               pin={
                 pinId && shortcuts
                   ? {

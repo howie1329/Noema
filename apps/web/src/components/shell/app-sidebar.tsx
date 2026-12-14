@@ -9,6 +9,7 @@ import {
   Loader2,
   MessageSquare,
   LogOut,
+  PanelLeftClose,
   Plus,
   Settings,
   Sparkles,
@@ -59,6 +60,8 @@ import type { Doc, Id } from "@convex/_generated/dataModel"
 import { WORKSPACE_NAME } from "@/lib/shell-fixtures"
 
 type AppSidebarProps = {
+  searchTrigger: React.ReactNode
+  onToggleSidebar: () => void
   account: string
   actions: PinActions
   recent: SearchHit[]
@@ -212,6 +215,8 @@ function Preview({ icon: Icon, label }: { icon: typeof Bot; label: string }) {
 }
 
 export function AppSidebar({
+  searchTrigger,
+  onToggleSidebar,
   account,
   actions,
   recent,
@@ -262,9 +267,18 @@ export function AppSidebar({
         collapsible="none"
         className="h-full w-full border-0 bg-transparent text-sm leading-tight"
       >
-        <SidebarHeader className="gap-3 px-2 pt-3 pb-0">
-          <div className="flex items-center gap-1">
-            <span className="min-w-0 flex-1 truncate px-2 text-[15px] leading-tight font-semibold">
+        <SidebarHeader className="gap-2 p-0">
+          <div className="flex h-[46px] shrink-0 items-center gap-1 border-b border-border/60 px-2">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Collapse sidebar"
+              aria-expanded={true}
+              onClick={onToggleSidebar}
+            >
+              <PanelLeftClose />
+            </Button>
+            <span className="min-w-0 flex-1 truncate text-[15px] leading-tight font-semibold">
               {WORKSPACE_NAME}
             </span>
             <DropdownMenu>
@@ -327,7 +341,8 @@ export function AppSidebar({
               </ShellDropdownMenuContent>
             </DropdownMenu>
           </div>
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1 px-2">
+            {searchTrigger}
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
