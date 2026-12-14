@@ -1,0 +1,171 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { setTimeout as delay } from "node:timers/promises"
+import { Window } from "happy-dom"
+
+test("full-screen suggestions prefill without sending and preserve keyboard submission", async () => {
+  const dom = new Window()
+  Object.assign(globalThis, { React: await import("react") })
+  for (const name of [
+    "window",
+    "document",
+    "HTMLElement",
+    "HTMLDivElement",
+    "MouseEvent",
+    "PointerEvent",
+    "Element",
+    "Node",
+    "NodeFilter",
+    "MutationObserver",
+    "ResizeObserver",
+    "HTMLInputElement",
+    "HTMLTextAreaElement",
+    "HTMLButtonElement",
+    "KeyboardEvent",
+    "Event",
+    "getComputedStyle",
+    "requestAnimationFrame",
+    "cancelAnimationFrame",
+    "localStorage",
+    "CSS",
+    "ShadowRoot",
+  ] as const) {
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      value: dom[name],
+    })
+  }
+  const { createRoot } = await import("react-dom/client")
+  const { ChatComposer } = await import("./chat-composer")
+  const { DEFAULT_CHAT_MODEL_ID } = await import("./constants")
+  const { useState, useRef } = await import("react")
+  const sent: string[] = []
+  function Harness({ surface }: { surface: "hero" | "thread" | "rail" }) {
+    const [input, setInput] = useState("")
+    return (
+      <ChatComposer
+        formRef={useRef<HTMLFormElement>(null)}
+        input={input}
+        busy={false}
+        surface={surface}
+        modelId={DEFAULT_CHAT_MODEL_ID}
+        onModelIdChange={() => {}}
+        onInputChange={setInput}
+        onSend={async (text) => {
+          sent.push(text)
+        }}
+      />
+    )
+  }
+  const host = document.body.appendChild(document.createElement("div"))
+  const root = createRoot(host)
+  try {
+    for (const [label, prompt] of [
+      ["Draft a note", "Help me draft a note about "],
+      ["Plan a project", "Help me plan a project for "],
+      ["Explore an idea", "Help me think through "],
+    ] as const) {
+      root.render(<Harness key={label} surface="hero" />)
+      await delay(40)
+      assert.ok(host.querySelector('[aria-label="Attach files"]'))
+      assert.ok(host.querySelector('[aria-label^="Model:"]'))
+      const button = Array.from(host.querySelectorAll("button")).find(
+        (b) => b.textContent === label,
+      )
+      assert.ok(button)
+      button.click()
+      await delay(20)
+      const field = host.querySelector("textarea")
+      assert.ok(field)
+      assert.equal(field.value, prompt)
+      assert.equal(document.activeElement === field, true)
+      assert.equal(host.textContent.includes(label), false)
+      assert.ok(host.querySelector('[aria-label="Attach files"]'))
+      assert.ok(host.querySelector('[aria-label^="Model:"]'))
+      const press = (shiftKey: boolean) =>
+        field.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            shiftKey,
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+      const count = sent.length
+      press(true)
+      assert.equal(sent.length, count)
+      press(false)
+      assert.equal(sent.length, count + 1)
+      assert.equal(sent.at(-1), prompt)
+    }
+    for (const surface of ["thread", "rail"] as const) {
+      root.render(<Harness key={surface} surface={surface} />)
+      await delay(30)
+      assert.equal(host.querySelector('[aria-label="Attach files"]'), null)
+      host.querySelector("textarea")?.focus()
+      await delay(20)
+      assert.ok(host.querySelector('[aria-label="Attach files"]'))
+      assert.equal(
+        host.querySelector("textarea")?.placeholder,
+        surface === "thread"
+          ? "Ask a follow-up…"
+          : "Chat, delegate, or search…",
+      )
+      assert.equal(host.textContent.includes("Draft a note"), false)
+    }
+  } finally {
+    root.unmount()
+    await dom.happyDOM.close()
+  }
+})
+
+test("chat Markdown renders structure and keeps untrusted markup inert", async () => {
+  Object.assign(globalThis, { React: await import("react") })
+  const { renderToStaticMarkup } = await import("react-dom/server")
+  const { ChatMarkdown } = await import("./chat-markdown")
+  const text = [
+    "## Plan",
+    "",
+    "- **Ship**",
+    "  - Test",
+    "",
+    "> Quote",
+    "",
+    "|A|B|",
+    "|---|---|",
+    "|1|2|",
+    "",
+    "Use `code`",
+    "",
+    "[unsafe](javascript:alert(1))",
+    "",
+    "<script>alert(1)</script>",
+  ].join("\n")
+  const html = renderToStaticMarkup(<ChatMarkdown text={text} />)
+  for (const tag of ["h3", "ul", "strong", "blockquote", "table", "code"])
+    assert.ok(html.includes("<" + tag + ">"), html)
+  assert.doesNotMatch(html, /<script|javascript:/)
+})
+
+test("full-screen answers show Markdown, Copy and Stop while rail answers retain plain text", async () => {
+  Object.assign(globalThis, { React: await import("react") })
+  const { renderToStaticMarkup } = await import("react-dom/server")
+  const { ChatMessage } = await import("./chat-message")
+  const message = {
+    id: "reply",
+    role: "assistant" as const,
+    parts: [{ type: "text" as const, text: "**Release**" }],
+  }
+  const thread = renderToStaticMarkup(
+    <ChatMessage message={message} showStop />,
+  )
+  assert.match(thread, /<strong>Release<\/strong>/)
+  assert.match(thread, /aria-label="Copy"/)
+  assert.match(thread, /aria-label="Stop"/)
+  assert.doesNotMatch(thread, /message-avatar/)
+  const rail = renderToStaticMarkup(
+    <ChatMessage message={message} surface="rail" />,
+  )
+  assert.match(rail, /\*\*Release\*\*/)
+  assert.doesNotMatch(rail, /chat-markdown|aria-label="Stop"/)
+})

@@ -9,11 +9,8 @@ import {
 } from "@workspace/ui/components/message-scroller"
 import { cn } from "@workspace/ui/lib/utils"
 
-import {
-  ChatMessage,
-  type ChatSurface,
-} from "@/components/chat/chat-message"
-import { CONTENT_COLUMN_CLASS } from "@/lib/content-layout"
+import { ChatMessage, type ChatSurface } from "@/components/chat/chat-message"
+import { Sparkles } from "lucide-react"
 
 export type ChatThreadProps = {
   messages: UIMessage[]
@@ -70,9 +67,7 @@ export function ChatThread({
   }
 
   const paddingClass =
-    surface === "rail"
-      ? "gap-3 px-2.5 py-3"
-      : cn("gap-5 pb-5 pt-7", CONTENT_COLUMN_CLASS)
+    surface === "rail" ? "gap-3 px-2.5 py-3" : "chat-column gap-7 pt-10 pb-7"
 
   return (
     <div className={cn("min-h-0 flex-1", className)}>
@@ -82,9 +77,18 @@ export function ChatThread({
             aria-busy={busy}
             className={cn(paddingClass, contentClassName)}
           >
-            {messages.map((message) => (
+            {messages.map((message, index) => (
               <MessageScrollerItem
                 key={message.id}
+                className={cn(
+                  surface === "thread" &&
+                    message.role === "user" && [
+                      index > 0 && "pt-2",
+                      busy &&
+                        index === messages.length - 1 &&
+                        "chat-new-message",
+                    ],
+                )}
                 messageId={message.id}
                 scrollAnchor={message.role === "user"}
               >
@@ -101,6 +105,28 @@ export function ChatThread({
                 />
               </MessageScrollerItem>
             ))}
+            {surface === "thread" &&
+              busy &&
+              messages.at(-1)?.role === "user" && (
+                <div
+                  role="status"
+                  className="flex items-center gap-2 text-[13px] font-medium"
+                >
+                  <Sparkles
+                    className="size-4 text-ai-accent motion-safe:animate-pulse"
+                    aria-hidden
+                  />
+                  Noema
+                  <span className="sr-only"> is responding</span>
+                  <button
+                    type="button"
+                    onClick={onStop}
+                    className="text-xs text-muted-foreground"
+                  >
+                    Stop
+                  </button>
+                </div>
+              )}
           </MessageScrollerContent>
         </MessageScrollerViewport>
         <MessageScrollerButton />

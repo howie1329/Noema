@@ -21,6 +21,7 @@ import {
 } from "@workspace/ui/components/trace"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { ChatMarkdown } from "./chat-markdown"
 import { HighlightedCodeBlock } from "@/components/chat/highlighted-code-block"
 import {
   NoteEditAppliedCard,
@@ -132,14 +133,10 @@ function AssistantTextPart({
   text: string
   surface: ChatSurface
 }) {
+  if (surface !== "rail") return <ChatMarkdown text={text} />
   const segments = splitTextWithFences(text)
-  const proseClass =
-    surface === "rail"
-      ? "text-xs leading-relaxed"
-      : "font-sans text-[0.9375rem] leading-[1.6]"
-
   return (
-    <div className={cn("flex min-w-0 flex-col gap-3", proseClass)}>
+    <div className="flex min-w-0 flex-col gap-3 text-xs leading-relaxed">
       {segments.map((segment, index) => {
         if (segment.kind === "code") {
           return (

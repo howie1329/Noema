@@ -1,4 +1,13 @@
-import { ArrowUp, ChevronDown, FileText, Plus, X } from "lucide-react"
+import {
+  AlignLeft,
+  ArrowUp,
+  ChevronDown,
+  FileText,
+  Lightbulb,
+  ListChecks,
+  Plus,
+  X,
+} from "lucide-react"
 import { useRef, useState, type FormEvent, type RefObject } from "react"
 
 import {
@@ -35,6 +44,24 @@ import {
   type ChatModelId,
 } from "@/components/chat/constants"
 import type { ChatSurface } from "@/components/chat/chat-message"
+
+const starters = [
+  {
+    icon: AlignLeft,
+    label: "Draft a note",
+    prompt: "Help me draft a note about ",
+  },
+  {
+    icon: ListChecks,
+    label: "Plan a project",
+    prompt: "Help me plan a project for ",
+  },
+  {
+    icon: Lightbulb,
+    label: "Explore an idea",
+    prompt: "Help me think through ",
+  },
+]
 
 type PendingAttachment = {
   id: string
@@ -97,7 +124,7 @@ export function ChatComposer({
   const [files, setFiles] = useState<PendingAttachment[]>([])
   const currentModelName = CHAT_MODEL_NAMES[modelId]
   const hasDraft = input.trim().length > 0
-  const expanded = focused || hasDraft || files.length > 0
+  const expanded = surface === "hero" || focused || hasDraft || files.length > 0
   const canSend = hasDraft && !busy
   const compact = surface === "rail"
 
@@ -119,10 +146,14 @@ export function ChatComposer({
         setFocused(false)
       }}
     >
-      {focused ? (
+      {compact && focused ? (
         <ChatSuggestionRow busy={busy} onSelect={onInputChange} />
       ) : null}
-      <form ref={formRef} onSubmit={onSubmit}>
+      <form
+        className={compact ? undefined : "chat-form"}
+        ref={formRef}
+        onSubmit={onSubmit}
+      >
         <input
           ref={fileInputRef}
           type="file"
@@ -144,12 +175,13 @@ export function ChatComposer({
           }}
         />
         <InputGroup
+          data-expanded={expanded}
           className={cn(
             "border-border/50 bg-card shadow-sm",
             "has-[[data-slot=input-group-control]:focus-visible]:border-border",
             "has-[[data-slot=input-group-control]:focus-visible]:ring-1",
             "has-[[data-slot=input-group-control]:focus-visible]:ring-ring/20",
-            expanded ? "rounded-xl!" : "rounded-full!",
+            compact && (expanded ? "rounded-xl!" : "rounded-full!"),
             compact && "text-xs",
           )}
         >
@@ -184,7 +216,11 @@ export function ChatComposer({
             rows={expanded ? undefined : 1}
             onChange={(event) => onInputChange(event.target.value)}
             placeholder={
-              compact ? "Chat, delegate, or search…" : "Ask Noema…"
+              compact
+                ? "Chat, delegate, or search…"
+                : surface === "hero"
+                  ? "Ask Noema…"
+                  : "Ask a follow-up…"
             }
             aria-label="Message"
             disabled={busy}
@@ -198,7 +234,7 @@ export function ChatComposer({
               expanded
                 ? {
                     fieldSizing: "content",
-                    minHeight: "2.5rem",
+                    minHeight: compact ? "2.5rem" : "66px",
                     maxHeight: compact ? "8rem" : "10rem",
                   }
                 : {
@@ -209,7 +245,11 @@ export function ChatComposer({
                   }
             }
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
+              if (
+                event.key === "Enter" &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing
+              ) {
                 event.preventDefault()
                 formRef.current?.requestSubmit()
               }
@@ -218,12 +258,14 @@ export function ChatComposer({
           {expanded ? (
             <InputGroupAddon
               align="block-end"
-              className={cn("gap-0.5 px-2.5 pt-0.5 pb-2.5", compact && "px-2 pb-2")}
+              className={
+                compact ? "gap-0.5 px-2 pt-0.5 pb-2" : "gap-1 px-3 pt-0 pb-3"
+              }
             >
               <InputGroupButton
                 type="button"
                 size="icon-sm"
-                variant="outline"
+                variant={compact ? "outline" : "ghost"}
                 className="rounded-full"
                 aria-label="Attach files"
                 disabled={busy}
@@ -236,9 +278,13 @@ export function ChatComposer({
                   render={
                     <InputGroupButton
                       size="sm"
-                      variant="outline"
+                      variant={compact ? "outline" : "ghost"}
                       aria-label={`Model: ${currentModelName}`}
-                      className="ml-auto"
+                      className={
+                        compact
+                          ? "ml-auto"
+                          : "text-[13px] font-normal text-muted-foreground"
+                      }
                       disabled={busy}
                     />
                   }
@@ -268,7 +314,7 @@ export function ChatComposer({
                 type="submit"
                 size="icon-sm"
                 variant="default"
-                className="rounded-full"
+                className={compact ? "rounded-full" : "ml-auto rounded-full"}
                 disabled={!canSend}
                 aria-label="Send"
               >
@@ -291,6 +337,27 @@ export function ChatComposer({
           )}
         </InputGroup>
       </form>
+      {surface === "hero" && !input && !files.length && (
+        <div className="flex flex-wrap gap-1">
+          {starters.map(({ icon: Icon, label, prompt }) => (
+            <Button
+              key={label}
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-[13px] font-normal text-muted-foreground"
+              disabled={busy}
+              onClick={() => {
+                onInputChange(prompt)
+                formRef.current?.querySelector("textarea")?.focus()
+              }}
+            >
+              <Icon aria-hidden />
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

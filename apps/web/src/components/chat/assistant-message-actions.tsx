@@ -38,8 +38,12 @@ export function AssistantMessageActions({
       <Button
         type="button"
         variant="ghost"
-        size={iconSize}
-        className="text-muted-foreground"
+        size={compact ? iconSize : "sm"}
+        className={cn(
+          "text-muted-foreground",
+          !compact &&
+            "-ml-2 text-xs transition-colors duration-[120ms] motion-reduce:transition-none",
+        )}
         disabled={!canCopy}
         aria-label={copied ? "Copied" : "Copy"}
         onClick={() => {
@@ -50,6 +54,7 @@ export function AssistantMessageActions({
         }}
       >
         {copied ? <Check /> : <Copy />}
+        {!compact && (copied ? "Copied" : "Copy")}
       </Button>
       {showStop ? (
         <Button

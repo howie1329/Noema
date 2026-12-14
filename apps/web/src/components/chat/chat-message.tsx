@@ -4,7 +4,6 @@ import { Sparkles } from "lucide-react"
 import { Bubble } from "@workspace/ui/components/bubble"
 import {
   Message,
-  MessageAvatar,
   MessageContent,
   MessageHeader,
 } from "@workspace/ui/components/message"
@@ -34,7 +33,13 @@ export function ChatMessage({
     return (
       <Message align="end">
         <MessageContent className={cn(surface === "rail" && "max-w-[95%]")}>
-          <Bubble align="end" variant="muted">
+          <Bubble
+            align="end"
+            variant="muted"
+            className={
+              surface === "thread" ? "chat-question max-w-[85%]" : undefined
+            }
+          >
             <MessagePartsRenderer
               parts={message.parts}
               role="user"
@@ -48,20 +53,31 @@ export function ChatMessage({
 
   return (
     <Message>
-      {surface !== "rail" ? (
-        <MessageAvatar className="size-7 bg-ai-subtle text-ai-accent">
-          <Sparkles className="size-3.5" aria-hidden />
-        </MessageAvatar>
-      ) : null}
       <MessageContent
         className={cn("gap-2", surface === "rail" && "max-w-[95%]")}
       >
         <MessageHeader
-          className={cn(surface === "rail" && "text-xs font-medium")}
+          className={
+            surface === "rail"
+              ? "text-xs font-medium"
+              : "gap-2 px-0 text-[13px] font-medium text-foreground"
+          }
         >
+          {surface !== "rail" && (
+            <Sparkles
+              aria-hidden
+              className={cn(
+                "size-4 text-ai-accent",
+                showStop && "motion-safe:animate-pulse",
+              )}
+            />
+          )}
           Noema
         </MessageHeader>
-        <Bubble variant="ghost">
+        <Bubble
+          variant="ghost"
+          className={surface === "thread" ? "w-full" : undefined}
+        >
           <MessagePartsRenderer
             parts={message.parts}
             role="assistant"

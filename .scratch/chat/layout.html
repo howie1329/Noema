@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>Noema • Full-screen chat studies</title>
+<style>
+FONTS
+*{box-sizing:border-box}body{margin:0;background:#201f1e;color:#f4f2ed;font:14px "Inter Variable",sans-serif;--dim:#aaa9a4;--line:#343331;--lav:#c3a9ff;--serif:"Source Serif 4 Variable",Georgia}
+button,textarea{font:inherit;color:inherit;background:none;border:0}button{cursor:pointer;padding:7px 10px;border-radius:7px}button:hover,button[aria-pressed=true]{color:white;background:#343331}svg{vertical-align:middle;flex:none}nav,header,aside,footer,.tag,.tips,.box,.who,.group,.row{display:flex;align-items:center;gap:9px}
+nav{background:#100f0f;padding:9px 16px;justify-content:center;flex-wrap:wrap;color:#bbb9b4;font-size:12px;gap:16px}.group{gap:2px}nav span{color:#998da9}main{display:grid;grid-template-columns:222px 1fr;grid-template-rows:46px 1fr;height:calc(100dvh - 48px);min-height:610px}
+aside,header{background:#161615}aside{grid-row:1/3;flex-direction:column;align-items:stretch;border-right:1px solid #2c2b29;gap:2px}
+.row{padding:8px 10px;margin:0 9px;border-radius:8px;gap:10px}.brand{height:46px;border-bottom:1px solid #2c2b29;margin:0 0 7px;border-radius:0;padding:0 15px;font-size:15px}
+.end{margin-left:auto}.dim,aside svg,header svg,.who,.tips,footer{color:var(--dim)}.active{background:#2e2d2b}.small{font-size:12px}.section{margin-top:17px;color:var(--dim);font-size:12px}.ai,.who svg{color:var(--lav)}.account{margin-top:auto;padding-bottom:18px}header{font-size:12px;color:#afaea8;border-bottom:1px solid #2c2b29;padding:0 16px;gap:16px}.tab{border-bottom:2px solid white;padding:8px 12px;color:white}
+section{display:flex;flex-direction:column;overflow:auto;min-width:0}
+article,footer{width:min(680px,calc(100% - 44px));margin-inline:auto}article{padding:40px 0 32px}section.empty article{margin:auto;padding:0 0 9vh}
+h1{font:500 clamp(29px,3vw,36px)/1.2 var(--serif);letter-spacing:-.03em;margin:0 0 23px}h1 svg{margin-right:12px;color:var(--lav);vertical-align:baseline}
+.box{background:#292826;border:1px solid #42403d;min-height:60px;padding:12px 13px 12px 18px;border-radius:18px;width:100%;box-shadow:0 4px 15px #0001;align-items:flex-end}.box:focus-within{border-color:#87779f}textarea{flex:1;min-width:0;outline:none;resize:none;line-height:24px;padding:5px 0;font-size:16px;field-sizing:content;max-height:140px}textarea::placeholder{color:#aaa7a0}.send{width:34px;height:34px;border-radius:50%;background:#eeede9;color:#191817;display:grid;place-items:center;padding:0}.send:disabled{opacity:.42;cursor:default}.send:enabled:hover{background:var(--lav);color:#161615}
+.tips{flex-wrap:wrap;margin-top:13px;gap:4px;font-size:13px}.tips button svg{margin-right:7px}
+.question{margin-left:auto;padding:11px 16px;width:fit-content;max-width:85%;border-radius:19px;background:#302f2d;line-height:1.55;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}.who{font-size:13px;margin:28px 0 12px;color:#ddd9d2}.tag{color:#aaa9a4;font-size:12px}
+.answer{font-size:16px;color:#dfddd8;line-height:1.62}.answer p{margin:0 0 14px}.answer b{color:#f5f3ef;font-weight:600}.answer ul{padding-left:21px;margin:6px 0 15px}li{margin:4px 0}li::marker{color:#96938e}.copy{color:var(--dim);font-size:12px;margin-left:-9px}.copy svg{margin-right:6px}
+footer{margin-top:auto;padding:12px 0 22px;position:sticky;bottom:0;background:#201f1e;flex-direction:column;align-items:start}
+.b article,.b footer{max-width:640px}.b .question{background:none;font:500 29px/1.25 var(--serif);letter-spacing:-.02em;margin:0;padding:0;max-width:100%}.b .answer{font:17px/27px var(--serif)}.b .who{padding-top:18px;border-top:1px solid var(--line)}.b .tips{align-items:stretch;flex-direction:column;margin-top:24px}.b .tips button{text-align:left;border-bottom:1px solid var(--line);border-radius:0;padding:12px 0}.b .box{background:transparent;border:0;border-bottom:1px solid #56534e;box-shadow:none;border-radius:0;padding-inline:0}.b h1{font-size:40px}
+@media(max-width:940px){aside{display:none}main{grid-template-columns:1fr}}@media(max-width:630px){header>*:not(.tab,.end){display:none}nav{gap:3px}main{height:calc(100dvh - 80px)}.tips{gap:0}.tips button{padding:7px}.who{flex-wrap:wrap}nav span{display:none}}
+</style>
+<nav><span>NOEMA &nbsp; / &nbsp; CHAT STUDIES</span><div class=group><button data-v=a>A · Conversation</button><button data-v=b>B · Notebook</button></div><div class=group><button data-s=0>New chat</button><button data-s=1>Note chat</button><button data-s=2>Conversation</button></div></nav>
+<main><aside><div class="row brand">#PanelLeft <b>Noema</b><span class=end>＋ New</span></div><div class="row active dim">#Search Search <span class="end small">⌘ K</span></div><div class=row><span class=ai>#Sparkles</span> Ask Noema</div><div class="row dim">#Inbox Inbox <span class="end small">Soon</span></div><div class="row section">#ChevronDown Recent</div><div class="row active">#MessageSquare <span id=recent></span></div><div class=row>#FileText Slate Plan</div><div class="row section">#ChevronRight Workspace <span class=end>＋</span></div><div class="row account">ⓗ &nbsp; howie1329 <span class=end>#ChevronDown</span></div></aside>
+<header>#ChevronLeft #ChevronRight <span>Slate Plan</span><span class=tab></span><span class=end></span><span class=ai>#Sparkles</span>#Pin #Ellipsis</header>
+<section></section></main>
+<script>
+let mode='a',state=0
+const pane=document.querySelector('section'),q=s=>document.querySelector(s)
+const box='<div class="box"><textarea rows="1" aria-label="Message"></textarea><button class="send" title="Preview sample response" disabled>#ArrowUp</button></div>'
+const answer=`<div class=who>#Sparkles Noema <span class=tag> · #FileText Slate Plan</span></div><div class=answer><p>Slate 1.2 is aiming for a <b>mid-December release</b>. After the feature freeze, only critical fixes go in. The team will ship an unsigned macOS build first and update the docs afterward.</p><b>Release sequence</b><ul><li>Freeze features and run the test suite.</li><li>Tag the release and run the automated build.</li><li>Publish the build and announce the release.</li></ul><b>Still undecided</b><p>Should Slate offer a Homebrew cask? Should the changelog link directly to GitHub releases?</p></div><button class=copy>#Copy Copy</button>`
+function render(){
+document.body.className=mode
+document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===mode||Number(b.dataset.s)===state))
+q('.tab').innerHTML=(state===2?'Slate 1.2 launch summary':'New chat')+' &nbsp; ×'
+q('#recent').textContent=state===2?'Slate 1.2 launch…':'New chat'
+q('header .end').textContent=state?'‹  Back to note':''
+pane.className=state===2?'':'empty'
+const tips=state?['Summarize','Find open questions','List next steps']:['Draft a note','Plan a project','Explore an idea']
+pane.innerHTML=state===2?`<article><div class=question>Summarize the launch plan.</div>${answer}</article><footer>${box}</footer>`:`<article><h1>#Sparkles ${state?'Ask about Slate Plan':mode==='a'?'What are you working on?':'Start a conversation'}</h1>${box}<div class=tips>${tips.map((t,i)=>'<button>'+['#AlignLeft','#ListChecks','#Lightbulb'][i]+t+'</button>').join('')}</div></article>`
+const input=q('textarea')
+input.placeholder=state===2?'Ask a follow-up…':state?'Ask a question about this note…':'Ask Noema…'
+input.oninput=()=>q('.send').disabled=!input.value.trim()
+document.querySelectorAll('.tips button').forEach((b,i)=>b.onclick=()=>{input.value=(state?['Summarize this note.','What questions are still open?','List the next steps in this note.']:['Help me draft a note about ','Help me plan a project for ','Help me think through '])[i];input.oninput();input.focus()})
+if(q('.copy'))q('.copy').onclick=async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(q('.answer').innerText);b.textContent='Copied'}catch{b.textContent='Select text to copy'}}
+q('.send').onclick=()=>{const msg=input.value;pane.innerHTML='<article><div class=question></div><div class=who>#Sparkles Noema</div><p class=dim>Preview only. Your message stayed on this device.</p><button id=back>← Return to mockup</button></article>';q('.question').textContent=msg;q('#back').onclick=render}
+input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();q('.send').click()}}
+pane.scrollTop=0
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.v)mode=b.dataset.v;else state=Number(b.dataset.s);render()})
+render()
+</script></html>
