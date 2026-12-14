@@ -8,8 +8,9 @@ The [product brief](PRODUCT_BRIEF.md) defines the experience. This checklist tra
 
 1. Make every loose item reachable, support long notes and verify hybrid search against real workspace data.
 2. Add chat embeddings, universal mentions and AI retrieval across the workspace.
-3. Let someone turn a conversation into a note, download it as Markdown and reuse files from the Vault.
-4. Add web search, Plan mode and interactive questions, then build out sourced research.
+3. Ship a read-only Model Context Protocol (MCP) server so people can use their latest Noema plans directly in Codex and Cursor.
+4. Let someone turn a conversation into a note, download it as Markdown and reuse files from the Vault.
+5. Add web search, Plan mode and interactive questions, then build out sourced research.
 
 Phases group related work and can overlap. The first end-to-end goal is to reference existing work in a new chat, make decisions together and leave with an editable, portable plan.
 
@@ -67,6 +68,14 @@ Phases group related work and can overlap. The first end-to-end goal is to refer
 - [ ] Cite workspace sources with links back to the originals
 - [ ] Suggest related notes, conversations and connections between items
 
+### MCP server — read-only access
+
+- [ ] Let people authorize each app for selected folders or notes and revoke access at any time
+- [ ] Support scoped hybrid search, folder browsing, folder instructions and full Markdown note retrieval
+- [ ] Require separate permission to search and read conversation history
+- [ ] Verify that searches, snippets and direct reads respect scope changes, moves and revocation
+- [ ] Test in Codex and Cursor by finding a project plan, editing it in Noema and reading the latest version without exporting it
+
 ## 3. Thinking and discovery
 
 - [x] Standard chat
@@ -94,6 +103,12 @@ Phases group related work and can overlap. The first end-to-end goal is to refer
 - [ ] Route inline requests to the appropriate action, including requests that leave the writing intact
 - [ ] Download an individual Markdown note
 
+### MCP server — authorized edits
+
+- [ ] Let people grant a connected app permission to create, append to and update notes in a chosen scope
+- [ ] Reject stale edits so an app updating a roadmap cannot overwrite newer work
+- [ ] Attribute edits to the connected app in version history and support restoration
+
 ## 5. Intelligent organization
 
 - [ ] Open Inbox as a popover with persistent items people can cycle through and dismiss
@@ -113,7 +128,7 @@ Phases group related work and can overlap. The first end-to-end goal is to refer
 - [ ] Show, complete and dismiss upcoming reminders in Inbox
 - [ ] Support dictation
 
-## 7. Handoff and portability
+## 7. Handoff and interoperability
 
 Single-note Markdown download is tracked in phase 4.
 
@@ -123,6 +138,9 @@ Single-note Markdown download is tracked in phase 4.
 - [ ] Connect GitHub through Composio and select a repository and path
 - [ ] Create and update repository documents on request
 - [ ] Support additional export destinations
+- [ ] Manage connected apps, permissions and recent activity together in settings
+- [ ] Extend MCP access to Vault files under a separate permission
+- [ ] Support authorized folder creation, item moves and note property updates through MCP
 
 ## 8. Memory, skills and agents
 
@@ -135,6 +153,8 @@ Single-note Markdown download is tracked in phase 4.
 - [ ] Collect feedback on agent actions
 - [ ] Connect Gmail, Slack, calendars and other external sources
 - [ ] Compare GitHub repository progress with workspace plans
+- [ ] Let Noema act as an MCP client to use approved tools from external servers
+- [ ] Offer separately authorized access to memory and saved skills through Noema’s MCP server
 - [ ] Explore isolated computer environments for agents
 
 ## 9. Platform expansion
