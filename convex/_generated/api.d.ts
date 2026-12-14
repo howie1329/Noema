@@ -10,6 +10,7 @@
 
 import type * as aiEdits from "../aiEdits.js";
 import type * as chats from "../chats.js";
+import type * as embedQuery from "../embedQuery.js";
 import type * as embeddings from "../embeddings.js";
 import type * as generateEmbedding from "../generateEmbedding.js";
 import type * as health from "../health.js";
@@ -17,10 +18,12 @@ import type * as lib_apply_note_span from "../lib/apply_note_span.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_embedding_config from "../lib/embedding_config.js";
 import type * as lib_embedding_jobs from "../lib/embedding_jobs.js";
+import type * as lib_embedding_provider from "../lib/embedding_provider.js";
 import type * as lib_note_properties from "../lib/note_properties.js";
 import type * as lib_note_versions from "../lib/note_versions.js";
 import type * as lib_note_writes from "../lib/note_writes.js";
 import type * as lib_project_assign from "../lib/project_assign.js";
+import type * as lib_search_revision from "../lib/search_revision.js";
 import type * as lib_sidebar_order from "../lib/sidebar_order.js";
 import type * as lib_sync_note_project_chats from "../lib/sync_note_project_chats.js";
 import type * as messages from "../messages.js";
@@ -41,6 +44,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   aiEdits: typeof aiEdits;
   chats: typeof chats;
+  embedQuery: typeof embedQuery;
   embeddings: typeof embeddings;
   generateEmbedding: typeof generateEmbedding;
   health: typeof health;
@@ -48,10 +52,12 @@ declare const fullApi: ApiFromModules<{
   "lib/auth": typeof lib_auth;
   "lib/embedding_config": typeof lib_embedding_config;
   "lib/embedding_jobs": typeof lib_embedding_jobs;
+  "lib/embedding_provider": typeof lib_embedding_provider;
   "lib/note_properties": typeof lib_note_properties;
   "lib/note_versions": typeof lib_note_versions;
   "lib/note_writes": typeof lib_note_writes;
   "lib/project_assign": typeof lib_project_assign;
+  "lib/search_revision": typeof lib_search_revision;
   "lib/sidebar_order": typeof lib_sidebar_order;
   "lib/sync_note_project_chats": typeof lib_sync_note_project_chats;
   messages: typeof messages;

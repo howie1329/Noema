@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
-import { useConvex } from "convex/react"
-import type { FunctionReturnType } from "convex/server"
+import { useQuery } from "convex/react"
+import { useHybridSearch } from "../../hooks/use-hybrid-search"
+import { createSearchCache, type SearchHit } from "../../lib/hybrid-search"
 import { api } from "@convex/_generated/api"
 import {
   FilePlus,
@@ -29,7 +30,7 @@ import { Empty } from "@workspace/ui/components/empty"
 import { Kbd } from "@workspace/ui/components/kbd"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
-export type SearchHit = FunctionReturnType<typeof api.search.workspace>[number]
+export type { SearchHit }
 const icons = { note: FileText, folder: Folder, chat: MessageSquare }
 
 type Props = {
@@ -99,6 +100,15 @@ export function WorkspaceSearchDialog({
 }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const navigating = useRef(false)
+  const revision = useQuery(api.search.revision, account ? {} : "skip")
+  const cache = useRef(createSearchCache())
+  useEffect(() => {
+    const current = cache.current
+    return () => current.clear()
+  }, [account, revision])
+  useEffect(() => {
+    if (!open) cache.current.cancelPending()
+  }, [open])
 
   useEffect(() => {
     if (open) navigating.current = false
@@ -142,6 +152,9 @@ export function WorkspaceSearchDialog({
         </DialogDescription>
         {open && account && (
           <WorkspaceSearch
+            key={account}
+            cache={cache}
+            revision={revision}
             {...actions}
             input={input}
             recent={recent}
@@ -157,6 +170,8 @@ export function WorkspaceSearchDialog({
 }
 
 function WorkspaceSearch({
+  cache,
+  revision,
   input,
   recent,
   close,
@@ -165,34 +180,23 @@ function WorkspaceSearch({
   onNewChat,
   onNewFolder,
 }: Pick<Props, "onSelect" | "onNewNote" | "onNewChat" | "onNewFolder"> & {
+  cache: React.RefObject<ReturnType<typeof createSearchCache>>
+  revision: number | undefined
   input: React.RefObject<HTMLInputElement | null>
   recent: SearchHit[]
   close: () => void
 }) {
-  const client = useConvex()
   const [value, setValue] = useState("")
-  const [retry, setRetry] = useState(0)
-  const [matches, setResults] = useState<SearchHit[] | "error" | null>(null)
+  const [selected, setSelected] = useState("")
+  const manual = useRef(false)
   const term = value.trim()
-  const results = term ? matches : recent
-
-  useEffect(() => {
-    if (!term) return
-    let cancelled = false
-    setResults(null)
-    const timer = window.setTimeout(async () => {
-      try {
-        const hits = await client.query(api.search.workspace, { text: term })
-        if (!cancelled) setResults(hits)
-      } catch {
-        if (!cancelled) setResults("error")
-      }
-    }, 150)
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [client, term, retry])
+  const search = useHybridSearch(term, revision, cache, selected)
+  const results = term ? search.results : recent
+  const active = search.error
+    ? "retry"
+    : results.some((hit) => hit.id === selected)
+      ? selected
+      : (results[0]?.id ?? "")
 
   function run(action: () => void) {
     close()
@@ -200,22 +204,46 @@ function WorkspaceSearch({
   }
 
   return (
-    <Command label="Search Noema" shouldFilter={false} className="rounded-xl">
+    <Command
+      value={term ? active : undefined}
+      onKeyDownCapture={(event) => {
+        if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key))
+          manual.current = true
+      }}
+      onPointerMoveCapture={() => {
+        manual.current = true
+      }}
+      onValueChange={(id) => {
+        if (term && manual.current) setSelected(id)
+      }}
+      label="Search Noema"
+      shouldFilter={false}
+      className="rounded-xl"
+    >
       <CommandInput
         ref={input}
         value={value}
-        onValueChange={setValue}
+        onValueChange={(text) => {
+          manual.current = false
+          setSelected("")
+          setValue(text)
+        }}
         maxLength={160}
         placeholder="Search notes, chats, and folders..."
       />
+      <span role="status" className="sr-only">
+        {term && !search.pending && !search.error
+          ? results.length + " results"
+          : ""}
+      </span>
       <CommandList className="max-h-[min(60dvh,420px)]">
-        {results === null ? (
+        {search.isLoading ? (
           <div role="status" aria-label="Searching" className="p-3">
             <Skeleton className="h-5 w-2/3" />
           </div>
-        ) : results === "error" ? (
+        ) : search.error ? (
           <CommandGroup>
-            <CommandItem onSelect={() => setRetry((n) => n + 1)}>
+            <CommandItem onSelect={search.retry} value="retry">
               Search failed. Try again
             </CommandItem>
           </CommandGroup>
@@ -252,7 +280,7 @@ function WorkspaceSearch({
         ) : term ? (
           <Empty role="status">No matching notes, chats, or folders</Empty>
         ) : null}
-        {!term && results !== null && (
+        {!term && (
           <CommandGroup heading="Actions">
             <CommandItem onSelect={() => run(onNewNote)}>
               <FilePlus />

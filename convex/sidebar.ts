@@ -1,3 +1,4 @@
+import { invalidateSearch } from "./lib/search_revision"
 import { v } from "convex/values"
 
 import type { Doc, Id } from "./_generated/dataModel"
@@ -131,6 +132,7 @@ export const move = mutation({
         ),
       )
       if (projectChanged) {
+        await invalidateSearch(ctx,user._id)
         await syncChatsProjectForNote(
           ctx,
           existing._id,

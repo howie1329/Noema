@@ -27,6 +27,15 @@ const messageStatus = v.union(
 )
 
 export default defineSchema({
+  searchRevisions: defineTable({
+    userId: v.id("users"),
+    revision: v.number(),
+  }).index("by_userId", ["userId"]),
+  searchBuckets: defineTable({
+    userId: v.id("users"),
+    tokens: v.number(),
+    updatedAt: v.number(),
+  }).index("by_userId", ["userId"]),
   users: defineTable({
     tokenIdentifier: v.string(),
     clerkId: v.string(),

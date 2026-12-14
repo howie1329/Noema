@@ -40,9 +40,24 @@ test("workspace shortcut, recent actions, dismissal and result selection", async
   const { WorkspaceSearchDialog, SearchTrigger } =
     await import("./workspace-header")
   const client = new ConvexReactClient("https://example.convex.cloud")
+  let semanticCalls = 0
   Object.assign(client, {
+    watchQuery: () => ({
+      localQueryResult: () => 0,
+      onUpdate: () => () => {},
+      journal: () => undefined,
+    }),
+    action: async () => {
+      semanticCalls++
+      return [{ id: "third", kind: "note", title: "Snow" }]
+    },
     query: async (_: unknown, { text }: { text: string }) =>
-      text ? [{ id: "note", kind: "note", title: "Winter" }] : [],
+      text
+        ? [
+            { id: "note", kind: "note", title: "Winter" },
+            { id: "second", kind: "chat", title: "Wind" },
+          ]
+        : [],
   })
   const host = document.body.appendChild(document.createElement("div"))
   const draft = document.body.appendChild(document.createElement("textarea"))
@@ -66,7 +81,13 @@ test("workspace shortcut, recent actions, dismissal and result selection", async
       title: "Saved work",
     }
     const { useState } = await import("react")
-    function Harness({ iconOnly }: { iconOnly: boolean }) {
+    function Harness({
+      iconOnly,
+      account = "test",
+    }: {
+      iconOnly: boolean
+      account?: string | null
+    }) {
       const [open, setOpen] = useState(false)
       return (
         <ConvexProvider client={client}>
@@ -78,7 +99,7 @@ test("workspace shortcut, recent actions, dismissal and result selection", async
           <WorkspaceSearchDialog
             open={open}
             onOpenChange={setOpen}
-            account="test"
+            account={account}
             recent={[item]}
             onNewChat={noop}
             onNewFolder={noop}
@@ -141,9 +162,39 @@ test("workspace shortcut, recent actions, dismissal and result selection", async
     input.dispatchEvent(new Event("input", { bubbles: true }))
     await delay(240)
     assert.match(document.body.textContent, /Winter/)
+    press("ArrowDown")
+    await delay(240)
+    assert.match(document.body.textContent, /Snow/)
+    assert.match(
+      document.querySelector('[aria-selected="true"]')?.textContent ?? "",
+      /Wind/,
+    )
     press("Enter")
     await delay(20)
-    assert.equal(selected, "note")
+    assert.equal(selected, "second")
+
+    async function repeatSearch() {
+      await delay(150)
+      press("k", { metaKey: true })
+      await delay(100)
+      const field = document.querySelector("input")
+      assert.ok(field)
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(field, "win")
+      field.dispatchEvent(new Event("input", { bubbles: true }))
+      await delay(480)
+      assert.match(document.body.textContent, /Snow/)
+      press("Escape")
+    }
+    await repeatSearch()
+    assert.equal(semanticCalls, 1)
+    root.render(<Harness iconOnly account={null} />)
+    await delay(100)
+    root.render(<Harness iconOnly account="another" />)
+    await repeatSearch()
+    assert.equal(semanticCalls, 2)
 
     const { SidebarSection } = await import("./sidebar-section")
     const { ShortcutRows } = await import("./sidebar-shortcuts")

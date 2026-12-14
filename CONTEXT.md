@@ -38,6 +38,12 @@ A representation of a note’s meaning derived from its document title and note 
 **Related notes**:
 Notes whose meaning is similar to the current note, regardless of whether they share words or belong to the same folder.
 
+**Hybrid search**:
+A workspace search that combines matches on written words with matches on meaning.
+
+**Semantic match**:
+A result whose meaning is relevant to a search query, even when the wording differs.
+
 **Note editor**:
 The in-app surface where a person reads and changes a note’s document title and note body.
 _Avoid_: Viewer, textarea, document pane

@@ -1,3 +1,4 @@
+import { invalidateSearch } from "./lib/search_revision"
 import { paginationOptsValidator, paginationResultValidator } from "convex/server"
 import { v } from "convex/values"
 
@@ -189,6 +190,7 @@ export const update = mutation({
     if (args.archived !== undefined) {
       next.archived = args.archived
     }
+    if (next.name !== existing.name) await invalidateSearch(ctx,user._id)
     await ctx.db.replace(args.projectId, next)
     return null
   },

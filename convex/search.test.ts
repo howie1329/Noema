@@ -1,7 +1,8 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test"
-import { expect, it } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
 import { api, internal } from "./_generated/api"
+import { DIMENSIONS, MODEL, VERSION } from "./lib/embedding_config"
 import schema from "./schema"
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"])
@@ -179,4 +180,156 @@ it("finds older items outside the shell pages and caps broad results", async () 
   expect(
     await user.query(api.search.workspace, { text: "recent" }),
   ).toHaveLength(20)
+})
+
+const axis = (n: number) =>
+  Array.from({ length: DIMENSIONS }, (_, i) => Number(i === n))
+function mockEmbedding(vector = axis(0)) {
+  vi.stubEnv("OPENROUTER_API_KEY", "test")
+  const fetcher = vi.fn(async (_url: string, _options: RequestInit) =>
+    Response.json({
+      object: "list",
+      model: MODEL,
+      data: [{ object: "embedding", index: 0, embedding: vector }],
+    }),
+  )
+  vi.stubGlobal("fetch", fetcher)
+  return fetcher
+}
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+
+it("limits semantic candidates by similarity, owner, current model, status and note ownership", async () => {
+  const { t, user, userId, noteId } = await setup()
+  const fetcher = mockEmbedding()
+  const ids = await t.run(async (ctx) => {
+    const other = await ctx.db.insert("users", {
+      tokenIdentifier: "x",
+      clerkId: "x",
+    })
+    const foreign = await ctx.db.insert("notes", {
+      userId: other,
+      title: "Private",
+      body: "",
+      updatedAt: 0,
+    })
+    const row = {
+      noteId,
+      userId,
+      model: MODEL,
+      version: VERSION,
+      status: "ready" as const,
+      embedding: axis(0),
+      attempts: 1,
+      updatedAt: 1,
+    }
+    const valid = await ctx.db.insert("noteEmbeddings", row)
+    await ctx.db.insert("noteEmbeddings", { ...row, embedding: axis(1) })
+    await ctx.db.insert("noteEmbeddings", { ...row, noteId: foreign })
+    await ctx.db.insert("noteEmbeddings", {
+      ...row,
+      userId: other,
+      noteId: foreign,
+    })
+    await ctx.db.insert("noteEmbeddings", { ...row, version: 0 })
+    await ctx.db.insert("noteEmbeddings", { ...row, model: "obsolete" })
+    await ctx.db.insert("noteEmbeddings", { ...row, status: "failed" })
+    await ctx.db.insert("noteEmbeddings", { ...row, status: "pending" })
+    return [valid]
+  })
+  const results = await user.action(api.search.semantic, {
+    text: "  Snow   season ",
+  })
+  expect(results).toEqual([
+    {
+      kind: "note",
+      id: noteId,
+      title: "Plan",
+      folder: "Archive",
+      excerpt: "Plan for winter",
+    },
+  ])
+  expect(JSON.parse(String(fetcher.mock.calls[0]![1].body))).toMatchObject({
+    model: MODEL,
+    input: ["Snow season"],
+  })
+  await t.run((ctx) => ctx.db.delete(noteId))
+  expect(await user.query(internal.search.hydrate, { ids })).toEqual([])
+})
+
+it("does not embed unauthenticated, short or oversized queries", async () => {
+  const { user, t } = await setup()
+  const fetcher = mockEmbedding()
+  expect(await t.action(api.search.semantic, { text: "Price" })).toBeNull()
+  for (const text of ["", "  ", " a ", "ab"])
+    expect(await user.action(api.search.semantic, { text })).toEqual([])
+  expect(
+    await user.action(api.search.semantic, { text: "a".repeat(161) }),
+  ).toBeNull()
+  expect(fetcher).not.toHaveBeenCalled()
+})
+
+it("isolates provider errors, timeouts and malformed vectors from keyword search", async () => {
+  const { user } = await setup()
+  const fetcher = mockEmbedding([1])
+  fetcher
+    .mockRejectedValueOnce(new DOMException("timeout", "TimeoutError"))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+  for (let i = 0; i < 3; i++)
+    expect(
+      await user.action(api.search.semantic, { text: "winter" }),
+    ).toBeNull()
+  expect(fetcher).toHaveBeenCalledTimes(3)
+  expect(
+    await user.query(api.search.workspace, { text: "winter" }),
+  ).toHaveLength(1)
+})
+
+it("refills one reservation per two seconds and stores only accounting data", async () => {
+  vi.useFakeTimers()
+  const { user, t, userId } = await setup()
+  for (let i = 0; i < 10; i++)
+    expect(await user.mutation(internal.search.reserve, {})).toBe(userId)
+  expect(await user.mutation(internal.search.reserve, {})).toBeNull()
+  vi.advanceTimersByTime(2000)
+  expect(await user.mutation(internal.search.reserve, {})).toBe(userId)
+  const row = await t.run((ctx) => ctx.db.query("searchBuckets").unique())
+  expect(Object.keys(row!).sort()).toEqual([
+    "_creationTime",
+    "_id",
+    "tokens",
+    "updatedAt",
+    "userId",
+  ])
+})
+
+it("refreshes revisions for note changes, moves, folder titles and embedding completion", async () => {
+  vi.useFakeTimers()
+  const { user, t, projectId } = await setup()
+  const revision = () => user.query(api.search.revision, {})
+  expect(await revision()).toBe(0)
+  const noteId = await user.mutation(api.notes.create, { title: "Hello" })
+  await user.mutation(api.notes.update, {
+    noteId,
+    title: "Hello",
+    tags: ["new"],
+  })
+  expect(await revision()).toBe(1)
+  await user.mutation(api.projects.update, { projectId, archived: false })
+  await user.mutation(api.notes.update, { noteId, projectId })
+  await user.mutation(api.projects.update, { projectId, name: "New name" })
+  await user.mutation(api.notes.update, { noteId, body: "Changed" })
+  expect(await revision()).toBe(4)
+  const row = await t.run((ctx) => ctx.db.query("noteEmbeddings").unique())
+  await t.mutation(internal.embeddings.finish, {
+    id: row!._id,
+    attempt: 1,
+    result: { embedding: axis(0), contentHash: "hash" },
+  })
+  expect(await revision()).toBe(5)
+  await user.mutation(api.notes.remove, { noteId })
+  expect(await revision()).toBe(6)
 })

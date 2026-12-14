@@ -1,13 +1,12 @@
 "use node"
 
 import { createHash } from "node:crypto"
-import { createOpenRouter } from "@openrouter/ai-sdk-provider"
-import { APICallError, embedMany } from "ai"
+import { EmbeddingError, request } from "./lib/embedding_provider"
 import { v } from "convex/values"
 import { Tiktoken } from "js-tiktoken/lite"
 import cl100k from "js-tiktoken/ranks/cl100k_base"
 import { internal } from "./_generated/api"
-import { env, internalAction } from "./_generated/server"
+import { internalAction } from "./_generated/server"
 import {
   MODEL,
   VERSION,
@@ -41,69 +40,6 @@ export function splitInput(input: string) {
     start = end
   }
   return sections
-}
-
-class EmbeddingError extends Error {
-  constructor(
-    category: string,
-    readonly transient = false,
-    readonly retryAfter = 0,
-  ) {
-    super(category)
-  }
-}
-
-async function request(input: string[]) {
-  if (!env.OPENROUTER_API_KEY) throw new EmbeddingError("missing_key")
-  const openRouter = createOpenRouter({
-    apiKey: env.OPENROUTER_API_KEY,
-  })
-  let result
-  try {
-    result = await embedMany({
-      model: openRouter.textEmbeddingModel(MODEL),
-      values: input,
-      maxRetries: 0,
-      abortSignal: AbortSignal.timeout(30_000),
-    })
-  } catch (error) {
-    if (!APICallError.isInstance(error) || !error.statusCode)
-      throw new EmbeddingError("network_or_timeout", true)
-    const status = error.statusCode
-    if (status < 400) throw new EmbeddingError("invalid_response")
-    const header = error.responseHeaders?.["retry-after"] ?? ""
-    const delay = Number(header) * 1000 || Date.parse(header) - Date.now()
-    throw new EmbeddingError(
-      "http_" + status,
-      status === 408 || status === 429 || status >= 500,
-      Number.isFinite(delay) ? Math.max(0, delay) : 0,
-    )
-  }
-  // Use OpenRouter’s response indices to pair vectors with section weights.
-  const body = result.responses?.[0]?.body as
-    { data?: { index: number }[] } | undefined
-  const data = body?.data
-  if (!Array.isArray(data) || data.length !== input.length)
-    throw new EmbeddingError("invalid_response")
-  const vectors: number[][] = []
-  for (const [position, item] of data.entries()) {
-    const index = item?.index
-    const vector = result.embeddings[position]
-    if (
-      !Number.isInteger(index) ||
-      index < 0 ||
-      index >= input.length ||
-      vectors[index] ||
-      !Array.isArray(vector) ||
-      vector.length !== DIMENSIONS ||
-      !vector.every(Number.isFinite) ||
-      !vector.some(Boolean)
-    ) {
-      throw new EmbeddingError("invalid_vector")
-    }
-    vectors[index] = vector
-  }
-  return vectors
 }
 
 async function embed(

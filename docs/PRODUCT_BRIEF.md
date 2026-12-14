@@ -46,6 +46,12 @@ After 30 seconds without a change to the document title or Markdown body, Noema 
 
 Review disclosure and user controls for this automatic external processing before public launch. See [the architecture decision](adr/0003-note-embeddings.md).
 
+### Hybrid search
+
+Global search matches words in notes, chats, messages and folder names. After a 400 ms pause, queries of 3–160 characters also go through OpenRouter to find notes by meaning. Only the search phrase is sent for that lookup. Keyword results appear first and stay available during provider outages. Exact titles come first in the combined list.
+
+Noema keeps successful semantic results in memory for up to five minutes within the signed-in workspace. It saves no query history or query vectors. See [the search decision](adr/0004-hybrid-search.md).
+
 ### Vault
 
 One vault per account, linked from the sidebar. Images and PDFs come first. A file added in a chat stays in the vault, so another chat or another device can use it.
@@ -108,7 +114,7 @@ As of Dec 12, 2026, the deployed shape is behind this direction.
 - Clerk sign-in. Convex notes, chats, and projects. A Hono agent server for model calls.
 - A requested edit from note-scoped chat or an `@noema` line is written with `editNote`. Undo restores the previous body while the note still matches what was written.
 - Workspace is one file tree beneath Pinned and Recent. A project is a folder. Notes and chats are sibling rows. A chat opened from a note stays in that note’s folder until filing exists.
-- The backend schedules note embeddings. Related notes, semantic search, the vault, inbox, filing, and automations remain planned.
+- The backend schedules note embeddings. Hybrid search includes semantic note matches. Related notes, the vault, inbox, filing, and automations remain planned.
 
 ## References
 

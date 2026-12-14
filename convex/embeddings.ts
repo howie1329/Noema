@@ -1,3 +1,4 @@
+import { invalidateSearch } from "./lib/search_revision"
 import { v } from "convex/values"
 import { internal } from "./_generated/api"
 import type { Id } from "./_generated/dataModel"
@@ -72,6 +73,7 @@ export const finish = internalMutation({
         scheduledJobId: undefined,
         lastError: undefined,
       })
+      await invalidateSearch(ctx,job.row.userId)
       return "ready"
     }
     const delay = retries[attempt - 1]
@@ -130,6 +132,7 @@ export const backfill = internalMutation({
             continue
         }
       }
+      if (row?.status === "ready") await invalidateSearch(ctx,row.userId)
       if (row) await removeEmbedding(ctx, note._id, row)
       if (!embeddingInput(note)) continue
       await scheduleEmbedding(ctx, note._id, note, count * 1000)
