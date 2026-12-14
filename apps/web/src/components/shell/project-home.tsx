@@ -1,7 +1,19 @@
 import { api } from "@convex/_generated/api"
 import type { Doc, Id } from "@convex/_generated/dataModel"
-import { useMutation, useQuery } from "convex/react"
-import { FileText, FolderPlus, MessageSquare, Plus } from "lucide-react"
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react"
+import {
+  Archive,
+  ChevronDown,
+  ChevronRight,
+  Ellipsis,
+  FileText,
+  FolderOpen,
+  FolderPlus,
+  MessageSquare,
+  Pencil,
+  Plus,
+  Sparkles,
+} from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { Button } from "@workspace/ui/components/button"
@@ -10,18 +22,29 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@workspace/ui/components/collapsible"
-import { Input } from "@workspace/ui/components/input"
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "@workspace/ui/components/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  ShellDropdownMenuContent,
+  ShellDropdownMenuItem,
+} from "./shell-dropdown-menu"
+import type { SearchHit } from "./workspace-header"
+import { formatEditedAgo } from "@/lib/note-meta"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { Textarea } from "@workspace/ui/components/textarea"
-import { CONTENT_COLUMN_CLASS } from "@/lib/content-layout"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { cn } from "@workspace/ui/lib/utils"
 
 type ProjectHomeProps = {
   projectId: Id<"projects">
   project: Doc<"projects">
-  onSelectNote: (noteId: Id<"notes">) => void
-  onSelectChat: (chatId: Id<"chats">) => void
+  onOpenItem: (item: SearchHit) => void
   onCreateNote: (projectId: Id<"projects">) => void
   onCreateChat: (projectId: Id<"projects">) => void
   createNotePending: boolean
@@ -29,29 +52,13 @@ type ProjectHomeProps = {
   className?: string
 }
 
-function RecentRow({
-  title,
-  onClick,
-}: {
-  title: string
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted/50"
-    >
-      <span className="min-w-0 flex-1 truncate">{title}</span>
-    </button>
-  )
-}
+const pageSize = 30
+const filters = ["All", "Notes", "Chats"] as const
 
 export function ProjectHome({
   projectId,
   project,
-  onSelectNote,
-  onSelectChat,
+  onOpenItem,
   onCreateNote,
   onCreateChat,
   createNotePending,
@@ -67,14 +74,47 @@ export function ProjectHome({
   const instructionsTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [addNoteOpen, setAddNoteOpen] = useState(false)
 
-  const recentNotes = useQuery(api.notes.listByProject, { projectId, limit: 8 })
-  const recentChats = useQuery(api.chats.listByProject, { projectId, limit: 8 })
-  const looseNotes = useQuery(api.notes.listLoose, { limit: 50 })
-
+  const nameInput = useRef<HTMLInputElement>(null)
+  const [filter, setFilter] = useState<(typeof filters)[number]>("All")
+  const [now, setNow] = useState(Date.now)
   useEffect(() => {
-    setNameDraft(project.name)
-    setInstructionsDraft(project.instructions ?? "")
-  }, [project._id, project.instructions, project.name])
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const notes = usePaginatedQuery(
+    api.projects.items,
+    { projectId, table: "notes" },
+    { initialNumItems: pageSize },
+  )
+  const chats = usePaginatedQuery(
+    api.projects.items,
+    { projectId, table: "chats" },
+    { initialNumItems: pageSize },
+  )
+  const looseNotes = useQuery(
+    api.notes.listLoose,
+    addNoteOpen ? { limit: 50 } : "skip",
+  )
+  const pages =
+    filter === "All" ? [notes, chats] : [filter === "Notes" ? notes : chats]
+  const loading = pages.some((page) => page.status === "LoadingFirstPage")
+  const more = pages.filter((page) => page.status !== "Exhausted")
+  // Only show the range covered by both feeds, so loading more never inserts rows above the last page.
+  const cutoff = Math.max(
+    -Infinity,
+    ...more.map((page) => page.results.at(-1)?.updatedAt ?? Infinity),
+  )
+  const items = pages
+    .flatMap((page) => page.results)
+    .filter((item) => item.updatedAt >= cutoff)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+
+  useEffect(() => setNameDraft(project.name), [project.name])
+  useEffect(() => {
+    if (!instructionsTimer.current)
+      setInstructionsDraft(project.instructions ?? "")
+  }, [project.instructions])
 
   const saveName = useCallback(async () => {
     const trimmed = nameDraft.trim()
@@ -85,7 +125,7 @@ export function ProjectHome({
     try {
       await updateProject({ projectId, name: trimmed })
     } catch (error) {
-      toastConvexError("Couldn't save project name", error)
+      toastConvexError("Couldn't save folder name", error)
       setNameDraft(project.name)
     }
   }, [nameDraft, project.name, projectId, updateProject])
@@ -115,6 +155,7 @@ export function ProjectHome({
         clearTimeout(instructionsTimer.current)
       }
       instructionsTimer.current = setTimeout(() => {
+        instructionsTimer.current = null
         void saveInstructions(value)
       }, 600)
     },
@@ -125,174 +166,253 @@ export function ProjectHome({
     try {
       await updateProject({ projectId, archived: !project.archived })
     } catch (error) {
-      toastConvexError("Couldn't update project", error)
+      toastConvexError("Couldn't update folder", error)
     }
   }, [project.archived, projectId, updateProject])
 
   const addLooseNote = useCallback(
-    async (noteId: Id<"notes">) => {
+    async (note: Doc<"notes">) => {
       try {
-        await assignNote({ noteId, projectId })
+        await assignNote({ noteId: note._id, projectId })
         setAddNoteOpen(false)
-        onSelectNote(noteId)
+        onOpenItem({ kind: "note", id: note._id, title: note.title })
       } catch (error) {
         toastConvexError("Couldn't assign note", error)
       }
     },
-    [assignNote, onSelectNote, projectId],
+    [assignNote, onOpenItem, projectId],
   )
 
   return (
-    <ScrollArea className={cn("min-h-0 flex-1", className)}>
-      <div
-        className={cn(
-          "space-y-6 pb-8 pt-6 font-sans",
-          CONTENT_COLUMN_CLASS,
-        )}
-      >
-        <label className="sr-only" htmlFor="project-name">
-          Project name
-        </label>
-        <Input
-          id="project-name"
-          value={nameDraft}
-          onChange={(e) => setNameDraft(e.target.value)}
-          onBlur={() => void saveName()}
-          className="h-9 border-0 bg-transparent px-0 text-lg font-semibold shadow-none focus-visible:ring-0"
-        />
-        <div className="space-y-1.5">
-          <label
-            htmlFor="project-instructions"
-            className="text-xs font-medium text-muted-foreground"
-          >
-            Instructions
-          </label>
-          <Textarea
-            id="project-instructions"
-            value={instructionsDraft}
-            onChange={(e) => onInstructionsChange(e.target.value)}
-            onBlur={() => void saveInstructions(instructionsDraft)}
-            placeholder="Context for chats in this project…"
-            className="min-h-20 resize-y text-xs"
+    <ScrollArea className={cn("@container min-h-0 flex-1", className)}>
+      <div className="mx-auto w-full max-w-[808px] px-4 py-8 font-sans @[540px]:px-6 @[540px]:pt-14">
+        <div className="flex items-center gap-2">
+          <FolderOpen className="size-[26px] shrink-0 text-muted-foreground" />
+          <input
+            ref={nameInput}
+            aria-label="Folder name"
+            value={nameDraft}
+            onChange={(e) => setNameDraft(e.target.value)}
+            onBlur={() => void saveName()}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              if (e.key === "Enter") e.currentTarget.blur()
+              if (e.key === "Escape") setNameDraft(project.name)
+            }}
+            className="min-w-0 flex-1 rounded-md bg-transparent px-1 font-serif text-[28px] leading-[1.25] font-[550] tracking-tight outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-ring @[540px]:text-[34px]"
           />
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<Button size="sm" className="rounded-lg" />}
+            >
+              <Plus />
+              New
+              <ChevronDown />
+            </DropdownMenuTrigger>
+            <ShellDropdownMenuContent align="end">
+              <ShellDropdownMenuItem
+                disabled={createNotePending}
+                onClick={() => onCreateNote(projectId)}
+              >
+                <FileText />
+                New note
+              </ShellDropdownMenuItem>
+              <ShellDropdownMenuItem
+                disabled={createChatPending}
+                onClick={() => onCreateChat(projectId)}
+              >
+                <MessageSquare />
+                New chat
+              </ShellDropdownMenuItem>
+              <ShellDropdownMenuItem onClick={() => setAddNoteOpen(true)}>
+                <FolderPlus />
+                Add existing note
+              </ShellDropdownMenuItem>
+            </ShellDropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="Folder options"
+                />
+              }
+            >
+              <Ellipsis />
+            </DropdownMenuTrigger>
+            <ShellDropdownMenuContent
+              align="end"
+              finalFocus={() =>
+                document.activeElement === nameInput.current ? false : true
+              }
+            >
+              <ShellDropdownMenuItem
+                onClick={() => {
+                  nameInput.current?.focus()
+                  nameInput.current?.select()
+                }}
+              >
+                <Pencil />
+                Rename folder
+              </ShellDropdownMenuItem>
+              <ShellDropdownMenuItem onClick={() => void toggleArchived()}>
+                <Archive />
+                {project.archived ? "Unarchive folder" : "Archive folder"}
+              </ShellDropdownMenuItem>
+            </ShellDropdownMenuContent>
+          </DropdownMenu>
         </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            disabled={createNotePending}
-            onClick={() => onCreateNote(projectId)}
-          >
-            <Plus className="size-3.5" />
-            New note
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            disabled={createChatPending}
-            onClick={() => onCreateChat(projectId)}
-          >
-            <MessageSquare className="size-3.5" />
-            New chat
-          </Button>
-          <Collapsible open={addNoteOpen} onOpenChange={setAddNoteOpen}>
-            <CollapsibleTrigger className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium hover:bg-muted/40">
-              <FolderPlus className="size-3.5" />
-              Add existing note
-            </CollapsibleTrigger>
-            <CollapsibleContent className="mt-3 rounded-md border border-border/80 bg-muted/15 p-2">
-              <ScrollArea className="max-h-48">
-                {looseNotes === undefined ? (
-                  <p className="text-xs text-muted-foreground">Loading…</p>
-                ) : looseNotes.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    No notes without a project.
-                  </p>
-                ) : (
-                  <div className="flex flex-col gap-0.5">
-                    {looseNotes.map((note) => (
-                      <button
-                        key={note._id}
-                        type="button"
-                        className="rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted"
-                        onClick={() => void addLooseNote(note._id)}
-                      >
-                        {note.title.trim() || "Untitled"}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </ScrollArea>
-            </CollapsibleContent>
-          </Collapsible>
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            className="text-muted-foreground"
-            onClick={() => void toggleArchived()}
-          >
-            {project.archived ? "Unarchive" : "Archive project"}
-          </Button>
-        </div>
-
-        <div className="grid gap-6 sm:grid-cols-2">
-          <section>
-            <h2 className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
-              <FileText className="size-3.5" />
-              Recent notes
+        <Collapsible className="mt-3 mb-8">
+          <CollapsibleTrigger className="group flex items-center gap-2 rounded-md py-1 text-[13px] text-muted-foreground hover:text-foreground">
+            <Sparkles className="size-4 text-ai-accent" />
+            Chat instructions
+            <ChevronRight className="size-3.5 group-aria-expanded:rotate-90" />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <Textarea
+              aria-label="Chat instructions"
+              value={instructionsDraft}
+              onChange={(e) => onInstructionsChange(e.target.value)}
+              onBlur={() => {
+                if (!instructionsTimer.current) return
+                clearTimeout(instructionsTimer.current)
+                instructionsTimer.current = null
+                void saveInstructions(instructionsDraft)
+              }}
+              placeholder="How should Noema respond in chats in this folder?"
+              className="mt-2 min-h-24 resize-y rounded-xl px-3.5 text-sm"
+            />
+          </CollapsibleContent>
+        </Collapsible>
+        {loading ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Loading…
+          </p>
+        ) : !notes.results.length && !chats.results.length && !more.length ? (
+          <div className="py-16 text-center">
+            <h2 className="font-serif text-2xl font-medium">
+              This folder is empty
             </h2>
-            <div className="rounded-md border border-border/80 bg-muted/15 p-1">
-              {recentNotes === undefined ? (
-                <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                  Loading…
-                </p>
-              ) : recentNotes.length === 0 ? (
-                <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                  No notes in this project yet.
-                </p>
-              ) : (
-                recentNotes.map((note) => (
-                  <RecentRow
-                    key={note._id}
-                    title={note.title.trim() || "Untitled"}
-                    onClick={() => onSelectNote(note._id)}
-                  />
-                ))
-              )}
+            <p className="mt-2 text-sm wrap-anywhere text-muted-foreground">
+              Start a note or a conversation in {project.name}.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <Button
+                size="sm"
+                disabled={createNotePending}
+                onClick={() => onCreateNote(projectId)}
+              >
+                <Plus />
+                New note
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={createChatPending}
+                onClick={() => onCreateChat(projectId)}
+              >
+                <MessageSquare />
+                New chat
+              </Button>
             </div>
-          </section>
-          <section>
-            <h2 className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
-              <MessageSquare className="size-3.5" />
-              Recent chats
-            </h2>
-            <div className="rounded-md border border-border/80 bg-muted/15 p-1">
-              {recentChats === undefined ? (
-                <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                  Loading…
-                </p>
-              ) : recentChats.length === 0 ? (
-                <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                  No chats in this project yet.
-                </p>
-              ) : (
-                recentChats.map((chat) => (
-                  <RecentRow
-                    key={chat._id}
-                    title={chat.title.trim() || "Untitled chat"}
-                    onClick={() => onSelectChat(chat._id)}
-                  />
-                ))
-              )}
+          </div>
+        ) : (
+          <>
+            <div
+              role="group"
+              aria-label="Filter folder contents"
+              className="flex items-center gap-5 border-b border-border/70 text-muted-foreground"
+            >
+              {filters.map((label) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={filter === label}
+                  onClick={() => setFilter(label)}
+                  className="border-b-2 border-transparent py-3 text-[13px] font-medium hover:text-foreground aria-pressed:border-foreground aria-pressed:text-foreground"
+                >
+                  {label}
+                </button>
+              ))}
+              <span className="ml-auto hidden text-xs @[400px]:inline">
+                Last updated
+              </span>
             </div>
-          </section>
-        </div>
+            {items.map((item) => {
+              const Icon = item.kind === "note" ? FileText : MessageSquare
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onOpenItem(item)}
+                  className="flex h-[50px] w-full items-center gap-3 border-b border-border/50 px-2 text-left hover:bg-muted/50 focus-visible:bg-muted/50"
+                >
+                  <Icon className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="sr-only">{item.kind} </span>
+                  <span
+                    className="min-w-0 flex-1 truncate text-[15px]"
+                    title={item.title}
+                  >
+                    {item.title}
+                  </span>
+                  <time
+                    className="shrink-0 text-xs text-muted-foreground"
+                    dateTime={new Date(item.updatedAt).toISOString()}
+                    title={new Date(item.updatedAt).toLocaleString()}
+                  >
+                    {formatEditedAgo(item.updatedAt, now)}
+                  </time>
+                </button>
+              )
+            })}
+            {!items.length && !more.length && (
+              <p className="py-6 text-sm text-muted-foreground">
+                No {filter.toLowerCase()} in this folder yet.
+              </p>
+            )}
+            {more.length > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mx-auto mt-4 flex"
+                disabled={more.some((page) => page.status === "LoadingMore")}
+                onClick={() => more.forEach((page) => page.loadMore(pageSize))}
+              >
+                Load more
+              </Button>
+            )}
+          </>
+        )}
       </div>
-
+      <Dialog open={addNoteOpen} onOpenChange={setAddNoteOpen}>
+        <DialogContent className="gap-3 rounded-xl">
+          <DialogTitle>Add existing note</DialogTitle>
+          <DialogDescription>
+            Choose an unfiled note to move into {project.name}.
+          </DialogDescription>
+          <div className="max-h-[50vh] overflow-y-auto text-sm">
+            {looseNotes === undefined
+              ? "Loading…"
+              : looseNotes.length === 0
+                ? "No unfiled notes."
+                : looseNotes.map((note) => (
+                    <button
+                      key={note._id}
+                      type="button"
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-2 hover:bg-muted"
+                      onClick={() => void addLooseNote(note)}
+                    >
+                      <FileText className="size-4 shrink-0" />
+                      <span className="truncate">
+                        {note.title.trim() || "Untitled"}
+                      </span>
+                    </button>
+                  ))}
+          </div>
+        </DialogContent>
+      </Dialog>
     </ScrollArea>
   )
 }

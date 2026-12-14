@@ -26,6 +26,7 @@ import type { Doc, Id } from "@convex/_generated/dataModel"
 import { ChatProjectControl } from "@/components/shell/chat-project-control"
 import { ChatView } from "@/components/shell/chat-view"
 import { DraftNoteEditor } from "@/components/shell/draft-note-editor"
+import type { SearchHit } from "./workspace-header"
 import { ProjectHome } from "@/components/shell/project-home"
 import { WorkspaceMainEmpty } from "@/components/shell/workspace-main-empty"
 import { NoteEditor, type NoteSaveStatus } from "@/components/shell/note-editor"
@@ -91,8 +92,7 @@ type MainAreaProps = {
   chatPanelOpenDisabled?: boolean
   showBackToNote?: boolean
   onBackToNote?: () => void
-  onSelectNote: (noteId: Id<"notes">) => void
-  onSelectChat: (chatId: Id<"chats">) => void
+  onOpenItem: (item: SearchHit) => void
   onCreateNoteInProject: (projectId: Id<"projects">) => void
   onCreateChatInProject: (projectId: Id<"projects">) => void
   createChatPending: boolean
@@ -104,7 +104,7 @@ function tabTitle(
   chatTitleById: Record<string, string>,
   projectNameById: Record<string, string>,
 ): string {
-  if (itemId in projectNameById) return projectNameById[itemId] ?? "Project"
+  if (itemId in projectNameById) return projectNameById[itemId] ?? "Folder"
   if (itemId in noteTitleById) return noteTitleById[itemId] ?? "Untitled"
   if (isDraftChatId(itemId)) return draftChatTabTitle()
   if (itemId in chatTitleById) return chatTitleById[itemId] ?? "Untitled chat"
@@ -185,8 +185,7 @@ export function MainArea({
   chatPanelOpenDisabled = false,
   showBackToNote = false,
   onBackToNote,
-  onSelectNote,
-  onSelectChat,
+  onOpenItem,
   onCreateNoteInProject,
   onCreateChatInProject,
   createChatPending,
@@ -452,8 +451,8 @@ export function MainArea({
             className="min-h-0 flex-1"
             projectId={focusedProjectId}
             project={focusedProject}
-            onSelectNote={onSelectNote}
-            onSelectChat={onSelectChat}
+            key={focusedProjectId}
+            onOpenItem={onOpenItem}
             onCreateNote={onCreateNoteInProject}
             onCreateChat={onCreateChatInProject}
             createNotePending={createNotePending}

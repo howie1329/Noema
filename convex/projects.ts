@@ -1,3 +1,4 @@
+import { paginationOptsValidator, paginationResultValidator } from "convex/server"
 import { v } from "convex/values"
 
 import type { Doc } from "./_generated/dataModel"
@@ -35,6 +36,46 @@ async function requireOwnedProjectDoc(
     throw new Error("Project not found")
   }
 }
+
+export const items = query({
+  args: {
+    projectId: v.id("projects"),
+    table: v.union(v.literal("notes"), v.literal("chats")),
+    paginationOpts: paginationOptsValidator,
+  },
+  returns: paginationResultValidator(
+    v.object({
+      id: v.union(v.id("notes"), v.id("chats")),
+      kind: v.union(v.literal("note"), v.literal("chat")),
+      title: v.string(),
+      updatedAt: v.number(),
+    }),
+  ),
+  handler: async (ctx, { projectId, table, paginationOpts }) => {
+    const user = await getCurrentUserIfExists(ctx)
+    const project = user && await ctx.db.get("projects", projectId)
+    if (!user || project?.userId !== user._id) {
+      return { page: [], isDone: true, continueCursor: "" }
+    }
+    const result = await ctx.db
+      .query(table)
+      .withIndex("by_projectId_and_updatedAt", (q) => q.eq("projectId", projectId))
+      .order("desc")
+      .paginate(paginationOpts)
+    const kind: "note" | "chat" = table === "notes" ? "note" : "chat"
+    return {
+      ...result,
+      page: result.page
+        .filter((item) => item.userId === user._id)
+        .map((item) => ({
+          id: item._id,
+          kind,
+          title: item.title.trim() || (kind === "note" ? "Untitled" : "Untitled chat"),
+          updatedAt: item.updatedAt,
+        })),
+    }
+  },
+})
 
 export const list = query({
   args: {},

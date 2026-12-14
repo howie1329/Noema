@@ -1264,8 +1264,7 @@ function WorkspaceShellBody({
                 returnNoteId && expandedChatId && focusedId === expandedChatId,
               )}
               onBackToNote={collapseExpandedChat}
-              onSelectNote={selectNote}
-              onSelectChat={selectChat}
+              onOpenItem={openItem}
               onCreateNoteInProject={createNoteInProject}
               onCreateChatInProject={createChatInProject}
               focusedDraftChatId={focusedDraftChatId}
