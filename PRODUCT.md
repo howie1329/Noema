@@ -29,7 +29,7 @@ Authoritative direction: [`docs/PRODUCT_BRIEF.md`](docs/PRODUCT_BRIEF.md).
 ## Operating Context
 
 - **Build posture:** a rewrite, including the stack, is allowed when it gets closer to the brief. The repo’s current stack is what is running, not a lock.
-- **Honesty:** the running app is sign-in, a file tree of notes, chats, and folders, and requested edits that write through `editNote`. A chat opened from a note still follows that note’s folder. Vault, inbox, embeddings, filing, and automations are not built.
+- **Honesty:** the running app is sign-in, a file tree of notes, chats, and folders, and requested edits that write through `editNote`. A chat opened from a note still follows that note’s folder. Background note embeddings require an OpenRouter key with model access. Related notes, semantic search, chat embeddings, vault, inbox, filing, and automations are not built.
 - **Launch model:** invite-only use by the builder first.
 
 ## Capabilities and Constraints

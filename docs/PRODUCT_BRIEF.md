@@ -40,6 +40,12 @@ Notes and chats are separate items. Filing one leaves the other where it is. A c
 
 A note has a title and a Markdown body. The body is what a person edits, what the model edits, and what an export is made from. A PDF, a download, and a file written to GitHub are exports of that Markdown. See `docs/adr/0001-note-body-markdown-tiptap.md`.
 
+### Note embeddings
+
+After 30 seconds without a change to the document title or Markdown body, Noema sends those fields through OpenRouter for embedding. This applies to all accounts, including existing notes during backfill. Empty notes have no embedding. A move or tag change leaves the embedding intact. Saving continues if the provider is unavailable.
+
+Review disclosure and user controls for this automatic external processing before public launch. See [the architecture decision](adr/0003-note-embeddings.md).
+
 ### Vault
 
 One vault per account, linked from the sidebar. Images and PDFs come first. A file added in a chat stays in the vault, so another chat or another device can use it.
@@ -58,7 +64,7 @@ Filing runs only after the note or chat has an embedding.
 
 The agent files items and creates folders. It leaves notes and chats intact: it does not delete them, and it does not merge separate chats into one.
 
-Embeddings are not built yet. Filing cannot start before they exist.
+Note embeddings are processed in the background. Chat embeddings and automatic filing are still planned.
 
 ### Inbox
 
@@ -102,7 +108,7 @@ As of Dec 12, 2026, the deployed shape is behind this direction.
 - Clerk sign-in. Convex notes, chats, and projects. A Hono agent server for model calls.
 - A requested edit from note-scoped chat or an `@noema` line is written with `editNote`. Undo restores the previous body while the note still matches what was written.
 - Workspace is one file tree beneath Pinned and Recent. A project is a folder. Notes and chats are sibling rows. A chat opened from a note stays in that note’s folder until filing exists.
-- There is no vault, no inbox, no embeddings, no filing pass, and no automations.
+- The backend schedules note embeddings. Related notes, semantic search, the vault, inbox, filing, and automations remain planned.
 
 ## References
 

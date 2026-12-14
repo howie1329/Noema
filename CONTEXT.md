@@ -32,6 +32,12 @@ _Avoid_: Content, plaintext, ProseMirror document, JSON
 The short label for a note shown in tabs, lists, and the editor heading; not inferred from the first heading in the note body.
 _Avoid_: H1, filename, subject line
 
+**Note embedding**:
+A representation of a note’s meaning derived from its document title and note body, independent of its organizational placement.
+
+**Related notes**:
+Notes whose meaning is similar to the current note, regardless of whether they share words or belong to the same folder.
+
 **Note editor**:
 The in-app surface where a person reads and changes a note’s document title and note body.
 _Avoid_: Viewer, textarea, document pane

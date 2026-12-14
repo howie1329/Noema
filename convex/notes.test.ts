@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 
 import { api } from "./_generated/api"
 import { hasNoteContentChanged } from "./lib/note_writes"
+import { findEmbedding } from "./lib/embedding_jobs"
 import schema from "./schema"
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"])
@@ -115,9 +116,13 @@ describe("note writes", () => {
       if (status === "stale") {
         await owner.mutation(api.notes.update, { noteId, body: "Manual" })
       }
+      const before = await t.run((ctx) => findEmbedding(ctx, noteId))
       expect(await owner.mutation(api.noteEditProposals.accept, args)).toEqual({
         status,
       })
+      const after = await t.run((ctx) => findEmbedding(ctx, noteId))
+      expect(after?.status).toBe("pending")
+      expect(after?._id === before?._id).toBe(status === "stale")
       expect(await owner.query(api.noteEditProposals.get, args)).toMatchObject({
         status,
       })

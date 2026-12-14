@@ -1,6 +1,7 @@
 import { defineSchema, defineTable } from "convex/server"
 import { v } from "convex/values"
 
+import { DIMENSIONS } from "./lib/embedding_config"
 import { noteStatus } from "./lib/note_properties"
 
 const noteEditProposalStatus = v.union(
@@ -55,6 +56,26 @@ export default defineSchema({
       "archived",
       "updatedAt",
     ]),
+  noteEmbeddings: defineTable({
+    noteId: v.id("notes"),
+    userId: v.id("users"),
+    embedding: v.optional(v.array(v.float64())),
+    model: v.string(),
+    version: v.number(),
+    contentHash: v.optional(v.string()),
+    status: v.union(v.literal("pending"), v.literal("ready"), v.literal("failed")),
+    scheduledJobId: v.optional(v.id("_scheduled_functions")),
+    attempts: v.number(),
+    lastError: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_noteId", ["noteId"])
+    .index("by_status_and_updatedAt", ["status", "updatedAt"])
+    .vectorIndex("by_embedding", {
+      vectorField: "embedding",
+      dimensions: DIMENSIONS,
+      filterFields: ["userId"],
+    }),
   notes: defineTable({
     userId: v.id("users"),
     title: v.string(),

@@ -3,6 +3,7 @@ import { convexTest } from "convex-test"
 import { describe, expect, it } from "vitest"
 
 import { api } from "./_generated/api"
+import { findEmbedding } from "./lib/embedding_jobs"
 import schema from "./schema"
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"])
@@ -153,6 +154,8 @@ describe("aiEdits", () => {
       editId: created.editId,
       body: "Alpha\n\nBeta\n\nTail",
     })
+    const appliedJob = await t.run(ctx => findEmbedding(ctx, noteId))
+    expect(appliedJob?.status).toBe("pending")
     await t.run(async (ctx) => {
       await ctx.db.patch(noteId, { title: "Renamed" })
     })
@@ -161,6 +164,9 @@ describe("aiEdits", () => {
       editId: created.editId,
     })
     expect(undone).toEqual({ status: "undone" })
+    const undoJob = await t.run(ctx => findEmbedding(ctx, noteId))
+    expect(undoJob?.status).toBe("pending")
+    expect(undoJob?._id).not.toBe(appliedJob?._id)
     const note = await asUser.query(api.notes.get, { noteId })
     expect(note?.body).toBe("Alpha\n\nBeta")
     expect(note?.title).toBe("Launch")
