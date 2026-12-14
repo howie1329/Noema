@@ -33,16 +33,27 @@ export function createDraftSession(
   }
 }
 
-export function isDraftContentEmpty(session: Pick<DraftNoteSession, "title" | "body">): boolean {
+export function isDraftContentEmpty(
+  session: Pick<DraftNoteSession, "title" | "body">,
+): boolean {
   return session.title.trim() === "" && session.body.trim() === ""
 }
 
-export function draftTabTitle(session: Pick<DraftNoteSession, "title">): string {
+export function draftTabTitle(
+  session: Pick<DraftNoteSession, "title">,
+): string {
   const trimmed = session.title.trim()
   return trimmed || "Untitled"
 }
 
+export type DraftResume = {
+  changed: boolean
+  title: string
+  body: string
+  selection?: { field: "title" | "body"; from: number; to: number }
+}
 export type DraftTabController = {
+  captureDraft?: (title: string, body: string) => DraftResume
   flush: () => Promise<void>
   getSnapshot: () => {
     title: string

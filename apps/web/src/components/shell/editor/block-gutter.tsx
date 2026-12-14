@@ -32,7 +32,7 @@ import {
 const gutterPosition = {
   placement: "left-start" as const,
   strategy: "absolute" as const,
-  middleware: [offset(8)],
+  middleware: [offset(5)],
 }
 
 const turnTargetByTitle: Record<string, BlockTurnTarget> = {
@@ -48,7 +48,8 @@ const turnTargetByTitle: Record<string, BlockTurnTarget> = {
 }
 
 function gutterElement(editor: Editor): HTMLElement | null {
-  const handle = editor.view.dom.parentElement?.querySelector(".note-block-gutter")
+  const handle =
+    editor.view.dom.parentElement?.querySelector(".note-block-gutter")
   return handle instanceof HTMLElement ? handle : null
 }
 
@@ -102,67 +103,106 @@ export function BlockGutter({ editor }: BlockGutterProps) {
       >
         <Plus aria-hidden />
       </button>
-      <DropdownMenu
-        onOpenChange={(open) => {
-          editor.commands.setMeta("lockDragHandle", open)
-        }}
-      >
-        <DropdownMenuTrigger
-          className="note-block-gutter-button note-block-gutter-grip"
-          aria-label="Block actions"
-        >
-          <GripVertical aria-hidden />
-        </DropdownMenuTrigger>
-        <ShellDropdownMenuContent align="start" side="bottom">
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger className={shellMenuItemClassName}>
-              Turn into
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent
-              className={shellMenuContentClassName}
-              side="right"
-            >
-              {slashCommandItems.map((item) => {
-                const target = turnTargetByTitle[item.title]
-                const Icon = item.icon
-                return (
-                  <ShellDropdownMenuItem
-                    key={item.title}
-                    onClick={() => {
-                      const pos = posRef.current
-                      if (pos === null) return
-                      turnBlockInto(editor, pos, target)
-                    }}
-                  >
-                    <Icon aria-hidden />
-                    {item.title}
-                  </ShellDropdownMenuItem>
-                )
-              })}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuSeparator />
-          <ShellDropdownMenuItem
-            onClick={() => {
-              const pos = posRef.current
-              if (pos === null) return
-              duplicateBlock(editor, pos)
-            }}
-          >
-            Duplicate
-          </ShellDropdownMenuItem>
-          <ShellDropdownMenuItem
-            variant="destructive"
-            onClick={() => {
-              const pos = posRef.current
-              if (pos === null) return
-              deleteBlock(editor, pos)
-            }}
-          >
-            Delete
-          </ShellDropdownMenuItem>
-        </ShellDropdownMenuContent>
-      </DropdownMenu>
+      <BlockMenu editor={editor} position={() => posRef.current} />
     </DragHandle>
+  )
+}
+
+export function CurrentBlockMenu({ editor }: BlockGutterProps) {
+  return (
+    <div className="note-current-block">
+      <BlockMenu
+        editor={editor}
+        compact
+        position={() => {
+          const { $from } = editor.state.selection
+          return $from.depth ? $from.before(1) : null
+        }}
+      />
+    </div>
+  )
+}
+
+function BlockMenu({
+  editor,
+  position,
+  compact = false,
+}: {
+  editor: Editor
+  position: () => number | null
+  compact?: boolean
+}) {
+  return (
+    <DropdownMenu
+      onOpenChange={(open) => {
+        editor.commands.setMeta("lockDragHandle", open)
+      }}
+    >
+      <DropdownMenuTrigger
+        className="note-block-gutter-button note-block-gutter-grip"
+        aria-label={compact ? "Current block actions" : "Block actions"}
+      >
+        <GripVertical aria-hidden />
+      </DropdownMenuTrigger>
+      <ShellDropdownMenuContent align="start" side="bottom">
+        {compact && (
+          <ShellDropdownMenuItem
+            onClick={() => {
+              const pos = position()
+              if (pos !== null) insertSlashForBlock(editor, pos)
+            }}
+          >
+            Add a block below
+          </ShellDropdownMenuItem>
+        )}
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger className={shellMenuItemClassName}>
+            Turn into
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent
+            className={shellMenuContentClassName}
+            side="right"
+          >
+            {slashCommandItems.map((item) => {
+              const target = turnTargetByTitle[item.title]
+              const Icon = item.icon
+              return (
+                <ShellDropdownMenuItem
+                  key={item.title}
+                  onClick={() => {
+                    const pos = position()
+                    if (pos === null) return
+                    turnBlockInto(editor, pos, target)
+                  }}
+                >
+                  <Icon aria-hidden />
+                  {item.title}
+                </ShellDropdownMenuItem>
+              )
+            })}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        <ShellDropdownMenuItem
+          onClick={() => {
+            const pos = position()
+            if (pos === null) return
+            duplicateBlock(editor, pos)
+          }}
+        >
+          Duplicate
+        </ShellDropdownMenuItem>
+        <ShellDropdownMenuItem
+          variant="destructive"
+          onClick={() => {
+            const pos = position()
+            if (pos === null) return
+            deleteBlock(editor, pos)
+          }}
+        >
+          Delete
+        </ShellDropdownMenuItem>
+      </ShellDropdownMenuContent>
+    </DropdownMenu>
   )
 }

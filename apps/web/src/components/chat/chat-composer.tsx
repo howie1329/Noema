@@ -97,6 +97,7 @@ function ChatSuggestionRow({
 }
 
 export type ChatComposerProps = {
+  hasPassage?: boolean
   formRef: RefObject<HTMLFormElement | null>
   input: string
   onInputChange: (value: string) => void
@@ -109,6 +110,7 @@ export type ChatComposerProps = {
 }
 
 export function ChatComposer({
+  hasPassage,
   formRef,
   input,
   onInputChange,
@@ -146,7 +148,7 @@ export function ChatComposer({
         setFocused(false)
       }}
     >
-      {compact && focused ? (
+      {compact && focused && !hasPassage ? (
         <ChatSuggestionRow busy={busy} onSelect={onInputChange} />
       ) : null}
       <form
@@ -216,11 +218,13 @@ export function ChatComposer({
             rows={expanded ? undefined : 1}
             onChange={(event) => onInputChange(event.target.value)}
             placeholder={
-              compact
-                ? "Chat, delegate, or search…"
-                : surface === "hero"
-                  ? "Ask Noema…"
-                  : "Ask a follow-up…"
+              hasPassage
+                ? "Ask about this selection…"
+                : compact
+                  ? "Chat, delegate, or search…"
+                  : surface === "hero"
+                    ? "Ask Noema…"
+                    : "Ask a follow-up…"
             }
             aria-label="Message"
             disabled={busy}

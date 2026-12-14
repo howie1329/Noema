@@ -9,13 +9,7 @@ import StarterKit from "@tiptap/starter-kit"
 import { useAuth } from "@clerk/tanstack-react-start"
 import { useConvexAuth, useMutation, useQuery } from "convex/react"
 import { FileQuestion } from "lucide-react"
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import {
   Empty,
@@ -36,13 +30,8 @@ import {
   takeAiEditHighlight,
   type OpenNoteEditor,
 } from "@/lib/open-note-editor"
-import {
-  noteHistoryNoteId,
-  requestNoteHistory,
-  subscribeNoteHistory,
-} from "@/lib/open-note-focus"
 import { countWords } from "@/lib/note-meta"
-import type { DraftTabController } from "@/lib/draft-note"
+import type { DraftResume, DraftTabController } from "@/lib/draft-note"
 import { maybeSuggestAiTitle } from "@/lib/note-title-assistant"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { toast } from "@workspace/ui/components/sonner"
@@ -59,15 +48,13 @@ import {
   flashAiEditHighlight,
 } from "@/components/shell/editor/ai-edit-highlight"
 import { NoteDocument } from "@/components/shell/editor/noema-ask-node"
-import { NoteVersionHistory } from "@/components/shell/note-version-history"
+import { SelectionToolbar } from "./editor/selection-toolbar"
 import { BlockGutter } from "@/components/shell/editor/block-gutter"
 import { SlashCommand } from "@/components/shell/editor/slash-command-extension"
-import { NotePropertiesPanel } from "@/components/shell/note-properties-panel"
 import {
-  NotePageFooter,
-  NoteSaveError,
+  NotePage,
   NoteEditorSkeleton,
-  noteTitleInputClassName,
+  NoteTitle,
 } from "@/components/shell/note-page-chrome"
 import { postNoteAsk } from "@/lib/post-note-ask"
 import type { NoteSaveStatus } from "@/lib/quiet-save-status"
@@ -79,7 +66,8 @@ export type { NoteSaveStatus }
 type NoteEditorProps = {
   noteId: Id<"notes">
   className?: string
-  onSaveStatusChange?: (status: NoteSaveStatus) => void
+  takeDraft?: (noteId: string) => DraftResume | undefined
+  onAskSelection?: (text: string) => void
   registerTabController?: (
     tabId: string,
     controller: DraftTabController | null,
@@ -153,22 +141,14 @@ function restoreEditorPlace(
   })
 }
 
-type NoteEditorContentProps = {
-  note: Doc<"notes">
-  noteId: Id<"notes">
-  onSaveStatusChange?: (status: NoteSaveStatus) => void
-  registerTabController?: (
-    tabId: string,
-    controller: DraftTabController | null,
-  ) => void
-  initialUserEditedTitle?: boolean
-  initialAiTitleAttempted?: boolean
-}
+type NoteEditorContentProps = NoteEditorProps & { note: Doc<"notes"> }
 
 function NoteEditorContent({
+  className,
   note,
   noteId,
-  onSaveStatusChange,
+  takeDraft,
+  onAskSelection,
   registerTabController,
   initialUserEditedTitle = false,
   initialAiTitleAttempted = false,
@@ -231,33 +211,28 @@ function NoteEditorContent({
   const applyingAiRef = useRef(false)
   const pendingHighlightRef = useRef<AiEditSpan[] | null>(null)
   const [wordCount, setWordCount] = useState(() => countWords(note.body))
-  const [lastEditedAt, setLastEditedAt] = useState(note.updatedAt)
-  const [saveUiStatus, setSaveUiStatus] = useState<NoteSaveStatus>("saved")
+  const [saveUiStatus, reportSaveStatus] = useState<NoteSaveStatus>("saved")
 
   titleRef.current = title
 
   const scheduleSaveRef = useRef<(() => void) | null>(null)
 
-  const reportSaveStatus = useCallback(
-    (status: NoteSaveStatus) => {
-      setSaveUiStatus(status)
-      onSaveStatusChange?.(status)
-    },
-    [onSaveStatusChange],
-  )
-
   const editor = useEditor(
     {
       immediatelyRender: false,
       extensions: [
-        StarterKit.configure({ document: false }),
+        StarterKit.configure({
+          document: false,
+          dropcursor: { color: "var(--muted-foreground)", width: 2 },
+        }),
         NoteDocument,
         Markdown,
         AiEditHighlight,
         SlashCommand,
         createNoemaAskExtension(askActionsRef),
         Placeholder.configure({
-          placeholder: "Start writing…",
+          placeholder:
+            "Start writing, type / for commands or @noema to ask AI…",
           emptyEditorClass: "is-editor-empty",
         }),
       ],
@@ -315,7 +290,6 @@ function NoteEditorContent({
           title: nextTitle,
           body: nextBody,
         })
-        setLastEditedAt(Date.now())
         reportSaveStatus("saved")
         void maybeSuggestAiTitle({
           title: nextTitle,
@@ -373,7 +347,6 @@ function NoteEditorContent({
   flushSaveRef.current = flushSave
 
   const scheduleSave = useCallback(() => {
-    setLastEditedAt(Date.now())
     reportSaveStatus("saving")
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current)
@@ -429,8 +402,32 @@ function NoteEditorContent({
       }
       setTitle(note.title)
       syncedFromServerNoteId.current = noteId
-      setLastEditedAt(note.updatedAt)
       reportSaveStatus("saved")
+      const draft = takeDraft?.(noteId)
+      if (!draft) return
+      if (draft.changed) {
+        setTitle(draft.title)
+        titleRef.current = draft.title
+        userEditedTitleRef.current = !!draft.title.trim()
+        editor.commands.setContent(draft.body, {
+          contentType: "markdown",
+          emitUpdate: false,
+        })
+        latestBodyMarkdownRef.current = editor.getMarkdown()
+        setWordCount(countWords(draft.body))
+        scheduleSave()
+      }
+      const caret = draft.selection
+      if (caret?.field === "body") {
+        editor.commands.setTextSelection({ from: caret.from, to: caret.to })
+        editor.commands.focus()
+      } else if (caret?.field === "title") {
+        const titleInput = editor.view.dom
+          .closest("article")
+          ?.querySelector<HTMLTextAreaElement>(".note-title")
+        titleInput?.focus()
+        titleInput?.setSelectionRange(caret.from, caret.to)
+      }
       return
     }
 
@@ -447,8 +444,7 @@ function NoteEditorContent({
     }
 
     adoptBody(note.body)
-    setLastEditedAt(note.updatedAt)
-  }, [editor, note, noteId, reportSaveStatus])
+  }, [editor, note, noteId, reportSaveStatus, scheduleSave, takeDraft])
 
   useEffect(() => {
     askIdsRef.current = new Set()
@@ -629,13 +625,6 @@ function NoteEditorContent({
     }
   }, [enqueueDraft, noteId, readBodyMarkdown])
 
-  const historyNoteId = useSyncExternalStore(
-    subscribeNoteHistory,
-    noteHistoryNoteId,
-    () => null,
-  )
-  const displayEditedAt = Math.max(lastEditedAt, note.updatedAt)
-
   const handleEditorSurfaceMouseDown = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       if (event.target !== event.currentTarget) return
@@ -653,15 +642,17 @@ function NoteEditorContent({
   }
 
   return (
-    <article className="note-editor-article flex flex-col">
-      {saveUiStatus === "error" ? (
-        <NoteSaveError onRetry={() => void flushSave()} />
-      ) : null}
-      <input
-        type="text"
+    <NotePage
+      editor={editor}
+      className={className}
+      wordCount={wordCount}
+      status={saveUiStatus}
+      onRetry={() => void flushSave()}
+    >
+      <NoteTitle
         value={title}
-        onChange={(event) => {
-          const value = event.target.value
+        onEnter={() => editor.commands.focus("start")}
+        onChange={(value) => {
           setTitle(value)
           if (value.trim()) {
             userEditedTitleRef.current = true
@@ -672,32 +663,24 @@ function NoteEditorContent({
           scheduleSave()
         }}
         onBlur={() => void flushSave()}
-        placeholder="Untitled"
-        className={noteTitleInputClassName}
-        aria-label="Note title"
       />
       <div
         className="note-editor-surface"
         onMouseDown={handleEditorSurfaceMouseDown}
       >
         <BlockGutter editor={editor} />
+        <SelectionToolbar editor={editor} onAsk={onAskSelection} />
         <EditorContent editor={editor} className="note-editor-content" />
       </div>
-      <NotePropertiesPanel note={note} noteId={noteId} />
-      {historyNoteId === noteId ? <NoteVersionHistory noteId={noteId} /> : null}
-      <NotePageFooter
-        wordCount={wordCount}
-        editedAt={displayEditedAt}
-        onShowHistory={() => requestNoteHistory(noteId)}
-      />
-    </article>
+    </NotePage>
   )
 }
 
 export function NoteEditor({
   noteId,
   className,
-  onSaveStatusChange,
+  takeDraft,
+  onAskSelection,
   registerTabController,
   initialUserEditedTitle,
   initialAiTitleAttempted,
@@ -735,16 +718,16 @@ export function NoteEditor({
   }
 
   return (
-    <ScrollArea className={scrollClassName}>
-      <NoteEditorContent
-        key={noteId}
-        noteId={noteId}
-        note={note}
-        onSaveStatusChange={onSaveStatusChange}
-        registerTabController={registerTabController}
-        initialUserEditedTitle={initialUserEditedTitle}
-        initialAiTitleAttempted={initialAiTitleAttempted}
-      />
-    </ScrollArea>
+    <NoteEditorContent
+      className={className}
+      key={noteId}
+      noteId={noteId}
+      note={note}
+      takeDraft={takeDraft}
+      onAskSelection={onAskSelection}
+      registerTabController={registerTabController}
+      initialUserEditedTitle={initialUserEditedTitle}
+      initialAiTitleAttempted={initialAiTitleAttempted}
+    />
   )
 }

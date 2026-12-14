@@ -8,13 +8,13 @@ import { useConvexAuth } from "convex/react"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
+import { SelectionToolbar } from "./editor/selection-toolbar"
 import { BlockGutter } from "@/components/shell/editor/block-gutter"
 import { SlashCommand } from "@/components/shell/editor/slash-command-extension"
 import {
-  NotePageFooter,
-  NoteSaveError,
+  NotePage,
   NoteEditorSkeleton,
-  noteTitleInputClassName,
+  NoteTitle,
 } from "@/components/shell/note-page-chrome"
 import type { DraftTabController } from "@/lib/draft-note"
 import { countWords } from "@/lib/note-meta"
@@ -29,17 +29,13 @@ const SAVE_DEBOUNCE_MS = 500
 type DraftNoteEditorProps = {
   draftId: string
   className?: string
-  onSaveStatusChange?: (status: NoteSaveStatus) => void
   onDraftFieldsChange: (args: {
     title: string
     body: string
     userEditedTitle: boolean
     aiTitleAttempted: boolean
   }) => void
-  onPromote: (args: {
-    title: string
-    body: string
-  }) => Promise<Id<"notes">>
+  onPromote: (args: { title: string; body: string }) => Promise<Id<"notes">>
   registerTabController?: (
     tabId: string,
     controller: DraftTabController | null,
@@ -49,7 +45,6 @@ type DraftNoteEditorProps = {
 export function DraftNoteEditor({
   draftId,
   className,
-  onSaveStatusChange,
   onDraftFieldsChange,
   onPromote,
   registerTabController,
@@ -64,17 +59,9 @@ export function DraftNoteEditor({
   const editorRef = useRef<Editor | null>(null)
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [wordCount, setWordCount] = useState(0)
-  const [saveUiStatus, setSaveUiStatus] = useState<NoteSaveStatus>("saved")
+  const [saveUiStatus, reportSaveStatus] = useState<NoteSaveStatus>("saved")
 
   titleRef.current = title
-
-  const reportSaveStatus = useCallback(
-    (status: NoteSaveStatus) => {
-      setSaveUiStatus(status)
-      onSaveStatusChange?.(status)
-    },
-    [onSaveStatusChange],
-  )
 
   const readBodyMarkdown = useCallback((): string => {
     const editor = editorRef.current
@@ -140,11 +127,13 @@ export function DraftNoteEditor({
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
-      StarterKit,
+      StarterKit.configure({
+        dropcursor: { color: "var(--muted-foreground)", width: 2 },
+      }),
       Markdown,
       SlashCommand,
       Placeholder.configure({
-        placeholder: "Start writing…",
+        placeholder: "Start writing, type / for commands…",
         emptyEditorClass: "is-editor-empty",
       }),
     ],
@@ -168,6 +157,36 @@ export function DraftNoteEditor({
     if (!registerTabController) return
     const controller: DraftTabController = {
       flush: flushSave,
+      captureDraft: (initialTitle, initialBody) => {
+        const instance = editorRef.current
+        const field = document.activeElement
+        const body = readBodyMarkdown()
+        const content = {
+          title: titleRef.current,
+          body,
+          changed: initialTitle !== titleRef.current || initialBody !== body,
+        }
+        if (!instance || instance.isDestroyed) return content
+        if (instance.isFocused) {
+          const { from, to } = instance.state.selection
+          return { ...content, selection: { field: "body", from, to } }
+        }
+        if (
+          field instanceof HTMLTextAreaElement &&
+          field ===
+            instance.view.dom.closest("article")?.querySelector(".note-title")
+        ) {
+          return {
+            ...content,
+            selection: {
+              field: "title",
+              from: field.selectionStart,
+              to: field.selectionEnd,
+            },
+          }
+        }
+        return content
+      },
       getSnapshot: () => ({
         title: titleRef.current,
         body: readBodyMarkdown(),
@@ -196,51 +215,51 @@ export function DraftNoteEditor({
 
   if (!editor) {
     return (
-      <ScrollArea className={cn("note-editor-scroll h-full min-h-0 flex-1", className)}>
+      <ScrollArea
+        className={cn("note-editor-scroll h-full min-h-0 flex-1", className)}
+      >
         <NoteEditorSkeleton />
       </ScrollArea>
     )
   }
 
   return (
-    <ScrollArea className={cn("note-editor-scroll h-full min-h-0 flex-1", className)}>
-      <article className="note-editor-article flex flex-col">
-        {saveUiStatus === "error" ? (
-          <NoteSaveError onRetry={() => void flushSave()} />
-        ) : null}
-        <input
-          type="text"
-          value={title}
-          onChange={(event) => {
-            const value = event.target.value
-            setTitle(value)
-            if (value.trim()) {
-              setUserEditedTitle(true)
-            } else {
-              setUserEditedTitle(false)
-              aiTitleAttemptedRef.current = false
-            }
-            scheduleSave()
-          }}
-          onBlur={() => void flushSave()}
-          placeholder="Untitled"
-          className={noteTitleInputClassName}
-          aria-label="Note title"
-        />
-        <div
-          className="note-editor-surface"
-          onMouseDown={(event) => {
-            if (event.target !== event.currentTarget) return
-            if (event.button !== 0) return
-            event.preventDefault()
-            editor.chain().focus("end").run()
-          }}
-        >
-          <BlockGutter editor={editor} />
-          <EditorContent editor={editor} className="note-editor-content" />
-        </div>
-        <NotePageFooter wordCount={wordCount} />
-      </article>
-    </ScrollArea>
+    <NotePage
+      editor={editor}
+      className={className}
+      wordCount={wordCount}
+      status={saveUiStatus}
+      onRetry={() => void flushSave()}
+      draft
+    >
+      <NoteTitle
+        value={title}
+        onEnter={() => editor.commands.focus("start")}
+        onChange={(value) => {
+          setTitle(value)
+          if (value.trim()) {
+            setUserEditedTitle(true)
+          } else {
+            setUserEditedTitle(false)
+            aiTitleAttemptedRef.current = false
+          }
+          scheduleSave()
+        }}
+        onBlur={() => void flushSave()}
+      />
+      <div
+        className="note-editor-surface"
+        onMouseDown={(event) => {
+          if (event.target !== event.currentTarget) return
+          if (event.button !== 0) return
+          event.preventDefault()
+          editor.chain().focus("end").run()
+        }}
+      >
+        <BlockGutter editor={editor} />
+        <SelectionToolbar editor={editor} />
+        <EditorContent editor={editor} className="note-editor-content" />
+      </div>
+    </NotePage>
   )
 }

@@ -1,3 +1,4 @@
+import { questionWithPassage } from "@/lib/note-passage"
 import { useAuth } from "@clerk/tanstack-react-start"
 import type { Doc, Id } from "@convex/_generated/dataModel"
 import { api } from "@convex/_generated/api"
@@ -9,9 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
-import {
-  MessageScrollerProvider,
-} from "@workspace/ui/components/message-scroller"
+import { MessageScrollerProvider } from "@workspace/ui/components/message-scroller"
 import { cn } from "@workspace/ui/lib/utils"
 
 import {
@@ -20,16 +19,14 @@ import {
 } from "@/components/chat/chat-composer"
 import { ChatThread } from "@/components/chat/chat-thread"
 import type { ChatModelId } from "@/components/chat/constants"
-import {
-  useChatMessages,
-  useNoteChats,
-} from "@/hooks/use-workspace-chats"
+import { useChatMessages, useNoteChats } from "@/hooks/use-workspace-chats"
 import { createAgentChatTransport } from "@/lib/chat-send-transport"
 import { docsToUiMessages } from "@/lib/chat-messages"
 import { isDraftChatId } from "@/lib/draft-chat"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { useCommitDraftChatAfterTurn } from "@/lib/use-commit-draft-chat-after-turn"
 
+type Passage = { text: string }
 type ChatPanelProps = {
   focusedNoteId: Id<"notes"> | null
   focusedNoteTitle?: string
@@ -44,6 +41,8 @@ type ChatPanelProps = {
   onExpand?: () => void
   ensureChatId: (id: string) => Promise<string>
   onCommitDraftChat: (draftId: string) => void
+  passage: Passage | null
+  onRemovePassage: (passage: Passage) => void
   pendingExplain?: { id: number; text: string } | null
   onExplainConsumed?: () => void
 }
@@ -62,6 +61,8 @@ export function ChatPanel({
   onExpand,
   ensureChatId,
   onCommitDraftChat,
+  passage,
+  onRemovePassage,
   pendingExplain = null,
   onExplainConsumed,
 }: ChatPanelProps) {
@@ -82,7 +83,7 @@ export function ChatPanel({
   const panelShell = (children: React.ReactNode) => (
     <aside
       className={cn(
-        "shell-pane-glass-inset flex w-[min(22rem,30vw)] shrink-0 flex-col text-xs",
+        "note-side-panel flex shrink-0 flex-col text-xs",
         className,
       )}
     >
@@ -128,6 +129,8 @@ export function ChatPanel({
         }
         ensureChatId={ensureChatId}
         onCommitDraftChat={onCommitDraftChat}
+        passage={passage}
+        onRemovePassage={onRemovePassage}
         pendingExplain={pendingExplain}
         onExplainConsumed={onExplainConsumed}
       />
@@ -179,7 +182,7 @@ function NoteChatPicker({
   return (
     <aside
       className={cn(
-        "shell-pane-glass-inset flex w-[min(22rem,30vw)] shrink-0 flex-col text-xs",
+        "note-side-panel flex shrink-0 flex-col text-xs",
         className,
       )}
     >
@@ -255,6 +258,8 @@ function LiveChatPanel({
   onExpand,
   ensureChatId,
   onCommitDraftChat,
+  passage,
+  onRemovePassage,
   pendingExplain = null,
   onExplainConsumed,
 }: {
@@ -266,6 +271,8 @@ function LiveChatPanel({
   onExpand?: () => void
   ensureChatId: (id: string) => Promise<string>
   onCommitDraftChat?: (draftId: string) => void
+  passage: Passage | null
+  onRemovePassage: (passage: Passage) => void
   pendingExplain?: { id: number; text: string } | null
   onExplainConsumed?: () => void
 }) {
@@ -310,10 +317,18 @@ function LiveChatPanel({
     [ensureChatId, getToken],
   )
 
+  const submitted = useRef<{ passage: Passage; question: string } | null>(null)
   const { messages, sendMessage, status, setMessages, error, stop } = useChat({
     id: chatId,
     messages: initialMessages,
     transport,
+    onFinish: ({ isError, isAbort, isDisconnect }) => {
+      const sent = submitted.current
+      submitted.current = null
+      if (!sent || isError || isAbort || isDisconnect) return
+      setInput((current) => (current === sent.question ? "" : current))
+      onRemovePassage(sent.passage)
+    },
   })
 
   useEffect(() => {
@@ -331,7 +346,15 @@ function LiveChatPanel({
     }
   }, [error])
 
-  useCommitDraftChatAfterTurn({ chatId, status, onCommitDraftChat })
+  useCommitDraftChatAfterTurn({
+    chatId,
+    status,
+    onCommitDraftChat,
+    defer: !!passage,
+  })
+  useEffect(() => {
+    if (passage) formRef.current?.querySelector("textarea")?.focus()
+  }, [passage])
 
   const busy = status === "submitted" || status === "streaming"
   const lastMessage = messages.at(-1)
@@ -344,9 +367,11 @@ function LiveChatPanel({
     if (explainSentId.current === pendingExplain.id) return
     explainSentId.current = pendingExplain.id
     onExplainConsumed()
-    void sendMessage({ text: pendingExplain.text }).catch((explainError: unknown) => {
-      toastConvexError("Couldn't explain the edit", explainError)
-    })
+    void sendMessage({ text: pendingExplain.text }).catch(
+      (explainError: unknown) => {
+        toastConvexError("Couldn't explain the edit", explainError)
+      },
+    )
   }, [
     busy,
     hydrated,
@@ -359,13 +384,17 @@ function LiveChatPanel({
   const sendText = async (text: string, files?: File[]) => {
     const trimmed = text.trim()
     if (!trimmed || busy) return
-    setInput("")
+    if (passage) submitted.current = { passage, question: text }
+    else setInput("")
+    const message = passage
+      ? questionWithPassage(passage.text, trimmed)
+      : trimmed
     if (files && files.length > 0) {
       const list = new DataTransfer()
       for (const file of files) list.items.add(file)
-      await sendMessage({ text: trimmed, files: list.files })
+      await sendMessage({ text: message, files: list.files })
     } else {
-      await sendMessage({ text: trimmed })
+      await sendMessage({ text: message })
     }
   }
 
@@ -386,7 +415,7 @@ function LiveChatPanel({
   return (
     <aside
       className={cn(
-        "shell-pane-glass-inset flex w-[min(22rem,30vw)] shrink-0 flex-col text-xs",
+        "note-side-panel flex shrink-0 flex-col text-xs",
         className,
       )}
     >
@@ -418,7 +447,28 @@ function LiveChatPanel({
         </div>
       </MessageScrollerProvider>
       <div className="shrink-0 border-t border-border/40 px-2.5 pt-2 pb-2.5">
+        {passage && (
+          <div className="mb-2 flex items-start gap-2 rounded-md border bg-muted/40 p-2">
+            <div className="min-w-0 flex-1">
+              <span className="font-medium">Selected text</span>
+              <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-muted-foreground">
+                {passage.text}
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="icon-xs"
+              variant="ghost"
+              aria-label="Remove selected text"
+              disabled={busy}
+              onClick={() => onRemovePassage(passage)}
+            >
+              <X />
+            </Button>
+          </div>
+        )}
         <ChatComposer
+          hasPassage={!!passage}
           formRef={formRef}
           input={input}
           busy={busy}

@@ -1,16 +1,26 @@
 .note-editor-scroll {
   container-type: inline-size;
-  --note-text: var(--prose-foreground);
-  --note-heading: var(--foreground);
-  --note-secondary: var(--muted-foreground);
+  --editor: #fff;
+  --note-text: #333333;
+  --note-heading: #222222;
+  --note-secondary: #525252;
+  --note-hint: #636363;
+  --seam: 9.5%;
+  --border: color-mix(in oklch, var(--note-text) var(--seam), var(--editor));
+  --note-recessed: color-mix(in oklab, var(--note-text) 6%, transparent);
+  background: var(--editor);
 }
-
 .dark .note-editor-scroll {
-  --note-text: #deddd8;
-  --note-heading: #f3f1ed;
-  --note-secondary: #aaa9a5;
+  --editor: #151515;
+  --note-text: #cecece;
+  --note-heading: #e0e0e0;
+  --note-secondary: #b7b7b7;
+  --note-hint: #989898;
+  --seam: 11%;
 }
-
+.note-title::placeholder {
+  color: var(--note-hint);
+}
 .note-editor-scroll [data-slot="scroll-area-viewport"] {
   display: flex;
   flex-direction: column;
@@ -25,24 +35,24 @@
   /* Equal gutters center the text and leave room for the block controls. */
   --gutter: 3.5rem;
   width: 100%;
-  max-width: calc(40rem + 2 * var(--gutter));
+  max-width: calc(45rem + 2 * var(--gutter));
   margin-inline: auto;
-  padding: 3.25rem var(--gutter) 25vh;
+  padding: 3rem var(--gutter) 25vh;
   min-height: 100%;
   flex: 1 0 auto;
   overflow-wrap: anywhere;
 }
 
 .note-title {
-  margin-bottom: 1.375rem;
-  font: 550 2.125rem/1.2 var(--font-serif-display);
+  margin-bottom: 1.25rem;
+  font: 600 1.75rem/1.25 var(--font-sans);
   letter-spacing: -0.025em;
   font-variant-numeric: lining-nums;
   color: var(--note-heading);
 }
 
 .note-body {
-  font: 400 1.0625rem/1.6875rem var(--font-serif-display);
+  font: 400 1rem/1.625rem var(--font-sans);
   font-variant-numeric: lining-nums;
   text-wrap: pretty;
   color: var(--note-text);
@@ -61,24 +71,15 @@
   .note-editor-article {
     padding-top: 2rem;
   }
-
-  .note-title {
-    font-size: 1.875rem;
-  }
 }
 
 @container (width < 480px) {
   .note-editor-article {
-    padding-right: 1rem;
+    padding-inline: 1rem;
   }
 
   .note-title {
-    font-size: 1.75rem;
-  }
-
-  .note-body {
-    font-size: 1rem;
-    line-height: 1.625rem;
+    font-size: 1.5rem;
   }
 }
 
@@ -114,8 +115,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.5rem;
+  height: 1.5rem;
   margin: 0;
   padding: 0;
   border: 0;
@@ -169,8 +170,7 @@
   width: 0.8em;
   height: 0.8em;
   margin-right: 0.45em;
-  border: 2px solid
-    color-mix(in oklab, var(--ai-accent) 35%, transparent);
+  border: 2px solid color-mix(in oklab, var(--ai-accent) 35%, transparent);
   border-top-color: var(--ai-accent);
   border-radius: 999px;
   vertical-align: -0.05em;
@@ -199,15 +199,15 @@
 }
 
 .note-tiptap-editor p + p {
-  margin-top: 0.875rem;
+  margin-top: 0.75rem;
 }
 
 .note-tiptap-editor p.is-editor-empty:first-child::before {
   float: left;
   height: 0;
   pointer-events: none;
-  color: var(--muted-foreground);
-  content: "Start writing…";
+  color: var(--note-hint);
+  content: attr(data-placeholder);
 }
 
 .note-tiptap-editor :is(h1, h2, h3) {
@@ -220,22 +220,22 @@
 }
 
 .note-tiptap-editor h1 {
-  font-size: 1.4375rem;
+  font-size: 1.375rem;
 }
 
 .note-tiptap-editor h2 {
-  font-size: 1.25rem;
+  font-size: 1.125rem;
 }
 
 .note-tiptap-editor h3 {
-  font-size: 1.0625rem;
+  font-size: 1rem;
   line-height: 1.4;
 }
 
 .note-tiptap-editor pre {
   margin: 0.65em 0;
   border-radius: 0.375rem;
-  background: color-mix(in oklab, var(--muted) 45%, transparent);
+  background: var(--note-recessed);
   padding: 0.75em 1em;
   font-size: 0.8125rem;
   line-height: 1.5;
@@ -252,7 +252,7 @@
 .note-tiptap-editor :not(pre) > code {
   font-size: 0.875rem;
   border-radius: 0.25rem;
-  background: color-mix(in oklab, var(--muted) 35%, transparent);
+  background: var(--note-recessed);
   padding: 0.1em 0.35em;
 }
 
@@ -295,4 +295,101 @@
 .note-tiptap-editor > :first-child,
 .note-tiptap-editor > :is(h1, h2, h3) + * {
   margin-top: 0;
+}
+
+.note-selection {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  flex-wrap: wrap;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  font: 500 13px/1.4 var(--font-sans);
+  padding: 4px;
+  border-radius: 8px;
+  box-shadow: 0 3px 14px #0002;
+}
+.note-selection :is(button, select) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 4px;
+  padding-inline: 5px;
+}
+.note-selection :is(button, select):hover,
+.note-selection [aria-pressed="true"] {
+  background: var(--accent);
+}
+.note-selection svg {
+  width: 14px;
+  height: 14px;
+}
+.note-current-block {
+  margin-right: auto;
+  opacity: 0;
+  pointer-events: none;
+}
+.note-current-block:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+.note-current-block button {
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .note-selection :is(button, select),
+  .note-current-block button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .note-current-block {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .note-block-gutter {
+    display: none;
+  }
+}
+@container (width < 480px) {
+  .note-block-gutter {
+    display: none;
+  }
+  .note-current-block {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .noema-ask-spinner {
+    animation: none;
+  }
+}
+.note-side-panel {
+  width: 320px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 0;
+  background: var(--sidebar);
+  border-left: 1px solid var(--border);
+}
+@container workspace (width < 800px) {
+  .note-side-panel {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 35;
+  }
+}
+.note-editor-surface {
+  position: relative;
+}
+.note-editor-scroll :is(button, select):focus-visible,
+.note-selection :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
 }

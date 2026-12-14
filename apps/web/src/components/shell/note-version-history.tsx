@@ -2,10 +2,6 @@ import { api } from "@convex/_generated/api"
 import type { Id } from "@convex/_generated/dataModel"
 import { useQuery } from "convex/react"
 
-import { Button } from "@workspace/ui/components/button"
-
-import { clearNoteHistory } from "@/lib/open-note-focus"
-
 function formatVersionTime(createdAt: number): string {
   return new Date(createdAt).toLocaleString(undefined, {
     month: "short",
@@ -19,21 +15,7 @@ export function NoteVersionHistory({ noteId }: { noteId: Id<"notes"> }) {
   const versions = useQuery(api.noteVersions.listByNote, { noteId })
 
   return (
-    <section
-      aria-label="Version history"
-      className="mt-3 space-y-2 rounded-lg border border-border bg-muted/30 px-3 py-2"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-medium text-foreground">Version history</p>
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          onClick={clearNoteHistory}
-        >
-          Close
-        </Button>
-      </div>
+    <section aria-label="Version history" className="space-y-3">
       {versions === undefined ? (
         <p className="text-xs text-muted-foreground">Loading snapshots…</p>
       ) : versions.length === 0 ? (

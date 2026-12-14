@@ -41,7 +41,9 @@ export function ProjectSelect({
       }}
     >
       <SelectTrigger id={id} size="sm" className={cn("w-full", className)}>
-        <SelectValue placeholder="None" />
+        <SelectValue>
+          {projects.find((project) => project._id === value)?.name ?? "None"}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         <SelectGroup>

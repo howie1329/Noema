@@ -14,10 +14,7 @@ import {
   insertSlashForBlock,
   turnBlockInto,
 } from "./block-gutter-commands.ts"
-import {
-  NoteDocument,
-  NoemaAskNode,
-} from "./noema-ask-node.ts"
+import { NoteDocument, NoemaAskNode } from "./noema-ask-node.ts"
 
 const dom = new Window()
 const globals = globalThis as unknown as Record<string, unknown>
@@ -103,7 +100,10 @@ describe("block gutter commands", () => {
 
   it("turns a paragraph into a heading and a list", () => {
     const heading = createEditor("Hello")
-    assert.equal(turnBlockInto(heading, topLevel(heading, 0).pos, "heading2"), true)
+    assert.equal(
+      turnBlockInto(heading, topLevel(heading, 0).pos, "heading2"),
+      true,
+    )
     const headingNode = heading.state.doc.firstChild
     assert.ok(headingNode)
     assert.equal(headingNode.type.name, "heading")
@@ -151,4 +151,31 @@ describe("block gutter commands", () => {
     assert.equal(editor.getMarkdown(), "Hello\n\nWorld")
     editor.destroy()
   })
+})
+
+describe("note selection formatting", () => {
+  for (const mark of ["bold", "italic", "strike", "code", "link"]) {
+    it("preserves " + mark + " through undo, redo and Markdown reopen", () => {
+      const editor = createEditor("Hello world")
+      const attrs =
+        mark === "link" ? { href: "https://example.com" } : undefined
+      editor
+        .chain()
+        .setTextSelection({ from: 1, to: 6 })
+        .toggleMark(mark, attrs)
+        .run()
+      const saved = editor.getMarkdown()
+      assert.notEqual(saved, "Hello world")
+      editor.commands.undo()
+      assert.equal(editor.getMarkdown(), "Hello world")
+      editor.commands.redo()
+      assert.equal(editor.getMarkdown(), saved)
+      const reopened = createEditor(saved)
+      reopened.commands.setTextSelection(3)
+      assert.ok(reopened.isActive(mark))
+      assert.equal(reopened.getMarkdown(), saved)
+      reopened.destroy()
+      editor.destroy()
+    })
+  }
 })

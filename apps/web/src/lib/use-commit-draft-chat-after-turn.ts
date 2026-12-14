@@ -4,11 +4,12 @@ import { isDraftChatId } from "@/lib/draft-chat"
 
 /** Swap shell tab/focus from draft id → Convex id after the first stream completes. */
 export function useCommitDraftChatAfterTurn(args: {
+  defer?: boolean
   chatId: string
   status: string
   onCommitDraftChat?: (draftId: string) => void
 }) {
-  const { chatId, status, onCommitDraftChat } = args
+  const { chatId, status, onCommitDraftChat, defer } = args
   const wasBusy = useRef(false)
   const committed = useRef(false)
 
@@ -23,8 +24,9 @@ export function useCommitDraftChatAfterTurn(args: {
       wasBusy.current = true
       return
     }
-    if (!wasBusy.current || committed.current) return
+    if (defer || status === "error" || !wasBusy.current || committed.current)
+      return
     committed.current = true
     onCommitDraftChat?.(chatId)
-  }, [chatId, onCommitDraftChat, status])
+  }, [chatId, onCommitDraftChat, status, defer])
 }

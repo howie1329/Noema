@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react"
 import type { SlashCommandItem } from "@/components/shell/editor/slash-command-items"
 import {
   shellMenuContentClassName,
@@ -5,6 +6,16 @@ import {
 } from "@/components/shell/shell-dropdown-menu"
 import { cn } from "@workspace/ui/lib/utils"
 
+const shortcuts: Record<string, string> = {
+  "Heading 1": "#",
+  "Heading 2": "##",
+  "Heading 3": "###",
+  "Bullet list": "-",
+  "Numbered list": "1.",
+  Quote: ">",
+  "Code block": "```",
+  Divider: "---",
+}
 export type SlashCommandListProps = {
   items: SlashCommandItem[]
   selectedIndex: number
@@ -14,7 +25,7 @@ export type SlashCommandListProps = {
 
 const slashMenuClassName = cn(
   shellMenuContentClassName,
-  "isolate z-50 w-[min(17.5rem,calc(100vw-2rem))] max-h-80 font-sans",
+  "isolate z-50 w-[min(17.5rem,calc(100vw-2rem))]  font-sans",
 )
 
 export function SlashCommandList({
@@ -23,6 +34,12 @@ export function SlashCommandList({
   onSelect,
   onHoverIndex,
 }: SlashCommandListProps) {
+  const list = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    list.current
+      ?.querySelector('[aria-selected="true"]')
+      ?.scrollIntoView({ block: "nearest" })
+  }, [selectedIndex, items])
   if (items.length === 0) {
     return (
       <div
@@ -39,26 +56,26 @@ export function SlashCommandList({
 
   return (
     <div className={slashMenuClassName} role="listbox" aria-label="Block types">
-      <p className="px-2 pt-1 pb-0.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-        Insert
-      </p>
-      <ul className="max-h-72 overflow-y-auto p-0">
+      <ul ref={list} className="max-h-[min(23rem,45dvh)] overflow-y-auto p-0">
         {items.map((item, index) => {
           const Icon = item.icon
           const selected = index === selectedIndex
 
           return (
             <li key={item.title}>
+              {(index === 0 || item.title === "Ask Noema") && (
+                <p className="px-2 py-1 text-xs text-muted-foreground">
+                  {item.title === "Ask Noema" ? "AI" : "Basic blocks"}
+                </p>
+              )}
               <button
                 type="button"
                 role="option"
                 aria-selected={selected}
                 className={cn(
                   shellMenuItemClassName,
-                  "flex w-full items-start text-left transition-colors",
-                  selected
-                    ? "bg-muted text-foreground"
-                    : "hover:bg-muted/80",
+                  "flex h-[30px] w-full items-center text-left text-[13px] pointer-coarse:h-11",
+                  selected ? "bg-muted text-foreground" : "hover:bg-muted/80",
                 )}
                 onMouseDown={(event) => {
                   event.preventDefault()
@@ -66,19 +83,18 @@ export function SlashCommandList({
                 }}
                 onMouseEnter={() => onHoverIndex(index)}
               >
-                <span
-                  className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border border-border/50 bg-background/80 text-muted-foreground"
+                <Icon
                   aria-hidden
-                >
-                  <Icon className="size-3.5" />
-                </span>
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-xs font-medium leading-tight text-foreground">
-                    {item.title}
-                  </span>
-                  <span className="text-xs leading-snug text-muted-foreground">
-                    {item.description}
-                  </span>
+                  className={cn(
+                    "size-3.5",
+                    item.title === "Ask Noema"
+                      ? "text-ai-accent"
+                      : "text-muted-foreground",
+                  )}
+                />
+                {item.title}
+                <span className="ml-auto font-mono text-xs text-muted-foreground">
+                  {shortcuts[item.title]}
                 </span>
               </button>
             </li>

@@ -12,6 +12,7 @@ import {
   type SearchHit,
 } from "./workspace-header"
 import { AppSidebar } from "@/components/shell/app-sidebar"
+import { NoteDetails } from "./note-details"
 import { ChatPanel } from "@/components/shell/chat-panel"
 import { MainArea } from "@/components/shell/main-area"
 import {
@@ -55,6 +56,7 @@ import {
   isDraftNoteId,
   type DraftNoteSession,
   type DraftTabController,
+  type DraftResume,
 } from "@/lib/draft-note"
 import { resolveNoteTitleForClose } from "@/lib/note-title-assistant"
 import { registerOpenNote } from "@/lib/open-note-focus"
@@ -130,7 +132,15 @@ function WorkspaceShellBody({
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [chatOpen, setChatOpen] = useState(false)
+  const [chatOpen, setChatVisible] = useState(false)
+  const [details, setDetails] = useState<{
+    noteId: Id<"notes">
+    mode: "properties" | "history"
+  } | null>(null)
+  const setChatOpen = useCallback((open: boolean) => {
+    setDetails(null)
+    setChatVisible(open)
+  }, [])
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const [openTabs, setOpenTabs] = useState<OpenTab[]>([])
 
@@ -168,6 +178,11 @@ function WorkspaceShellBody({
     useState<Id<"chats"> | null>(null)
   /** Right Ask Noema rail only; main pane chat uses `focusedChatId`. */
   const [panelChatId, setPanelChatId] = useState<string | null>(null)
+  const [passage, setPassage] = useState<{
+    noteId: Id<"notes">
+    chatId: string
+    text: string
+  } | null>(null)
   const [pendingExplain, setPendingExplain] = useState<{
     id: number
     chatId: string
@@ -258,6 +273,7 @@ function WorkspaceShellBody({
     return isNoteId(focusedId, noteTitleById, notes) ? focusedId : null
   }, [focusedId, noteTitleById, notes, pendingNoteFocusId])
 
+  if (details && details.noteId !== focusedId) setDetails(null)
   const allProjects = useMemo(
     () => [...projects, ...archivedProjects],
     [archivedProjects, projects],
@@ -301,6 +317,14 @@ function WorkspaceShellBody({
       }),
     [chatsById, draftChats, focusedNoteId, panelChatId],
   )
+
+  if (
+    passage &&
+    (passage.noteId !== focusedNoteId ||
+      passage.chatId !== effectivePanelChatId ||
+      !chatOpen)
+  )
+    setPassage(null)
 
   const activeChatId = useMemo(
     () =>
@@ -356,6 +380,15 @@ function WorkspaceShellBody({
     }
   }, [chatsById, draftChats, focusedNoteId, panelChatId])
 
+  const promotedDraft = useRef<{ noteId: string; resume: DraftResume } | null>(
+    null,
+  )
+  const takeDraft = useCallback((noteId: string) => {
+    const pending = promotedDraft.current
+    if (pending?.noteId !== noteId) return
+    promotedDraft.current = null
+    return pending.resume
+  }, [])
   const promoteDraft = useCallback(
     async (draftId: string, title: string, body: string) => {
       const draft = draftNotes[draftId]
@@ -371,6 +404,11 @@ function WorkspaceShellBody({
         delete next[draftId]
         return next
       })
+      // Capture edits made while the initial create request was in flight.
+      const resume = tabControllersRef.current
+        .get(draftId)
+        ?.captureDraft?.(title, body)
+      if (resume) promotedDraft.current = { noteId, resume }
       tabControllersRef.current.delete(draftId)
       setOpenTabs((tabs) =>
         tabs.map((tab) =>
@@ -823,7 +861,8 @@ function WorkspaceShellBody({
   )
 
   useEffect(() => {
-    registerOpenNote((noteId) => {
+    registerOpenNote((noteId, mode) => {
+      if (mode) setDetails({ noteId: noteId as Id<"notes">, mode })
       selectNote(noteId as Id<"notes">)
     })
     return () => registerOpenNote(null)
@@ -1213,7 +1252,10 @@ function WorkspaceShellBody({
             className="w-px shrink-0 bg-border/60 hover:bg-ring focus-visible:bg-ring max-sm:hidden"
           />
         )}
-        <ResizablePanel id="workspace" className="flex min-h-0 min-w-0">
+        <ResizablePanel
+          id="workspace"
+          className="relative flex min-h-0 min-w-0 @container/workspace"
+        >
           <section className="shell-pane-inset flex min-h-0 min-w-0 flex-1 flex-col">
             <MainArea
               collapsedSearch={sidebarOpen ? null : searchTrigger}
@@ -1240,6 +1282,7 @@ function WorkspaceShellBody({
                 promoteDraft(draftId, title, body)
               }
               onDraftFieldsChange={onDraftFieldsChange}
+              takeDraft={takeDraft}
               noteTitleMetaRef={noteTitleMetaRef}
               chatTitleById={chatTitleById}
               projectNameById={projectNameById}
@@ -1253,7 +1296,18 @@ function WorkspaceShellBody({
               deleteNotePending={isDeletingNote}
               onDeleteChat={deleteChat}
               deleteChatPending={isDeletingChat}
-              chatPanelOpen={chatOpen}
+              onNoteDetails={(mode) => {
+                if (focusedNoteId) setDetails({ mode, noteId: focusedNoteId })
+              }}
+              onAskSelection={(text) => {
+                if (!focusedNoteId || !isAuthenticated) return
+                const chatId =
+                  effectivePanelChatId ?? createChat({ noteId: focusedNoteId })
+                if (!chatId) return
+                setChatOpen(true)
+                setPassage({ noteId: focusedNoteId, chatId, text })
+              }}
+              chatPanelOpen={chatOpen && !details}
               onOpenChatPanel={openAskNoema}
               chatPanelOpenDisabled={
                 !isAuthenticated ||
@@ -1273,8 +1327,18 @@ function WorkspaceShellBody({
               createChatPending={false}
             />
           </section>
+          {details && (
+            <NoteDetails
+              key={details.noteId}
+              noteId={details.noteId}
+              mode={details.mode}
+              onMode={(mode) => setDetails({ ...details, mode })}
+              onClose={() => setDetails(null)}
+            />
+          )}
           {chatOpen ? (
             <ChatPanel
+              className={details ? "hidden!" : undefined}
               focusedNoteId={focusedNoteId}
               focusedNoteTitle={focusedNoteTitle}
               effectivePanelChatId={effectivePanelChatId}
@@ -1291,6 +1355,10 @@ function WorkspaceShellBody({
                 pendingExplain && pendingExplain.chatId === effectivePanelChatId
                   ? { id: pendingExplain.id, text: pendingExplain.text }
                   : null
+              }
+              passage={passage}
+              onRemovePassage={(sent) =>
+                setPassage((current) => (current === sent ? null : current))
               }
               onExplainConsumed={() => setPendingExplain(null)}
             />

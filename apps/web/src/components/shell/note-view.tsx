@@ -18,19 +18,9 @@ type NoteViewProps = {
   noteId: Id<"notes">
 }
 
-function formatTimestamp(ms: number) {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(ms))
-}
-
 export function NoteView({ noteId }: NoteViewProps) {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
-  const note = useQuery(
-    api.notes.get,
-    isAuthenticated ? { noteId } : "skip",
-  )
+  const note = useQuery(api.notes.get, isAuthenticated ? { noteId } : "skip")
 
   if (authLoading || (isAuthenticated && note === undefined)) {
     return (
@@ -59,20 +49,12 @@ export function NoteView({ noteId }: NoteViewProps) {
   return (
     <ScrollArea className="note-editor-scroll h-full min-h-0 flex-1">
       <article className="note-editor-article">
-        <h1 className="note-title">
-          {note.title.trim() || "Untitled"}
-        </h1>
+        <h1 className="note-title">{note.title.trim() || "Untitled"}</h1>
         {note.body ? (
-          <div className="note-body whitespace-pre-wrap">
-            {note.body}
-          </div>
+          <div className="note-body whitespace-pre-wrap">{note.body}</div>
         ) : (
           <p className="text-sm text-muted-foreground">No content yet.</p>
         )}
-        <p className="note-footer mt-8">
-          Created {formatTimestamp(note._creationTime)} · Updated{" "}
-          {formatTimestamp(note.updatedAt)}
-        </p>
       </article>
     </ScrollArea>
   )

@@ -9,7 +9,6 @@ import {
   Trash2,
   X,
 } from "lucide-react"
-import { useState } from "react"
 
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -29,12 +28,9 @@ import { DraftNoteEditor } from "@/components/shell/draft-note-editor"
 import type { SearchHit } from "./workspace-header"
 import { ProjectHome } from "@/components/shell/project-home"
 import { WorkspaceMainEmpty } from "@/components/shell/workspace-main-empty"
-import { NoteEditor, type NoteSaveStatus } from "@/components/shell/note-editor"
-import { useQuietSaveView } from "@/hooks/use-quiet-save-view"
-import type { DraftTabController } from "@/lib/draft-note"
-import type { QuietSaveView } from "@/lib/quiet-save-status"
+import { NoteEditor } from "@/components/shell/note-editor"
+import type { DraftResume, DraftTabController } from "@/lib/draft-note"
 import { draftChatTabTitle, isDraftChatId } from "@/lib/draft-chat"
-import { isDraftNoteId } from "@/lib/draft-note"
 import type { OpenTab } from "@/lib/shell-fixtures"
 import type { MutableRefObject } from "react"
 
@@ -78,6 +74,7 @@ type MainAreaProps = {
       aiTitleAttempted: boolean
     },
   ) => void
+  takeDraft: (id: string) => DraftResume | undefined
   noteTitleMetaRef: MutableRefObject<
     Map<string, { userEditedTitle: boolean; aiTitleAttempted: boolean }>
   >
@@ -88,6 +85,8 @@ type MainAreaProps = {
   onDeleteChat: (chatId: Id<"chats">) => void
   deleteChatPending: boolean
   chatPanelOpen: boolean
+  onNoteDetails: (mode: "history" | "properties") => void
+  onAskSelection: (text: string) => void
   onOpenChatPanel: () => void
   chatPanelOpenDisabled?: boolean
   showBackToNote?: boolean
@@ -109,43 +108,6 @@ function tabTitle(
   if (isDraftChatId(itemId)) return draftChatTabTitle()
   if (itemId in chatTitleById) return chatTitleById[itemId] ?? "Untitled chat"
   return "Untitled"
-}
-
-function isNoteTabItem(
-  itemId: string,
-  noteTitleById: Record<string, string>,
-): boolean {
-  return itemId in noteTitleById || isDraftNoteId(itemId)
-}
-
-function NoteTabSaveMark({ view }: { view: QuietSaveView }) {
-  if (view === "hidden") return null
-  if (view === "saving") {
-    return (
-      <span
-        role="status"
-        className="size-1.5 shrink-0 rounded-full bg-amber-500"
-        aria-label="Saving"
-      />
-    )
-  }
-  if (view === "saved") {
-    return (
-      <span
-        role="status"
-        className="shrink-0 font-normal text-muted-foreground"
-      >
-        Saved
-      </span>
-    )
-  }
-  return (
-    <span
-      role="status"
-      className="size-1.5 shrink-0 rounded-full bg-destructive"
-      aria-label="Couldn't save"
-    />
-  )
 }
 
 export function MainArea({
@@ -173,6 +135,7 @@ export function MainArea({
   registerTabController,
   onPromoteDraft,
   onDraftFieldsChange,
+  takeDraft,
   noteTitleMetaRef,
   onCreateNote,
   createNotePending,
@@ -181,6 +144,8 @@ export function MainArea({
   onDeleteChat,
   deleteChatPending,
   chatPanelOpen,
+  onNoteDetails,
+  onAskSelection,
   onOpenChatPanel,
   chatPanelOpenDisabled = false,
   showBackToNote = false,
@@ -195,17 +160,6 @@ export function MainArea({
   const canDeleteChat = Boolean(focusedChatId) && !deleteChatPending
   const moreMenuEnabled = canDeleteNote || canDeleteChat
   const activeChatThreadId = focusedDraftChatId ?? focusedChatId
-
-  const [noteSaveStatus, setNoteSaveStatus] = useState<NoteSaveStatus | null>(
-    null,
-  )
-  const noteFocusKey = focusedNoteId ?? focusedDraftId ?? ""
-  const [noteFocusTracked, setNoteFocusTracked] = useState(noteFocusKey)
-  if (noteFocusTracked !== noteFocusKey) {
-    setNoteFocusTracked(noteFocusKey)
-    setNoteSaveStatus(null)
-  }
-  const quietSaveView = useQuietSaveView(noteFocusKey ? noteSaveStatus : null)
 
   return (
     <div className="flex h-full min-h-0 flex-col text-xs">
@@ -252,13 +206,6 @@ export function MainArea({
                   projectNameById,
                 )
                 const isActive = tab.itemId === focusedId
-                const isNoteTab = isNoteTabItem(tab.itemId, noteTitleById)
-                const showNoteSave =
-                  isActive &&
-                  isNoteTab &&
-                  tab.itemId === focusedId &&
-                  Boolean(focusedNoteId || focusedDraftId)
-
                 return (
                   <div
                     key={tab.id}
@@ -269,9 +216,6 @@ export function MainArea({
                         : "rounded-md border-transparent text-muted-foreground hover:bg-muted/35 hover:text-foreground",
                     )}
                   >
-                    {showNoteSave ? (
-                      <NoteTabSaveMark view={quietSaveView} />
-                    ) : null}
                     <button
                       type="button"
                       className="min-w-0 truncate text-left"
@@ -387,6 +331,20 @@ export function MainArea({
                 side="bottom"
                 sideOffset={6}
               >
+                {focusedNoteId && (
+                  <>
+                    <ShellDropdownMenuItem
+                      onClick={() => onNoteDetails("properties")}
+                    >
+                      Properties
+                    </ShellDropdownMenuItem>
+                    <ShellDropdownMenuItem
+                      onClick={() => onNoteDetails("history")}
+                    >
+                      Version history
+                    </ShellDropdownMenuItem>
+                  </>
+                )}
                 {focusedChatId ? (
                   <ShellDropdownMenuItem
                     variant="destructive"
@@ -424,7 +382,6 @@ export function MainArea({
             key={focusedDraftId}
             draftId={focusedDraftId}
             className="min-h-0 flex-1"
-            onSaveStatusChange={setNoteSaveStatus}
             registerTabController={registerTabController}
             onDraftFieldsChange={(fields) =>
               onDraftFieldsChange(focusedDraftId, fields)
@@ -435,9 +392,10 @@ export function MainArea({
           />
         ) : focusedNoteId ? (
           <NoteEditor
+            takeDraft={takeDraft}
+            onAskSelection={onAskSelection}
             className="min-h-0 flex-1"
             noteId={focusedNoteId}
-            onSaveStatusChange={setNoteSaveStatus}
             registerTabController={registerTabController}
             initialUserEditedTitle={
               noteTitleMetaRef.current.get(focusedNoteId)?.userEditedTitle

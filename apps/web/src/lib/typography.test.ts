@@ -25,8 +25,8 @@ test("Source Serif loads the optical-size roman and italic", () => {
 
 test("note text stays centered with room for block controls", () => {
   const css = read("apps/web/src/components/shell/note-editor.css")
-  assert.ok(css.includes("max-width: calc(40rem + 2 * var(--gutter))"))
-  assert.ok(css.includes("padding: 3.25rem var(--gutter) 25vh"))
+  assert.ok(css.includes("max-width: calc(45rem + 2 * var(--gutter))"))
+  assert.ok(css.includes("padding: 3rem var(--gutter) 25vh"))
   assert.ok(css.includes("@container (width < 480px)"))
   assert.ok(css.includes(".note-tiptap-editor > :first-child"))
 })
@@ -34,7 +34,8 @@ test("note text stays centered with room for block controls", () => {
 test("prose tracking, title weight, and heading steps", () => {
   const css = read("packages/ui/src/styles/globals.css")
   const prose = css.match(/@utility prose-noema \{[^}]*\}/s)?.[0] ?? ""
-  const heading = css.match(/@utility prose-noema-heading \{[^}]*\}/s)?.[0] ?? ""
+  const heading =
+    css.match(/@utility prose-noema-heading \{[^}]*\}/s)?.[0] ?? ""
   assert.match(prose, /letter-spacing:\s*0;/)
   assert.match(prose, /font-variant-numeric:\s*oldstyle-nums/)
   assert.match(prose, /font-optical-sizing:\s*auto/)
@@ -44,10 +45,13 @@ test("prose tracking, title weight, and heading steps", () => {
   assert.match(heading, /font-variant-numeric:\s*lining-nums/)
 
   const editor = read("apps/web/src/components/shell/note-editor.css")
-  assert.ok(editor.includes("550 2.125rem/1.2 var(--font-serif-display)"))
-  assert.ok(editor.includes("400 1.0625rem/1.6875rem var(--font-serif-display)"))
-  assert.match(editor, /:is\(h1, h2, h3\) \{[^}]*font-family: var\(--font-sans\)/)
-  assert.match(editor, /h3 \{\s*font-size: 1\.0625rem/)
+  assert.ok(editor.includes("600 1.75rem/1.25 var(--font-sans)"))
+  assert.ok(editor.includes("400 1rem/1.625rem var(--font-sans)"))
+  assert.match(
+    editor,
+    /:is\(h1, h2, h3\) \{[^}]*font-family: var\(--font-sans\)/,
+  )
+  assert.match(editor, /h3 \{\s*font-size: 1rem/)
 })
 
 test("chat answers are Inter and the read-only note keeps prose size", () => {
@@ -55,7 +59,8 @@ test("chat answers are Inter and the read-only note keeps prose size", () => {
   const markdown = read("apps/web/src/components/chat/chat-markdown.tsx")
   assert.ok(markdown.includes("font-sans text-base leading-[26px]"))
   assert.ok(parts.includes('surface !== "rail"'))
-  const assistant = parts.match(/function AssistantTextPart[\s\S]*?return \(/)?.[0] ?? ""
+  const assistant =
+    parts.match(/function AssistantTextPart[\s\S]*?return \(/)?.[0] ?? ""
   assert.equal(assistant.includes("prose-noema"), false)
 
   const view = read("apps/web/src/components/shell/note-view.tsx")

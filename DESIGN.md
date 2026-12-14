@@ -4,7 +4,7 @@
 
 ## World
 
-**Quiet product.** Zinc canvas, black/white type, hairline borders, small shadows. Violet is reserved for AI affordances only. **Inter** for UI chrome; **Source Serif 4** for display type and long-form prose (Lane A — editorial calm).
+**Quiet product.** Zinc canvas, black/white type, hairline borders, small shadows. Violet is reserved for AI affordances only. **Inter** for UI chrome; **Source Serif 4** for marketing display type. Notes use Inter.
 
 Two surfaces share one density language; scale differs by job:
 
@@ -25,13 +25,13 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 | List / menu rows | sidebar `h-8`, `rounded-md`, 16px icons, 8px icon gap, 2px between rows |
 | Section labels | 12px medium sentence case in the sidebar; elsewhere `text-xs` uppercase + tracking, muted |
 | Meta / captions | `text-xs` (12px floor — no 10px chrome). Sidebar counts, empty, and loading stay here |
-| Document title | `prose-noema-heading` at `1.875rem`, weight 500, tracking `-0.02em` |
-| Body (notes) | `prose-noema` — 17px / 1.7, tracking 0, oldstyle figures, measure `66ch` |
+| Document title | Inter 28px/600, 24px on narrow screens, wrapping |
+| Body (notes) | Inter 16px/26px, 720px measure, 12px paragraph gap |
 | Subhead | `text-sm font-semibold` |
 | Compact badges | `h-5`, `text-xs` |
 | AI | Violet only (e.g. Ask Noema, AI checklist marks) |
 
-**Do not:** sidebar rows at `h-9` with `rounded-xl`; a weight change on the active sidebar row; note titles at `text-2xl+`; footer shortcut captions; violet on non-AI chrome.
+**Do not:** sidebar rows at `h-9` with `rounded-xl`; a weight change on the active sidebar row; footer shortcut captions; violet on non-AI chrome.
 
 ## Color
 
@@ -50,11 +50,11 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 - **Display / prose serif:** Source Serif 4 Variable — `font-heading`, `prose-noema`, `prose-noema-heading` utilities
 - **Marketing headline:** serif display, ~`text-3xl` / `sm:text-4xl`
 - **Marketing body:** Inter `text-sm`, muted, narrow measure
-- **App note title / body:** serif scale via `prose-noema*`; shell stays Inter
-- **Note measure:** `66ch` on the 17px serif. The block gutter sits outside that measure.
+- **App note title / body:** Inter 28px/600 and 16px/26px; shell stays Inter
+- **Note measure:** `720px` on the 16px Inter body. The block gutter sits outside that measure.
 - **Chat answers:** Inter at 15px / 1.6 on the main surface, and `text-xs` on the rail.
 - **Sidebar names:** Inter 14px. Counts, empty, and loading stay 12px. The active row is a wash, with no weight change. Search is a compact field.
-- **Editor pane:** `bg-editor` (slightly lifted from card in dark mode)
+- **Editor pane** uses white with #333333 body text or #151515 with #CECECE body text. Borders and code surfaces derive from the text color.
 
 ## Marketing page `/`
 
@@ -76,7 +76,14 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 - **Target sidebar:** a file tree of notes, chats, and folders, a link to the vault page, an inbox button that opens a large popover, and an entry for agents. The inbox is not its own page.
 - **Sidebar:** 264px desktop default, resizable from 220 to 400px. Width and collapsed sections persist locally per account. Use a 15px semibold wordmark, 12px outer inset, 20px section gaps and 16px indentation per tree level. Keep New, Ask Noema and the Inbox preview above the scroll area. Pinned and Recent hide when empty. Workspace contains the tree and Archived. Vault and Agents previews sit above the account menu. Global search stays in the workspace header.
 - Main: live notes, chats, and project home.
-- Note text is `66ch`; chat keeps the 720px column. Collapse via control + `⌘\`.
+- Note text is `720px`; chat keeps the 720px column. Collapse via control + `⌘\`.
+
+## Note editor
+
+- Keep the article centered with a 48px desktop top inset, 20px title gap and 25vh after the last block. Use 16px side insets below 480px.
+- Use 22px, 18px and 16px semibold headings. Selection controls and slash commands use 13px Inter.
+- Keep word count and save status below the scrolling document. Properties, history and note chat share one 320px panel, overlaid below 800px of workspace width.
+- Ask Noema attaches selected text for review before sending. Inline @noema requests remain available in saved notes.
 
 ## Motion
 
