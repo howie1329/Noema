@@ -20,14 +20,13 @@ App: **http://localhost:3000**. Requires Clerk auth and a Convex deployment URL 
 
 ## Workspace shell
 
-The shell is live data, not mock fixtures:
+- **Sidebar** — synced Pinned and Recent shortcuts above a draggable Workspace tree. Inbox, Vault and Agents are disabled previews.
+- **Folders** — browse paginated notes and chats, set chat instructions and archive or restore folders.
+- **Notes** — edit Markdown, manage properties and request edits through inline `@Noema` or note chat. AI edit history includes before and after snapshots.
+- **Chat** — stream responses in standalone or note-scoped conversations and attach files. A note-scoped chat follows the note’s folder.
+- **Search** — show keyword results first and merge semantic note matches when available.
 
-- **Sidebar** — Home (projects + recent notes/chats), Chats, Library
-- **Tabs** — notes, chats, or **project home**; all tabs can be closed (empty main state)
-- **Projects** — create / archive / unarchive; assign from note properties or chat header; project home for instructions and scoped create/attach
-- **Ask Noema** — right rail chat, optionally note-scoped (inherits note `projectId` when creating)
-
-Focus helpers: `src/lib/shell-focus.ts`. Project list hook: `src/hooks/use-workspace-projects.ts`.
+See the [roadmap](../../docs/ROADMAP.md) for progress on universal mentions, Plan and Research modes, interactive controls and Vault.
 
 ## Scripts
 

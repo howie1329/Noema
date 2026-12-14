@@ -1,0 +1,149 @@
+# Noema roadmap
+
+Last reviewed December 14, 2026 against `6879851` on `master`.
+
+The [product brief](PRODUCT_BRIEF.md) defines the experience. This checklist tracks implementation. A checked box means the feature exists in the repository. Deployment and live provider access require separate verification. Open boxes describe remaining work, including the missing parts of features already in use.
+
+## Current priorities
+
+1. Make every loose item reachable, support long notes and verify hybrid search against real workspace data.
+2. Add chat embeddings, universal mentions and AI retrieval across the workspace.
+3. Let someone turn a conversation into a note, download it as Markdown and reuse files from the Vault.
+4. Add web search, Plan mode and interactive questions, then build out sourced research.
+
+Phases group related work and can overlap. The first end-to-end goal is to reference existing work in a new chat, make decisions together and leave with an editable, portable plan.
+
+## 1. Foundation
+
+### Workspace
+
+- [x] Clerk sign-in and account-scoped Convex data
+- [x] Resizable sidebar, responsive layout and light and dark themes
+- [x] Unified tree of folders, notes and chats
+- [x] Create, rename, archive and restore folders
+- [x] Folder home with instructions and paginated note and chat browsing
+- [x] Manual filing, drag and drop and reordering
+- [x] Synced Pinned and Recent shortcuts
+- [ ] Make every loose note and chat reachable even beyond the sidebar's 50-item limits
+
+### Notes and conversations
+
+- [x] Markdown notes in Tiptap with autosave and automatic titles
+- [x] Slash commands and block controls
+- [x] Note type, status, tags and folder assignment
+- [x] Standalone and note-scoped conversations with saved history
+- [x] Model selection, streaming, stop and copy controls
+- [x] Markdown answers and highlighted code
+- [x] Attach files to chat messages
+- [x] Read note content by ID
+- [ ] Give chat and inline requests access to passages beyond the first 8,000 characters
+
+### Search
+
+- [x] Search note text, chat titles, messages and folder names
+- [x] [Background note embeddings](adr/0003-note-embeddings.md) after a quiet period
+- [x] [Hybrid search](adr/0004-hybrid-search.md) with exact-title priority, semantic note matches and keyword fallback
+- [x] Cache semantic results, invalidate stale entries and rate-limit requests
+- [ ] Verify provider access, backfill coverage, ranking and outage recovery on a real workspace
+- [ ] Embed chats after completed turns
+- [ ] Include semantic chat matches in search
+- [ ] Explain external processing of notes and search phrases and provide controls before public launch
+
+### Vault
+
+- [ ] Create one account-wide library for images and PDFs
+- [ ] Upload, preview, manage and remove files
+- [ ] Retain chat attachments for reuse across chats and devices
+
+## 2. Context and intelligence
+
+- [x] Include the current note and folder name and instructions in scoped conversations
+- [ ] Add a searchable `@` menu in notes and chat, prioritizing nearby and recent items
+- [ ] Reference notes, chats and folders by stable ID across renames and moves
+- [ ] Reference Vault files once available
+- [ ] Make document mentions navigable without invoking AI
+- [ ] Let Noema search the workspace and retrieve relevant notes and conversations across a folder or account
+- [ ] Combine multiple sources and let people inspect, add and remove context
+- [ ] Cite workspace sources with links back to the originals
+- [ ] Suggest related notes, conversations and connections between items
+
+## 3. Thinking and discovery
+
+- [x] Standard chat
+- [ ] Offer Chat, Plan and Research in the composer with appropriate instructions and tools
+- [ ] Add web search and Firecrawl page extraction and site crawling
+- [ ] Compare multiple sources, cite claims and save findings as a note
+- [ ] Run deep research in the background and report completion through Inbox
+- [ ] Guide brainstorming with questions about goals, constraints and missing requirements
+- [ ] Challenge assumptions, compare alternatives and validate ideas
+- [ ] Track decisions and refine a structured plan over multiple turns
+- [ ] Render interactive questions with single and multiple selections
+- [ ] Add checklists, comparison tables, source cards and document previews
+- [ ] Let people revise interactive plans and save their choices as portable Markdown
+
+## 4. Document creation and editing
+
+- [x] Apply requested edits from note chat or an inline `@Noema` request
+- [x] View AI edit snapshots and undo while the current body still matches the edit
+- [ ] Create a new note from chat and choose an appropriate destination
+- [ ] Turn a conversation or multiple sources into a structured document
+- [ ] Save a single response as a note or append it to existing writing
+- [ ] Edit several notes in one request
+- [ ] Extend history to ordinary edits, compare versions and restore an earlier version
+- [ ] Review documents for gaps and inconsistencies
+- [ ] Route inline requests to the appropriate action, including requests that leave the writing intact
+- [ ] Download an individual Markdown note
+
+## 5. Intelligent organization
+
+- [ ] Open Inbox as a popover with persistent items people can cycle through and dismiss
+- [ ] Show completed research with a link to the resulting note
+- [ ] File notes and chats independently after quiet saves or completed turns, once embeddings are ready
+- [ ] Match existing folders, create folders for clear groups and leave uncertain matches alone
+- [ ] Explain automatic moves in Inbox and offer undo before enabling automatic filing
+- [ ] Restore the previous location, remove newly empty agent-created folders and remember rejected moves
+- [ ] Add a manual tidy action, automatic filing toggle and organization instructions
+
+## 6. Capture and productivity
+
+- [ ] Turn natural-language input into a daily plan or to-do note
+- [ ] Extract action items from notes and conversations
+- [ ] Interpret dates and times and schedule reminders from capture or `@Noema`
+- [ ] Link reminders to their source without changing the note
+- [ ] Show, complete and dismiss upcoming reminders in Inbox
+- [ ] Support dictation
+
+## 7. Handoff and portability
+
+Single-note Markdown download is tracked in phase 4.
+
+- [ ] Export formatted PDFs
+- [ ] Export selected documents, folders and project context together
+- [ ] Generate requested files from chat or `@Noema`
+- [ ] Connect GitHub through Composio and select a repository and path
+- [ ] Create and update repository documents on request
+- [ ] Support additional export destinations
+
+## 8. Memory, skills and agents
+
+- [ ] Keep personal and folder memory in editable Markdown with a rebuildable retrieval index. See the [memory plan](superpowers/plans/2026-12-14-memory-and-retrieval.md)
+- [ ] Summarize where a project left off and suggest relevant past work
+- [ ] Detect contradictions across documents and suggest consistent updates
+- [ ] Save repeated workflows as skills with instructions, context, tools and output formats
+- [ ] Create agents with explicit scope, permissions, triggers and connections
+- [ ] Run scheduled and background tasks such as daily briefings
+- [ ] Collect feedback on agent actions
+- [ ] Connect Gmail, Slack, calendars and other external sources
+- [ ] Compare GitHub repository progress with workspace plans
+- [ ] Explore isolated computer environments for agents
+
+## 9. Platform expansion
+
+- [x] Web application
+- [ ] Verify and refine editing, chat and navigation on small touch screens
+- [ ] Native desktop application
+- [ ] Native mobile application
+
+## Maintaining this file
+
+Update the relevant box in the same change as the feature. Split partial work into a checked capability and an open follow-up. Refresh the review date and priorities when reviewing the whole roadmap. Keep product decisions in the [brief](PRODUCT_BRIEF.md), terminology in the [glossary](../CONTEXT.md) and implementation details in [architecture decisions](adr/).

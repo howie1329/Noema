@@ -4,45 +4,33 @@
 
 ## Platform
 
-web now. Mobile and desktop follow once the web workspace matches the brief.
+Web first. Native desktop and mobile follow once the web experience is dependable.
 
 ## Users
 
-**Primary:** the builder (Howard) as the daily driver for thinking, writing, and handing context to the place the work gets built.
-
-**Next:** a small invite-only list once the foundation is in daily use.
+People who turn scattered information into useful work, including students, professionals, entrepreneurs, creators and developers. Howard is the first daily user, followed by a small invite-only group.
 
 ## Product Purpose
 
-Noema is one workspace for notes and chat: a file tree the agent keeps organized, capture and reminders on top of that tree, and a handoff of the result as Markdown, a PDF, or a file in a repo.
-
-**Order:** the tree, filing, vault, inbox, and Markdown notes come first. Capture and reminders come after the tree is solid. Handoff comes after capture. Agents with connections, memory, email, and Slack come after those.
-
-**One-line pitch:** A workspace that holds the notes and the chats, keeps them filed, and hands the context off as a file.
+Noema helps people think, research, plan and write with AI in one workspace. Start with a question, bring in relevant notes and sources, explore decisions together and keep the result as a portable document.
 
 ## Positioning
 
-Moss keeps the agent inside the note. Notion is the full workspace. Char acts from a line in the notepad. Charpedia remembers so you stop explaining twice. Noema is those jobs in one file tree. The agent files and creates. Notes and chats stay intact.
-
-Authoritative direction: [`docs/PRODUCT_BRIEF.md`](docs/PRODUCT_BRIEF.md).
+The same notes, conversations, folders and files can support a study guide, a business proposal or a software specification. Keep those workflows accessible from the workspace people already use.
 
 ## Operating Context
 
-- **Build posture:** a rewrite, including the stack, is allowed when it gets closer to the brief. The repo’s current stack is what is running, not a lock.
-- **Honesty:** the running app is sign-in, a file tree of notes, chats, and folders, and requested edits that write through `editNote`. A chat opened from a note still follows that note’s folder. Background note embeddings require an OpenRouter key with model access. Hybrid search combines keyword matches with semantically related notes. Related notes, chat embeddings, vault, inbox, filing, and automations are not built.
-- **Launch model:** invite-only use by the builder first.
+The [product brief](docs/PRODUCT_BRIEF.md) defines intended behavior. The [roadmap](docs/ROADMAP.md) tracks what works today, what remains and what comes next. Describe a capability as available only once implemented and verified for that environment.
 
 ## Capabilities and Constraints
 
-**Foundation:** synced Pinned and Recent shortcuts above a Workspace tree of notes, chats, and folders (a project is a folder); one vault for images and PDFs; filing after embeddings, with inbox undo; inbox as a large popover; `@Noema` judged by the model from the prompt.
-
-**Capture:** a spoken or typed list of what today needs becomes a note, filed when it matches an existing pattern, with reminders in the inbox.
-
-**Handoff:** Markdown, PDF, or a file in a GitHub repo.
-
-**Later:** user-created agents (instructions, scope, trigger, connections via Composio), memory, thumbs on actions, email and Slack, dictation, a Daytona-style computer as an exploration.
-
-**Standing limits:** filing leaves notes and chats intact. A reminder leaves the note text as written because the prompt says so. The editor does not hardcode a verb table.
+- **Foundation.** Keep Markdown notes, chats and folders together. Vault holds reusable files.
+- **Context.** Let people link work with `@`, invoke `@Noema`, see retrieved sources and adjust them.
+- **Discovery.** Chat, Plan and Research support discussion, guided questions and sourced investigation. Interactive choices should produce useful writing.
+- **Creation.** Turn conversations into editable notes with visible changes and early Markdown download.
+- **Organization and capture.** File confidently with undo. Reminders leave the original writing intact.
+- **Handoff.** Export PDFs, sets of documents and files to a chosen repository.
+- **Later work.** Add inspectable memory, reusable skills, connected agents and native apps.
 
 ## Brand Commitments
 
@@ -54,6 +42,7 @@ Authoritative direction: [`docs/PRODUCT_BRIEF.md`](docs/PRODUCT_BRIEF.md).
 
 | Asset | Path |
 | --- | --- |
+| Implementation progress | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
 | Product direction | [`docs/PRODUCT_BRIEF.md`](docs/PRODUCT_BRIEF.md) |
 | Domain glossary | [`CONTEXT.md`](CONTEXT.md) |
 | Design system | [`DESIGN.md`](DESIGN.md) |
@@ -62,8 +51,8 @@ Authoritative direction: [`docs/PRODUCT_BRIEF.md`](docs/PRODUCT_BRIEF.md).
 
 ## Product Principles
 
-1. **The tree holds the work.** Pinned and Recent help people return to it. Capture, reminders, and handoff sit on it. Agents and outside tools come after it works.
-2. **File and create.** Moves and new notes are how the agent organizes. Notes and separate chats stay intact.
+1. **The tree holds the work.** Pinned and Recent help people return to it. Mentions keep sources connected as work moves.
+2. **Preserve the original work.** Moves and new notes are how the agent organizes. Notes and separate chats stay intact.
 3. **Prompt judgment for `@Noema`.** Standing behavior lives in the prompt. Placement of research is learned by trying models, not a hardcoded table.
 4. **Visible corrections.** A filing undo restores the item and is remembered. Memory the person can read comes later.
 5. **Markdown out.** The saved note is Markdown. A PDF or a repo file is an export of it.

@@ -1,6 +1,6 @@
 # Agent server
 
-Hono app on Node. Owns AI / model and external API calls (per product brief). Loads chat (and related note / **project**) from Convex as the signed-in user.
+Hono app on Node. Handles model calls for chat, note edits and titles using the signed-in user’s Convex access. Convex handles [background note embeddings](../../docs/adr/0003-note-embeddings.md) and [semantic search](../../docs/adr/0004-hybrid-search.md) separately.
 
 ## Run
 
@@ -27,6 +27,10 @@ For `POST /chat`, after loading the chat document the server may set model `inst
 2. **Project** — if `chat.projectId` is set, load the project and append name + optional project instructions.
 
 Both can apply (note block first, then project). See `src/chat.ts` and `src/convex.ts` (`loadNote`, `loadProject`).
+
+The server includes up to 8,000 characters of note body in context. The `read_note` tool has the same limit. Folder instructions supply guidance without loading every item in the folder. Inline asks currently request an edit.
+
+See the [roadmap](../../docs/ROADMAP.md) for long-document support, workspace retrieval, planning and web research.
 
 ## Env
 

@@ -1,8 +1,6 @@
 # Noema
 
-Noema is one workspace for notes and chat. The sidebar combines shortcuts with the Workspace tree the agent keeps organized. Capture, reminders, and handing work off as a file sit on that tree.
-
-Direction: [`docs/PRODUCT_BRIEF.md`](docs/PRODUCT_BRIEF.md).
+Noema brings notes, chats and files together for thinking, research, planning and writing. These terms describe the intended product. See the [brief](docs/PRODUCT_BRIEF.md) for direction and the [roadmap](docs/ROADMAP.md) for implementation status.
 
 ## Language
 
@@ -65,8 +63,21 @@ One result of an in-note ask or a chat: a requested change to the note body. The
 _Avoid_: The only meaning of `@Noema`, ghost block
 
 **In-note ask**:
-A paragraph whose text addresses Noema (`@noema` or `@ Noema`, any capitalization) plus a request. The model reads the request. A reminder becomes an inbox item and the note text stays as written. Research may stay in the note, become a new note, or land in an existing folder. An export produces a file. A request to change the writing is a note edit. Standing behavior lives in the prompt. Enter leaves that line out of the saved note.
-_Avoid_: A hardcoded verb table, `@type/name` typed objects, command-bar `@` jump
+A request addressed to `@Noema` in a note. Today it requests an edit. As more tools arrive, the model can choose an appropriate action. For example, a reminder should preserve the source text.
+
+## Context and discovery
+
+**Mention** — A reference selected with `@` that follows a note, chat, folder or file across renames and moves. Only addressing Noema invokes the assistant in a note.
+
+**Workspace context** — Material selected by a person or retrieved for an answer. A citation links back to a source.
+
+**Plan mode** — A conversation that clarifies goals, compares options and records decisions in a revisable plan.
+
+**Research mode** — A conversation that investigates a question using workspace and external sources and returns cited findings.
+
+**Generative UI** — Interactive controls the assistant selects during a conversation, such as a choice of priorities or a checklist. The resulting decisions can be saved as Markdown.
+
+**Skill** — A reusable workflow with instructions, tools, context and an expected output format.
 
 ## Tree
 

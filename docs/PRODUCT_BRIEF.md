@@ -1,25 +1,16 @@
 # Noema — Product Brief
 
-Last updated: Dec 12, 2026
+Updated December 14, 2026
 
-This file is the product direction. It replaces the Dec 9 brief. Auto-linking as the differentiator, the review-queue trust model, the locked 0.0.1–1.0 roadmap, and the rule to ship one AI feature and resist scope creep are retired. Older specs under `docs/superpowers/specs/` record earlier decisions. Where they disagree with this file, this file wins.
+This brief defines product direction and takes precedence over older specs. The [roadmap](ROADMAP.md) tracks implementation and priorities.
 
 ## What it is
 
-Noema is one workspace for notes and chat. It is the place you write, ask, and keep work organized, and the place that context leaves from when you need a file somewhere else.
+Noema is a workspace for thinking, researching, planning and writing with AI. Someone studying for an exam can bring together lectures and readings. A founder can compare markets. A developer can turn a discussion into a feature specification. All three can revisit the sources, refine the result and take it elsewhere as a file.
 
-The product has one shape and a fixed order:
-
-1. **Foundation.** A file tree of notes, chats, and folders. Filing that keeps the tree organized. One vault. An inbox. Notes stored as Markdown.
-2. **Capture.** Say what today needs. Get a note and reminders.
-3. **Handoff.** Turn that context into a Markdown file, a PDF, or a file in a repo.
-4. **Later ring.** Agents with connections, memory, email and Slack, dictation, and mobile and desktop.
-
-Web is what we build now. Mobile and desktop are part of the product after the web workspace is this. A rewrite of the app, including the stack, is allowed when it gets closer to this direction.
+The first priority after a dependable web workspace is helping people use their own material to develop ideas. A person should be able to start a chat, bring in existing work, explore options and leave with an editable Markdown note. Basic Markdown download belongs in that workflow. Organization, reminders and broader exports build on it.
 
 ## Foundation
-
-The tree has to be solid before capture or handoff.
 
 ### Sidebar
 
@@ -56,6 +47,35 @@ Noema keeps successful semantic results in memory for up to five minutes within 
 
 One vault per account, linked from the sidebar. Images and PDFs come first. A file added in a chat stays in the vault, so another chat or another device can use it.
 
+## Context and intelligence
+
+Typing `@` in notes or chat opens a searchable menu. Suggest nearby and recent items first. A mention of a note, chat, folder or Vault file links to that item by ID, even after a rename or move. A person can link documents without asking the model to act. Addressing `@Noema` invokes the assistant.
+
+People can select sources explicitly or let Noema retrieve relevant work across their workspace. They can see what was used, adjust the selection and follow citations back to the originals. Related items help people discover connections while reading.
+
+## Thinking and discovery
+
+Chat supports everyday discussion and writing. Plan asks focused questions, tests assumptions and records decisions as the plan evolves. Research combines workspace material with web search and Firecrawl extraction, compares sources and cites findings. Longer investigations can finish in the background.
+
+Use interactive questions, selections, checklists, comparison tables, source cards and previews when they make a decision easier. Keep answers and conclusions usable as Markdown outside the interface.
+
+## Document creation
+
+A person can save a response, append it to an existing note or turn a discussion and its sources into a new document. Noema can review the draft, identify gaps and help revise related notes. Keep changes inspectable with history, comparison and restoration.
+
+### @Noema
+
+A line in a note that addresses Noema is a request to the model. Today the inline tool handles edits only. The intended behavior expands as tools become available. Standing behavior lives in the prompt. The editor does not encode a verb table.
+
+- A reminder becomes an upcoming inbox item, with the note attached as context. The note text stays as the person wrote it.
+- Research may stay in the note it was asked from, become a new note, or land in a folder that already exists for that kind of work. The model chooses. The person can follow up and tell it to move the writing.
+- An export request produces a Markdown file or a PDF.
+- A request to change the writing is a note edit. The running app writes that edit through `editNote`, with undo and a before/after snapshot.
+
+Where research lands before memory exists is something we learn by trying prompts. It is not a hardcoded placement table.
+
+## Intelligent organization
+
 ### Filing
 
 Filing runs only after the note or chat has an embedding.
@@ -76,40 +96,33 @@ Note embeddings are processed in the background. Chat embeddings and automatic f
 
 The inbox is a large popover, not its own page. You cycle through it and clear it. It is the gist of what is on your plate and what just happened in the workspace.
 
-An item can be an upcoming reminder, a filing move with undo, research that is ready to read, or something the agent found interesting. Email and Slack arrive as the same kind of item in the later ring. Finished research is also a note in the tree. The inbox item is how you hear that it is ready.
-
-### @Noema
-
-A line in a note that addresses Noema is a request to the model. Standing behavior lives in the prompt. The editor does not encode a verb table.
-
-- A reminder becomes an upcoming inbox item, with the note attached as context. The note text stays as the person wrote it.
-- Research may stay in the note it was asked from, become a new note, or land in a folder that already exists for that kind of work. The model chooses. The person can follow up and tell it to move the writing.
-- An export request produces a Markdown file or a PDF.
-- A request to change the writing is a note edit. The running app writes that edit through `editNote`, with undo and a before/after snapshot.
-
-Where research lands before memory exists is something we learn by trying prompts. It is not a hardcoded placement table.
+An item can be an upcoming reminder, a filing move with undo, research that is ready to read, or something the agent found interesting. Email and Slack arrive as the same kind of item when connections arrive. Finished research is also a note in the tree. The inbox item is how you hear that it is ready.
 
 ## Capture
 
-After the tree works: you open the app and say what today needs. Dictation belongs here, later. Noema writes a to-do note. Filing puts a repeated daily list into a folder such as Daily Log when that folder fits. Reminders go to the inbox, timed from the context.
+Tell Noema what today needs or ask it to extract action items from a conversation. Dictation belongs here, later. Noema writes a to-do note. Filing puts a repeated daily list into a folder such as Daily Log when that folder fits. Reminders go to the inbox, timed from the context.
 
 ## Handoff
 
-After capture works: you build context in Noema, then ask for a Markdown file or a PDF and take it to where you build, or have that Markdown written into a GitHub repo. Composio is the path for the repo write.
+Start with individual Markdown downloads. Later, export a PDF, a group of documents or a folder, or write Markdown to a chosen path in a GitHub repository. Composio is the path for the repo write.
 
-## Later ring
+## Memory, skills and agents
 
-These wait until the foundation, capture, and handoff are real.
+Save recurring workflows as skills with instructions, context, tools and an output format. Project memory helps people resume work, revisit decisions and catch contradictions. Calendar and repository connections can supply additional context.
 
 **Agents.** A person creates an agent with instructions, a scope, a trigger, and the connections it may use. Composio supplies most outside connections. An agent may schedule another agent when asked or when it fits, including without a confirmation step. A daily brief is the example: recent notes, the inbox, and new mail, turned into something to read. Sending email, posting to Slack, or writing to GitHub still happens because a person asked, or because an agent they created has that connection.
 
-**Memory.** Later, and still an open choice of implementation: a service such as Supermemory, or a `user.md` the model keeps current. Thumbs up and thumbs down on actions are a separate later signal for what a person liked. Filing undo is already a correction in the foundation. It does not wait on this system.
+**Memory.** Planned as personal and folder Markdown documents maintained primarily by Noema and fully editable by the person. Convex creates each document on its first meaningful write by either party. The visible document is authoritative and its retrieval index can be rebuilt. See the [memory and retrieval implementation plan](superpowers/plans/2026-12-14-memory-and-retrieval.md). Thumbs up and thumbs down on actions are a separate later signal for what a person liked. Filing undo is already a correction in the foundation. It does not wait on this system.
 
 **Outside the workspace.** Email and Slack start as notifications and as writing you can do in a note or in chat. A Daytona-style computer for agents is a direction to explore, not part of the foundation.
 
-## Running app
+## Platform expansion
 
-As of Dec 12, 2026, the deployed shape is behind this direction.
+Start on the web and refine small-screen workflows before building native desktop and mobile apps.
+
+## Current implementation
+
+See the [roadmap](ROADMAP.md) for detailed progress.
 
 - Clerk sign-in. Convex notes, chats, and projects. A Hono agent server for model calls.
 - A requested edit from note-scoped chat or an `@noema` line is written with `editNote`. Undo restores the previous body while the note still matches what was written.
@@ -131,7 +144,7 @@ The repo runs TanStack Start and shadcn on Vercel, Convex for data, a Hono agent
 
 ## Open
 
-- Memory is Supermemory, a `user.md`, or something else.
+- How long memory history should be retained and how forgetting should affect linked sources.
 - Which prompts make research land in the right place.
 - Whether agents get a Daytona-style computer.
 - The mobile shell and the desktop shell.
