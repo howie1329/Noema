@@ -1,3 +1,4 @@
+import "@/components/landing/landing.css"
 import { Outlet, createFileRoute } from "@tanstack/react-router"
 
 import { LandingNav } from "@/components/landing/landing-nav"
@@ -8,7 +9,10 @@ export const Route = createFileRoute("/_marketing")({
 
 function MarketingLayout() {
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground selection:bg-foreground selection:text-background">
+    <div
+      id="top"
+      className="landing flex min-h-dvh flex-col bg-background text-foreground selection:bg-foreground selection:text-background"
+    >
       <LandingNav />
       <Outlet />
     </div>

@@ -37,7 +37,14 @@ export function ModeToggle({ showLabel = false }: { showLabel?: boolean }) {
           />
         }
       >
-        <current.icon className="size-4" />
+        {theme === "system" ? (
+          <>
+            <Sun className="size-4 dark:hidden" />
+            <Moon className="hidden size-4 dark:block" />
+          </>
+        ) : (
+          <current.icon className="size-4" />
+        )}
         {showLabel && current.label}
       </DropdownMenuTrigger>
       <DropdownMenuContent

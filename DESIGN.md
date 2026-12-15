@@ -1,98 +1,122 @@
-# Noema — design system
+# Noema design system
 
 <!-- impeccable:design-schema 1 -->
 
-## World
+Use this guide for new UI and design reviews. The workspace prioritizes reading, writing and quick navigation. Use typography, spacing and neutral surface changes to establish hierarchy. Reserve violet for AI. Keep controls close to the content they affect.
 
-**Quiet product.** Zinc canvas, black/white type, hairline borders, small shadows. Violet is reserved for AI affordances only. **Inter** for UI chrome; **Source Serif 4** for marketing display type. Notes use Inter.
+## Foundations
 
-Two surfaces share one density language; scale differs by job:
+[Shared styles](packages/ui/src/styles/globals.css) define the base tokens. Use semantic tokens in components. The values below document the current themes. Apply surface overrides only inside their owning component.
 
-| Surface | Mode | Job |
+| Surface or role | Light | Dark |
 | --- | --- | --- |
-| Marketing `/` | Persuade | Invite someone to create an account |
-| App `/home` | Operate | Daily workspace chrome |
+| Background | `#FAFAF9` | `#151514` |
+| Foreground | `#191918` | `#F2F2EE` |
+| Muted foreground | `#686865` | `#ADADA7` |
+| Card and popover | `#FFFFFF` | `#1E1E1D` |
+| Border | `#E7E7E4` | `#333331` |
+| Shared sidebar token | `#F5F5F3` | `#191918` |
+| Workspace navigation | `#F6F6F6` | `#1C1C1C` |
+| Navigation hover / selected | `#EAEAEA` / `#DEDEDE` | `#292929` / `#404040` |
+| Editor and inspector canvas | `#FFFFFF` | `#151515` |
+| Note body / heading | `#333333` / `#222222` | `#CECECE` / `#E0E0E0` |
 
-## Shared density (Operate baseline)
+Use neutral primary actions, destructive tokens for destructive actions and the AI accent for AI controls and activity. Derive editor borders and recessed surfaces from local ink and canvas colors. Keep selected, hovered and keyboard-focused states distinguishable.
 
-Use these sizes across **app shell** and as the quiet reference for marketing chrome (nav, card controls). Marketing headline may sit one step larger; it must not return to oversized display type.
+### Typography and spacing
 
-| Role | Pattern |
+Use Inter Variable for the workspace, including notes and chat. Use the system monospace stack for code. Keep Source Serif 4 display styles scoped to marketing. Sizes assume a 16px root.
+
+| Role | Size and treatment |
 | --- | --- |
-| Chrome base | `text-xs` outside the sidebar |
-| Sidebar names | Inter 13px, 28px rows |
-| Icons (chrome) | `size-3.5`, hit target `size-7`, muted unless active / AI |
-| List / menu rows | sidebar 28px, `rounded-md`, 16px icons, 8px icon gap, 2px between rows |
-| Section labels | 12px medium sentence case in the sidebar; elsewhere `text-xs` uppercase + tracking, muted |
-| Meta / captions | `text-xs` (12px floor — no 10px chrome). Sidebar counts, empty, and loading stay here |
-| Document title | Inter 28px/600, 24px on narrow screens, wrapping |
-| Body (notes) | Inter 16px/26px, 720px measure, 12px paragraph gap |
-| Subhead | `text-sm font-semibold` |
-| Compact badges | `h-5`, `text-xs` |
-| AI | Violet only (e.g. Ask Noema, AI checklist marks) |
+| Metadata, hints, status and group labels | 12px, muted, sentence case |
+| Navigation, tabs, menu items and settings labels | 13px, medium for labels |
+| Inspector chat | 13px / 21px |
+| Full chat | 14px / 23px |
+| Search input | 15px desktop, 16px narrow |
+| Default note body | 16px / 26px, regular |
+| Note headings H1 / H2 / H3 | 22px / 18px / 16px, semibold |
+| Note title | 28px, semibold, 1.25 line height |
 
-**Do not:** sidebar rows at `h-9` with `rounded-xl`; a weight change on the active sidebar row; footer shortcut captions; violet on non-AI chrome.
+Use a 4px spacing scale with 6px and 10px half steps. Start with 8px between icons and labels, 16px panel insets and 24px between content groups. Use 6px corners for compact selections, 8px for controls and 12px for dialogs. Use subtle shadows for overlays.
 
-## Color
+### Shared controls
 
-| Role | Usage |
-| --- | --- |
-| Canvas | `zinc-100` light, `zinc-950` dark |
-| Text | `foreground` / `muted-foreground` |
-| Card | `card` on canvas, hairline border, small shadow |
-| Primary CTA | `primary` — black in light, white in dark |
-| AI marks | Violet wells / icons only |
-| Privacy / neutral marks | Zinc wells — never violet |
+- Reuse [shared UI primitives](packages/ui/src/components). Keep page-specific styling local to the feature.
+- Use 14–16px line icons and a 28px desktop target for compact actions. Give icon-only buttons accessible names and tooltips. Provide larger targets on touch screens.
+- Use ghost buttons for secondary actions, a filled button for the primary action and a clear confirmation for permanent deletion.
+- Use labeled switches for independent preferences, radio groups for mutually exclusive visible choices and selects when space is limited. Keep disabled controls legible.
 
-## Typography
+## Workspace
 
-- **UI sans:** Inter Variable (`packages/ui` globals)
-- **Display / prose serif:** Source Serif 4 Variable — `font-heading`, `prose-noema`, `prose-noema-heading` utilities
-- **Marketing headline:** serif display, ~`text-3xl` / `sm:text-4xl`
-- **Marketing body:** Inter `text-sm`, muted, narrow measure
-- **App note title / body:** Inter 28px/600 and 16px/26px; shell stays Inter
-- **Note measure:** `720px` on the 16px Inter body. The block gutter sits outside that measure.
-- **Chat answers:** Inter 14px/23px in full-screen conversations and 13px/21px in the side panel. Keep replies directly on the editor canvas. Use a recessed user bubble up to 70% wide, 12px corners and 24px between messages. Keep attachment and model controls visible in the multiline composer.
-- **Sidebar names:** Inter 13px. Counts, empty, and loading stay 12px. The active row is a wash, with no weight change. Search sits beside New chat.
-- **Editor pane** uses white with #333333 body text or #151515 with #CECECE body text. Borders and code surfaces derive from the text color.
+The workspace at `/home` is a continuous surface. Separate the left navigation, central work area and optional right inspector with fine seams. Keep the editor mounted when opening overlays. Preserve active work, scroll position and unsent input across temporary view changes.
 
-## Marketing page `/`
+### Sidebar and header
 
-1. **Header:** wordmark left; feature names (Notes, Chat, Inbox) that do not navigate yet; Sign in and the theme toggle on the right. Sign in opens Clerk. Compact: `text-xs` links, `size-7` toggle, tight vertical padding.
-2. **One screen:** left — brand row (mark + Noema + pronunciation), headline, one sentence (a tree of notes and chats the agent keeps filed, and a file when you need the context elsewhere), a small note example (`@noema` ask, the result, Undo when the result was an edit), then **Today** and **Next**. Right — account card. Today: write a note, ask from that note, a requested edit written in with undo. Next: filing with an inbox undo, the vault, then capture and a Markdown or PDF handoff. Violet wells only on AI lines.
-3. **No footer.**
-4. **Mobile:** content stacks; feature names wrap under the wordmark.
-
-### Account card
-
-- Clerk modal: Create account and Sign in. No email form inside the card.
-- A signed-in person sees Open workspace, which goes to `/home`. A signed-in visit to `/` redirects to `/home`.
-- Caption: “Free, with limits.”
-- Density: `rounded-xl`, buttons ~`h-9`.
-
-## App shell `/home`
-
-- Zinc canvas; **sidebar**, **main**, and the **Ask Noema** rail as floating `rounded-xl` cards with ~8px gap.
-- **Sidebar** uses a 288px default width, resizable from 220 to 400px. Place history beside collapse, then New chat, Search and New note. Keep Pinned, Workspace and Recent in that order with 24px gaps. Show five recent items before expansion and anchor the account avatar at the bottom.
-- Use #1C1C1C in dark mode with #292929 hover and #404040 selection. Below 768px use a drawer with 44px rows and 15px labels.
-- Main: live notes, chats, and project home.
-- Note text is `720px`; full-screen chat uses a centered 760px column. Collapse via control + `⌘\`.
+- [Navigation](apps/web/src/components/shell/workspace-sidebar.css) defaults to 288px and resizes from 220–400px. Use 28px desktop rows with 13px labels, 16px icons and a neutral selection fill. Keep label weight stable on selection.
+- Place collapse and navigation history at the top. Group New chat, Search and New note above Pinned, Workspace and Recent. Anchor the account control at the bottom. Recent defaults to five items before Show more. Users can choose 10, 15 or Hide.
+- Align the 48px header with the side panels. Use 30px document tabs with 13px medium labels. A single document has a plain title. Multiple tabs use neutral fill on the active tab. Keep the right-panel toggle outside the horizontally scrolling tab list.
+- Below 768px use a navigation drawer with 44px rows and 15px labels. Keep navigation and search reachable when collapsed.
 
 ## Note editor
 
-- Keep the article centered with a 48px desktop top inset, 20px title gap and 25vh after the last block. Use 16px side insets below 480px.
-- Use 22px, 18px and 16px semibold headings. Selection controls and slash commands use 13px Inter.
-- Keep word count and save status below the scrolling document. Use one right-panel toggle (⌘.) for Ask Noema, Details and History. Preserve chat input across mode changes. Remember the active mode and panel width (340px default, 300–520px). Overlay below 800px of workspace width and fill the workspace below 500px.
-- Underline the active inspector view. Match the editor canvas and use 16px side padding, 13px labels and 12px metadata. Open Ask Noema on the latest conversation or an unsent draft. Keep Details properties inline and preview History snapshots read-only in the main column.
-- Settings opens with ⌘, or Ctrl+, in a centered 920 × 680px dialog with 208px navigation and 32px content padding. Use full screen below 768px. Keep category titles at 22px, section headings at 14px, labels at 13px and descriptions at 12px. Search across categories and keep the editor reset scoped to width and text size.
-- Open the command palette with ⌘K or Ctrl K. Keep the search field fixed above a scrollable list in a 560px dialog. Use 32px rows with 6px selection corners, 44px rows on narrow screens and 13px labels. Keep All in relevance order. Type > for local commands. Offer creation and an unsent AI draft only after an empty search completes.
-- Align the 48px workspace header with both sidebars. Use 30px tabs with 13px medium labels, a neutral fill for the active tab and no underline. Keep the panel toggle outside the scrolling tab list.
-- Ask Noema attaches selected text for review before sending. Inline @noema requests remain available in saved notes.
+[Editor styles](apps/web/src/components/shell/note-editor.css) apply to drafts, saved notes and read-only views. Preserve Markdown and title overrides through draft promotion, autosave and reopening.
 
-## Motion
+- Center the writing column between equal gutters for block controls. Standard width is 720px, Wide is 960px and Full width uses available space. Text sizes are 14px, 16px by default and 18px, with 1.625 line height.
+- Use 48px top padding, 20px after the title, 12px between paragraphs and 25vh of trailing writing space. Below 768px of editor width use 32px top padding. Below 480px use 16px side padding and a 24px title.
+- Let titles wrap visually while storing a single line. Enter moves into the document after IME composition. Respect manual titles and the automatic title preference.
+- Keep selection formatting and slash commands at 13px. Preserve selection during formatting. Make block actions accessible by pointer, keyboard and touch.
+- On saved notes, Ask Noema attaches a removable passage to the note chat. Wait for explicit submission. Keep inline `@noema` editing separate. Clear passage context when leaving the note.
+- Anchor live word count and save status below the scrolling document. Give failed saves a retry action. Keep status and properties out of Markdown.
 
-Hover and focus only on marketing. App shell: functional motion only (collapse, collapsibles). Respect `prefers-reduced-motion`.
+## Chat
 
-## Auth
+[Full chat](apps/web/src/components/chat/full-chat.css) uses a centered 760px column with 24px message gaps. Put assistant replies on the canvas. Right-align user messages in recessed bubbles with 12px corners and up to 70% width on desktop. The inspector uses 16px message gaps and 16px side padding.
 
-Account creation and sign-in use Clerk modals from the marketing page. No separate `/auth` route.
+Keep the multiline composer anchored below the conversation with attachment, model and send controls visible. Show inline progress and Stop during generation. Suggested prompts populate the composer for review. Respect the Send with Enter preference and preserve Shift+Enter for line breaks.
+
+## Right inspector
+
+Use one [inspector](apps/web/src/components/shell/workspace-inspector.tsx) with an underlined active view. Default to 340px, allow 300–520px and remember the width. Overlay below 800px of workspace width and fill the workspace below 500px. These thresholds use the space remaining after navigation.
+
+- **Ask Noema** opens the latest conversation or an unsent draft. Keep previous conversations in a menu and preserve the composer across inspector tabs.
+- **Details** groups inline properties, document statistics and actions. Keep deletion visually separated. Show sharing only when supported.
+- **History** groups AI edit snapshots by date. Show the selected snapshot read-only in the center pane. Back to current returns to the live document without replacing its contents.
+
+Show only applicable views for the active item. For notes, honor the configured initial view or the last-used view. Selection and history actions open their target view directly.
+
+## Command palette
+
+Open [workspace search](apps/web/src/components/shell/workspace-search.css) with `⌘K` or `Ctrl+K`. Use a 560px maximum width, 520px maximum height, fixed 52px input header and 36px keyboard guide. Scroll the results independently. Use 32px rows with 6px selection corners and 44px rows on narrow or short screens.
+
+Show Recent and creation actions initially. While typing, offer All, Notes, Chats and Folders. Preserve relevance order and keyboard selection as results arrive. Highlight matches and show concise excerpts. Prefix with `>` for local commands. After a completed empty All search, offer a named note or an unsent AI question. Distinguish loading, failure and empty results.
+
+## Settings
+
+Open [Settings](apps/web/src/components/shell/settings-page.tsx) with `⌘,` or `Ctrl+,`. Use a centered dialog up to 920 × 680px with 208px navigation and 32px content padding. Below 768px use a full-screen layout. Use 22px category titles, 14px section headings, 13px labels and 12px descriptions.
+
+| Category | Controls |
+| --- | --- |
+| General | Light, Dark and System previews, default inspector view and recent-item count |
+| Editor | Segmented width and size choices, live writing preview and a reset limited to those two preferences |
+| AI & Chat | Automatic note titles and Send with Enter |
+| Shortcuts | Filterable bindings reflecting platform and send preference |
+| Account | Profile, Clerk account management and sign out |
+
+Remember the last category per account. Search across categories. Save preferences in the current browser and surface storage failures with Retry. See [preference defaults](apps/web/src/components/shell/preferences.ts).
+
+## Accessibility and motion
+
+- Give controls visible keyboard focus and meaningful labels. Expose selection, checked states and status changes to assistive technology. Pair color with text, shape or icons.
+- Keep focus inside modal dialogs. Escape dismisses the active overlay and returns focus to its opener unless the action navigates elsewhere. Support arrow navigation and Enter in command lists.
+- Keep keyboard selection immediate. Use brief functional transitions, including the 120ms palette and settings entrances. Respect `prefers-reduced-motion` and keep progress understandable without animation.
+- Check both themes, narrow layouts, long labels, keyboard operation, loading, empty and failure states. Test constrained editor widths with both panels open.
+
+## Marketing and authentication
+
+The public page at `/` uses Source Serif 4 for display headings and Inter for interface text and body copy. Preserve the wordmark, clear sign-in and account creation actions, responsive layout and theme support. Use Clerk for authentication. Keep marketing typography and layout separate from workspace defaults.
+
+- Keep the sticky header transparent at the top. Link Product and See how it works to their sections. Signed-in visits redirect to `/home`.
+- Scope page colors and spacing to [landing.css](apps/web/src/components/landing/landing.css). Use a 44–72px serif headline and a neutral canvas. Reserve violet for AI.
+- Start the local demo on Edit with working Undo. Cycle through Write, Ask, Edit and Find every seven seconds while visible. Pause on interaction and disable autoplay for reduced motion.
+- Stack the overview and the two feature examples on phones. Keep the editor and AI response readable by hiding the sample sidebar and stacking the inspector. Finish with a signup action and footer.

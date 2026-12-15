@@ -92,6 +92,9 @@ test("chrome type stays at the 12px floor", () => {
     "apps/web/src/components/shell/sidebar-section.tsx",
     "apps/web/src/components/shell/sidebar-shortcuts.tsx",
     "apps/web/src/components/landing/get-started.tsx",
+    "apps/web/src/components/landing/landing-nav.tsx",
+    "apps/web/src/components/landing/hero.tsx",
+    "apps/web/src/components/landing/workspace-preview.tsx",
   ]
   for (const file of files) {
     const source = read(file)
@@ -112,4 +115,18 @@ test("chrome type stays at the 12px floor", () => {
   const tree = read("apps/web/src/components/shell/projects-tree.tsx")
   assert.ok(tree.includes("nav-row"))
   assert.equal(tree.includes("data-active:font-medium"), false)
+})
+
+test("landing display type stays scoped and motion respects preferences", () => {
+  const css = read("apps/web/src/components/landing/landing.css")
+  const hero = read("apps/web/src/components/landing/hero.tsx")
+  const demo = read("apps/web/src/components/landing/workspace-preview.tsx")
+  assert.match(css, /\.landing-heading\s*\{[^}]*var\(--font-heading\)/)
+  assert.match(hero, /prose-noema-heading/)
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\)/)
+  assert.match(demo, /prefers-reduced-motion: reduce/)
+  assert.doesNotMatch(
+    read("packages/ui/src/styles/globals.css"),
+    /\.landing-heading/,
+  )
 })

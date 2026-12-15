@@ -45,10 +45,7 @@ Package manager: **pnpm** (`pnpm@11.25.0`). Node `>=22.12.0`.
 
 This install uses `templateSet: minimal` — `AGENTS.md` is the sole core guidance file. Adapters for Cursor and Claude point here.
 
-Optional later:
-
-- `/agentkit design` — create `DESIGN.md` (config has `designSystem: linear`)
-- Expand `templateSet` or run update after adding stack/testing companions
+The current UI design system lives in [DESIGN.md](DESIGN.md).
 
 ## Safety
 
@@ -62,6 +59,14 @@ Optional later:
 2. Confirm UI imports resolve from `@workspace/ui`.
 3. Summarize what changed and how to verify it.
 <!-- agentkit:end agents -->
+
+## UI changes
+
+- Read the foundations and relevant surface sections in [DESIGN.md](DESIGN.md) before changing UI. Treat older plans and screenshots as historical context.
+- Check the existing component and its scoped styles. Reuse shared tokens and `@workspace/ui` primitives. Keep marketing and workspace styles separate.
+- Preserve keyboard access, visible focus, reduced motion, user preferences and unsaved work. Check both themes and narrow layouts.
+- Verify affected views in the rendered app, including relevant loading, empty and error states. Report any unverified states or use of sample data.
+- Update `DESIGN.md` in the same change when design rules, defaults, shortcuts or responsive behavior change. Update affected regression tests.
 
 ## UI SDK
 

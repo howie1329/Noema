@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
   ArrowUp,
   ChevronDown,
@@ -15,7 +15,9 @@ import {
   RotateCcw,
   Search,
   Sparkles,
-  Square,
+  Pause,
+  Play,
+  CornerDownLeft,
   X,
 } from "lucide-react"
 
@@ -30,9 +32,26 @@ import "../shell/workspace-sidebar.css"
 import "../shell/note-editor.css"
 
 const steps = [
-  { name: "Write", icon: PenLine },
-  { name: "Ask", icon: MessageSquare },
-  { name: "Edit", icon: Sparkles },
+  {
+    name: "Write",
+    icon: PenLine,
+    caption: "Start a launch plan and organize the next steps.",
+  },
+  {
+    name: "Ask",
+    icon: MessageSquare,
+    caption: "Ask a question about the open note.",
+  },
+  {
+    name: "Edit",
+    icon: Sparkles,
+    caption: "See what changed. Try Undo to switch the date back.",
+  },
+  {
+    name: "Find",
+    icon: Search,
+    caption: "Find related notes and conversations with one search.",
+  },
 ] as const
 
 type Step = (typeof steps)[number]["name"]
@@ -103,7 +122,13 @@ function PreviewSidebar() {
   )
 }
 
-function PreviewDocument({ edited }: { edited: boolean }) {
+function PreviewDocument({
+  edited,
+  writing,
+}: {
+  edited: boolean
+  writing: boolean
+}) {
   return (
     <div className="min-w-0 flex-1">
       <div
@@ -131,24 +156,26 @@ function PreviewDocument({ edited }: { edited: boolean }) {
             )}
             .
           </p>
-          <p className="mt-3">
+          <p className="mt-3 hidden sm:block">
             Our goal is to help new members publish their first portfolio in
             under ten minutes.
           </p>
-          <h4 className="mt-6 mb-2 font-semibold">Before launch</h4>
-          <ul className="space-y-1">
+          <h4 className="mt-4 mb-2 font-semibold sm:mt-6">
+            <span className={writing ? "demo-typing" : undefined}>
+              Before launch
+            </span>
+          </h4>
+          <ul
+            className={
+              "ml-5 list-disc space-y-1 " + (writing ? "demo-reveal" : "")
+            }
+          >
             {[
               "Finish the onboarding copy",
               "Review the pricing page",
               "Send the launch email",
             ].map((task) => (
-              <li key={task} className="flex items-baseline gap-3">
-                <Square
-                  aria-hidden
-                  className="relative top-0.5 size-4 shrink-0 text-muted-foreground"
-                />
-                {task}
-              </li>
+              <li key={task}>{task}</li>
             ))}
           </ul>
         </article>
@@ -161,11 +188,14 @@ function PreviewStep({ step }: { step: Step }) {
   const [undone, setUndone] = useState(false)
   const editing = step === "Edit"
   return (
-    <div className="shell-unified-window flex rounded-xl border text-left shadow-[0_12px_40px_-18px_rgb(0_0_0/0.2)] md:min-h-[440px]">
+    <div className="landing-window demo-frame relative flex overflow-hidden text-left">
       <PreviewSidebar />
       <div className="flex min-w-0 flex-1 flex-col md:flex-row">
-        <PreviewDocument edited={editing && !undone} />
-        <div className="note-side-panel flex flex-col border-t border-l-0! text-[13px] md:w-80 md:border-t-0 md:border-l!">
+        <PreviewDocument
+          writing={step === "Write"}
+          edited={editing && !undone}
+        />
+        <div className="demo-chat flex shrink-0 flex-col border-t text-[13px] md:w-[300px] md:border-t-0 md:border-l lg:w-[36%] lg:max-w-[340px]">
           <div className="flex h-12 items-center gap-4 border-b border-border/60 px-3 font-medium text-muted-foreground">
             <span className="flex h-full items-center gap-1 border-b-2 border-foreground text-foreground">
               <Sparkles className="size-3.5 text-ai-accent" />
@@ -174,13 +204,13 @@ function PreviewStep({ step }: { step: Step }) {
             Details <span>History</span>
             <X className="ml-auto size-4" />
           </div>
-          <div className="flex h-11 items-center gap-3 px-4 text-muted-foreground">
+          <div className="hidden h-11 items-center md:flex gap-3 px-4 text-muted-foreground">
             Product launch
             <History className="ml-auto size-4" />
             <Plus className="size-4" />
           </div>
-          {step === "Write" ? (
-            <div className="my-auto space-y-3 px-6 py-4">
+          {step === "Write" || step === "Find" ? (
+            <div className="my-auto space-y-2 px-6 py-3 md:space-y-3">
               <Sparkles className="mx-auto size-5 text-ai-accent" />
               <h2 className="text-center">Ask about this note</h2>
               <p>Summarize this note</p>
@@ -188,15 +218,15 @@ function PreviewStep({ step }: { step: Step }) {
               <p>Suggest improvements</p>
             </div>
           ) : (
-            <div className="flex-1 space-y-4 p-4 leading-relaxed">
-              <p className="ml-auto w-fit rounded-2xl bg-muted px-4 py-2">
+            <div className="flex-1 space-y-3 p-4 leading-relaxed">
+              <p className="ml-auto w-fit rounded-xl bg-foreground/[0.06] px-4 py-2">
                 {editing
                   ? "Move the launch to Monday."
                   : "What’s left before launch?"}
               </p>
               {editing ? (
                 <>
-                  <p role="status">
+                  <p role="status" className="demo-reply">
                     {undone
                       ? "Edit undone. The launch is back on Friday."
                       : "Moved the launch from Friday to Monday."}
@@ -211,7 +241,7 @@ function PreviewStep({ step }: { step: Step }) {
                   </Button>
                 </>
               ) : (
-                <p>
+                <p className="demo-reply">
                   Before Friday, finish the onboarding copy, review the pricing
                   page, and send the launch email.
                 </p>
@@ -220,13 +250,65 @@ function PreviewStep({ step }: { step: Step }) {
           )}
           <div
             aria-hidden
-            className="m-4 rounded-2xl border p-3 text-muted-foreground shadow-xs"
+            className="m-4 hidden rounded-xl border p-3 text-muted-foreground md:block"
           >
             Ask Noema…
             <div className="mt-3 flex items-center justify-between">
               <Plus className="size-4" />
+              <span className="mr-auto ml-3 text-xs">GPT-4.1 Mini ⌄</span>
               <ArrowUp className="size-6 rounded-full bg-muted p-1" />
             </div>
+          </div>
+        </div>
+      </div>
+      {step === "Find" && (
+        <div className="absolute inset-0 flex items-start justify-center bg-black/30 px-3 pt-16">
+          <SearchPreview />
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function SearchPreview() {
+  return (
+    <div className="landing-window w-full max-w-[480px] text-left text-[13px]">
+      <div className="flex h-12 items-center gap-2 border-b px-4 text-[15px]">
+        <Search className="size-4 text-muted-foreground" />
+        launch <X className="ml-auto size-4 text-muted-foreground" />
+      </div>
+      <div className="flex gap-4 border-b px-4 text-muted-foreground">
+        <span className="border-b-2 border-foreground py-2 text-foreground">
+          All
+        </span>
+        <span className="py-2">Notes</span>
+        <span className="py-2">Chats</span>
+        <span className="py-2">Folders</span>
+      </div>
+      <div className="space-y-1 p-2">
+        <p className="px-2 py-1 text-xs text-muted-foreground">Results</p>
+        <div className="flex items-center gap-2 rounded-md bg-foreground/10 px-2 py-2">
+          <FileText className="size-4" />
+          <span>
+            Product <strong>launch</strong>
+          </span>
+          <span className="ml-auto text-xs text-muted-foreground">Studio</span>
+          <CornerDownLeft className="size-3" />
+        </div>
+        <div className="flex items-center gap-2 px-2 py-2">
+          <MessageSquare className="size-4" />
+          <span>
+            <strong>Launch</strong> ideas
+          </span>
+          <span className="ml-auto text-xs text-muted-foreground">Studio</span>
+        </div>
+        <div className="flex items-center gap-2 px-2 py-2">
+          <FileText className="size-4" />
+          <div className="min-w-0">
+            Design brief
+            <p className="truncate text-xs text-muted-foreground">
+              Prepare the homepage for the studio <strong>launch</strong>.
+            </p>
           </div>
         </div>
       </div>
@@ -235,28 +317,97 @@ function PreviewStep({ step }: { step: Step }) {
 }
 
 export function WorkspacePreview() {
+  const [step, setStep] = useState<Step>("Edit")
+  const [paused, setPaused] = useState(false)
+  const [visible, setVisible] = useState(false)
+  const [reduce, setReduce] = useState(false)
+  const demo = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const sync = () => setReduce(preference.matches)
+    sync()
+    preference.addEventListener("change", sync)
+    const observer = new IntersectionObserver(
+      ([entry]) => setVisible(entry.intersectionRatio >= 0.45),
+      { threshold: 0.45 },
+    )
+    if (demo.current) observer.observe(demo.current)
+    return () => {
+      observer.disconnect()
+      preference.removeEventListener("change", sync)
+    }
+  }, [])
+  useEffect(() => {
+    if (!visible || paused || reduce) return
+    const timer = window.setTimeout(
+      () =>
+        setStep(
+          steps[
+            (steps.findIndex((item) => item.name === step) + 1) % steps.length
+          ].name,
+        ),
+      7000,
+    )
+    return () => window.clearTimeout(timer)
+  }, [visible, step, paused, reduce])
   return (
-    <Tabs defaultValue="Write" className="gap-5">
-      <TabsList
-        aria-label="Workspace preview"
-        className="mx-auto h-10! md:order-last"
+    <section
+      id="demo"
+      aria-label="Interactive product demo"
+      ref={demo}
+      className="scroll-mt-24"
+    >
+      <Tabs
+        value={step}
+        onValueChange={(value) => {
+          setPaused(true)
+          setStep(value as Step)
+        }}
+        className="gap-0"
       >
-        {steps.map(({ name, icon: Icon }) => (
-          <TabsTrigger key={name} value={name} className="gap-2 px-3 sm:px-5">
-            <Icon aria-hidden />
-            {name}
-          </TabsTrigger>
+        <div className="flex items-center justify-center gap-2">
+          <TabsList
+            aria-label="Workspace preview"
+            className="h-10! rounded-xl bg-foreground/5"
+          >
+            {steps.map(({ name, icon: Icon }) => (
+              <TabsTrigger
+                onFocus={() => setPaused(true)}
+                key={name}
+                value={name}
+                onClick={() => setPaused(true)}
+                className="gap-1.5 rounded-lg px-2.5 text-[13px] sm:px-5"
+              >
+                <Icon className="hidden sm:block" aria-hidden />
+                {name}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {!reduce && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={paused ? "Play demo" : "Pause demo"}
+              onClick={() => setPaused(!paused)}
+            >
+              {paused ? <Play /> : <Pause />}
+            </Button>
+          )}
+        </div>
+        {steps.map(({ name, caption }) => (
+          <TabsContent
+            value={name}
+            key={name}
+            onFocusCapture={() => setPaused(true)}
+            onPointerDown={() => setPaused(true)}
+          >
+            <p className="mx-auto flex min-h-14 items-center justify-center px-2 text-center text-[13px] text-muted-foreground">
+              {caption}
+            </p>
+            <PreviewStep step={name} />
+          </TabsContent>
         ))}
-      </TabsList>
-      {steps.map(({ name }) => (
-        <TabsContent
-          key={name}
-          value={name}
-          className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150"
-        >
-          <PreviewStep step={name} />
-        </TabsContent>
-      ))}
-    </Tabs>
+      </Tabs>
+    </section>
   )
 }

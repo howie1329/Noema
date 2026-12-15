@@ -1,5 +1,5 @@
 import { SignUpButton } from "@clerk/tanstack-react-start"
-import { ArrowUpRight } from "lucide-react"
+import { ArrowRight } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 
@@ -9,12 +9,12 @@ export function GetStarted({ compact = false }: { compact?: boolean }) {
       <Button
         className={
           compact
-            ? "h-9 rounded-lg px-3"
-            : "h-10 gap-2 rounded-lg px-5 text-sm"
+            ? "h-9 rounded-lg px-3 text-[13px]"
+            : "h-[42px] gap-2 rounded-lg px-5 text-sm"
         }
       >
         Get started
-        {!compact && <ArrowUpRight aria-hidden />}
+        {!compact && <ArrowRight aria-hidden />}
       </Button>
     </SignUpButton>
   )
