@@ -1,0 +1,142 @@
+[data-slot="dialog-overlay"]:has(~ .workspace-palette) {
+  backdrop-filter: none;
+  background: rgb(0 0 0 / 30%);
+}
+.workspace-palette {
+  --palette-selection: #ededed;
+  --palette-hover: #f5f5f5;
+  --muted-foreground: #636363;
+  --border: #e5e5e5;
+  --foreground: #222;
+  --muted: #f5f5f5;
+  max-height: min(520px, 76dvh);
+  background: white;
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 44px rgb(0 0 0 / 16%);
+}
+.dark .workspace-palette {
+  --palette-selection: #353535;
+  --palette-hover: #282828;
+  --muted-foreground: #989898;
+  --border: #333;
+  --foreground: #e0e0e0;
+  --muted: #282828;
+  background: #1c1c1c;
+}
+.workspace-palette [data-slot="command"] {
+  color: inherit;
+  min-height: 0;
+}
+.workspace-palette [data-slot="command-input-wrapper"] {
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+}
+.workspace-palette [data-slot="input-group"] {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+.workspace-palette [data-slot="input-group-addon"] {
+  padding: 0 10px 0 0;
+}
+.workspace-palette [data-slot="input-group-addon"] svg {
+  width: 18px;
+  height: 18px;
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+.workspace-palette [data-slot="command-input"] {
+  font-size: 15px;
+  padding: 0;
+  min-width: 0;
+}
+.workspace-palette input::placeholder {
+  color: var(--muted-foreground);
+}
+.workspace-palette [data-slot="command-group"] {
+  padding: 0 8px 4px;
+}
+.workspace-palette [cmdk-group-heading] {
+  padding: 10px 8px 5px;
+}
+.workspace-palette [data-slot="command-item"] {
+  min-height: 32px;
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 13px;
+  line-height: 20px;
+  gap: 9px;
+  cursor: pointer;
+}
+.workspace-palette [data-slot="command-item"]:hover {
+  background: var(--palette-hover);
+}
+.workspace-palette [data-slot="command-item"][aria-selected="true"] {
+  background: var(--palette-selection);
+}
+.workspace-palette [data-slot="command-item"] > svg {
+  color: var(--muted-foreground);
+}
+.workspace-palette [data-slot="command-item"] > svg:last-child {
+  display: none;
+}
+.workspace-palette .return-key {
+  visibility: hidden;
+  width: 14px;
+  height: 14px;
+}
+.workspace-palette [aria-selected="true"] .return-key {
+  visibility: visible;
+}
+.workspace-palette kbd {
+  height: 19px;
+  min-width: 20px;
+  padding: 0 5px;
+  background: var(--muted);
+  border-radius: 4px;
+  color: var(--muted-foreground);
+}
+.workspace-palette footer svg {
+  width: 13px;
+  height: 13px;
+}
+.workspace-palette button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+@media (max-width: 639px), (max-height: 560px) {
+  .workspace-palette {
+    top: 4dvh;
+    max-width: calc(100% - 16px);
+    max-height: min(520px, 90dvh);
+  }
+  .workspace-palette [data-slot="command-input"] {
+    font-size: 16px;
+  }
+  .workspace-palette [data-slot="command-item"] {
+    min-height: 44px;
+  }
+}
+@keyframes palette-open {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+.workspace-palette[data-open] {
+  animation: palette-open 120ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-palette[data-open],
+  .workspace-palette[data-closed],
+  [data-slot="dialog-overlay"]:has(~ .workspace-palette) {
+    animation: none;
+  }
+}

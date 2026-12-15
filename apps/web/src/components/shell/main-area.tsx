@@ -1,52 +1,45 @@
+import { VersionPreview } from "./note-version-history"
 import {
+  FileText,
   ChevronLeft,
-  ChevronRight,
-  Ellipsis,
   PanelLeftOpen,
-  Share2,
-  Pin,
-  Sparkles,
-  Trash2,
+  PanelRight,
+  Plus,
   X,
 } from "lucide-react"
-import { useState } from "react"
 
 import { Button } from "@workspace/ui/components/button"
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  ShellDropdownMenuContent,
-  ShellDropdownMenuItem,
-} from "@/components/shell/shell-dropdown-menu"
 import { ScrollArea, ScrollBar } from "@workspace/ui/components/scroll-area"
 import { cn } from "@workspace/ui/lib/utils"
 
 import type { Doc, Id } from "@convex/_generated/dataModel"
 
 import { ChatProjectControl } from "@/components/shell/chat-project-control"
-import { ChatView } from "@/components/shell/chat-view"
+import { ChatView, type ExpandedNote } from "@/components/shell/chat-view"
 import { DraftNoteEditor } from "@/components/shell/draft-note-editor"
 import type { SearchHit } from "./workspace-header"
 import { ProjectHome } from "@/components/shell/project-home"
 import { WorkspaceMainEmpty } from "@/components/shell/workspace-main-empty"
-import { NoteEditor, type NoteSaveStatus } from "@/components/shell/note-editor"
-import { useQuietSaveView } from "@/hooks/use-quiet-save-view"
-import type { DraftTabController } from "@/lib/draft-note"
-import type { QuietSaveView } from "@/lib/quiet-save-status"
+import { NoteEditor } from "@/components/shell/note-editor"
+import type { DraftResume, DraftTabController } from "@/lib/draft-note"
 import { draftChatTabTitle, isDraftChatId } from "@/lib/draft-chat"
-import { isDraftNoteId } from "@/lib/draft-note"
 import type { OpenTab } from "@/lib/shell-fixtures"
 import type { MutableRefObject } from "react"
 
 type MainAreaProps = {
+  preview?: Doc<"noteVersions">
+  onBackToCurrent: () => void
+  onLiveBody?: (body: string) => void
+  historyControls: React.ReactNode
   collapsedSearch: React.ReactNode
   onToggleSidebar: () => void
-  pin: { pinned: boolean; toggle: () => void } | null
   openTabs: OpenTab[]
   focusedId: string | null
   isAuthenticated: boolean
   focusedNoteId: Id<"notes"> | null
   focusedDraftId: string | null
+  expandedNote?: ExpandedNote
+  initialQuestion?: string
   focusedDraftChatId: string | null
   focusedChatId: Id<"chats"> | null
   ensureChatId: (id: string) => Promise<string>
@@ -78,18 +71,16 @@ type MainAreaProps = {
       aiTitleAttempted: boolean
     },
   ) => void
+  takeDraft: (id: string) => DraftResume | undefined
   noteTitleMetaRef: MutableRefObject<
     Map<string, { userEditedTitle: boolean; aiTitleAttempted: boolean }>
   >
   onCreateNote: () => void
   createNotePending: boolean
-  onDeleteNote: (noteId: Id<"notes">) => void
-  deleteNotePending: boolean
-  onDeleteChat: (chatId: Id<"chats">) => void
-  deleteChatPending: boolean
-  chatPanelOpen: boolean
-  onOpenChatPanel: () => void
-  chatPanelOpenDisabled?: boolean
+  panelOpen: boolean
+  onAskSelection: (text: string) => void
+  onTogglePanel: () => void
+  panelDisabled?: boolean
   showBackToNote?: boolean
   onBackToNote?: () => void
   onOpenItem: (item: SearchHit) => void
@@ -111,52 +102,20 @@ function tabTitle(
   return "Untitled"
 }
 
-function isNoteTabItem(
-  itemId: string,
-  noteTitleById: Record<string, string>,
-): boolean {
-  return itemId in noteTitleById || isDraftNoteId(itemId)
-}
-
-function NoteTabSaveMark({ view }: { view: QuietSaveView }) {
-  if (view === "hidden") return null
-  if (view === "saving") {
-    return (
-      <span
-        role="status"
-        className="size-1.5 shrink-0 rounded-full bg-amber-500"
-        aria-label="Saving"
-      />
-    )
-  }
-  if (view === "saved") {
-    return (
-      <span
-        role="status"
-        className="shrink-0 font-normal text-muted-foreground"
-      >
-        Saved
-      </span>
-    )
-  }
-  return (
-    <span
-      role="status"
-      className="size-1.5 shrink-0 rounded-full bg-destructive"
-      aria-label="Couldn't save"
-    />
-  )
-}
-
 export function MainArea({
+  preview,
+  onBackToCurrent,
+  onLiveBody,
+  historyControls,
   collapsedSearch,
   onToggleSidebar,
-  pin,
   openTabs,
   focusedId,
   isAuthenticated,
   focusedNoteId,
   focusedDraftId,
+  expandedNote,
+  initialQuestion,
   focusedDraftChatId,
   focusedChatId,
   ensureChatId,
@@ -173,16 +132,14 @@ export function MainArea({
   registerTabController,
   onPromoteDraft,
   onDraftFieldsChange,
+  takeDraft,
   noteTitleMetaRef,
   onCreateNote,
   createNotePending,
-  onDeleteNote,
-  deleteNotePending,
-  onDeleteChat,
-  deleteChatPending,
-  chatPanelOpen,
-  onOpenChatPanel,
-  chatPanelOpenDisabled = false,
+  panelOpen,
+  onAskSelection,
+  onTogglePanel,
+  panelDisabled = false,
   showBackToNote = false,
   onBackToNote,
   onOpenItem,
@@ -191,25 +148,11 @@ export function MainArea({
   createChatPending,
 }: MainAreaProps) {
   const focusedChat = focusedChatId ? chatsById[focusedChatId] : undefined
-  const canDeleteNote = Boolean(focusedNoteId) && !deleteNotePending
-  const canDeleteChat = Boolean(focusedChatId) && !deleteChatPending
-  const moreMenuEnabled = canDeleteNote || canDeleteChat
   const activeChatThreadId = focusedDraftChatId ?? focusedChatId
-
-  const [noteSaveStatus, setNoteSaveStatus] = useState<NoteSaveStatus | null>(
-    null,
-  )
-  const noteFocusKey = focusedNoteId ?? focusedDraftId ?? ""
-  const [noteFocusTracked, setNoteFocusTracked] = useState(noteFocusKey)
-  if (noteFocusTracked !== noteFocusKey) {
-    setNoteFocusTracked(noteFocusKey)
-    setNoteSaveStatus(null)
-  }
-  const quietSaveView = useQuietSaveView(noteFocusKey ? noteSaveStatus : null)
 
   return (
     <div className="flex h-full min-h-0 flex-col text-xs">
-      <header className="@container flex h-[46px] shrink-0 items-center gap-2 overflow-x-auto border-b border-border/60 px-2">
+      <header className="@container flex h-12 shrink-0 items-center gap-2 overflow-x-auto border-b border-border/60 px-2">
         {collapsedSearch && (
           <Button
             variant="ghost"
@@ -222,26 +165,9 @@ export function MainArea({
           </Button>
         )}
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="hidden size-6 text-muted-foreground @[420px]:inline-flex"
-            aria-label="Back"
-            disabled
-          >
-            <ChevronLeft className="size-3.5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="hidden size-6 text-muted-foreground @[420px]:inline-flex"
-            aria-label="Forward"
-            disabled
-          >
-            <ChevronRight className="size-3.5" />
-          </Button>
+          {collapsedSearch && (
+            <div className="hidden @[420px]:flex">{historyControls}</div>
+          )}
           <ScrollArea className="min-w-0 flex-1 whitespace-nowrap">
             <div className="flex items-center gap-1 pr-1">
               {openTabs.map((tab) => {
@@ -252,29 +178,22 @@ export function MainArea({
                   projectNameById,
                 )
                 const isActive = tab.itemId === focusedId
-                const isNoteTab = isNoteTabItem(tab.itemId, noteTitleById)
-                const showNoteSave =
-                  isActive &&
-                  isNoteTab &&
-                  tab.itemId === focusedId &&
-                  Boolean(focusedNoteId || focusedDraftId)
-
                 return (
                   <div
                     key={tab.id}
                     className={cn(
-                      "group relative flex h-7 max-w-[12rem] shrink-0 items-center gap-1.5 border px-2.5 text-xs",
+                      "group relative flex h-[30px] max-w-[12rem] shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium",
                       isActive
-                        ? "-mb-px rounded-t-md border-border/80 border-b-background bg-background font-medium text-foreground shadow-[inset_0_-2px_0_0_var(--foreground)]"
-                        : "rounded-md border-transparent text-muted-foreground hover:bg-muted/35 hover:text-foreground",
+                        ? openTabs.length === 1
+                          ? "text-foreground"
+                          : "bg-[#ededed] text-[#222] dark:bg-[#303030] dark:text-[#e0e0e0]"
+                        : "text-[#636363] hover:bg-[#f5f5f5] dark:text-[#989898] dark:hover:bg-[#232323]",
                     )}
                   >
-                    {showNoteSave ? (
-                      <NoteTabSaveMark view={quietSaveView} />
-                    ) : null}
                     <button
                       type="button"
                       className="min-w-0 truncate text-left"
+                      aria-current={isActive ? "page" : undefined}
                       onClick={() => onSelectTab(tab.itemId)}
                     >
                       {title}
@@ -285,7 +204,7 @@ export function MainArea({
                         "rounded p-0.5 hover:bg-muted",
                         isActive
                           ? "opacity-60"
-                          : "opacity-0 group-hover:opacity-60",
+                          : "opacity-0 group-hover:opacity-60 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100",
                       )}
                       aria-label={`Close ${title}`}
                       onClick={(event) => {
@@ -298,6 +217,18 @@ export function MainArea({
                   </div>
                 )
               })}
+              {openTabs.length > 0 && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="New note"
+                  title="New note"
+                  onClick={onCreateNote}
+                  disabled={!isAuthenticated || createNotePending}
+                >
+                  <Plus />
+                </Button>
+              )}
             </div>
             <ScrollBar orientation="horizontal" />
           </ScrollArea>
@@ -327,93 +258,24 @@ export function MainArea({
                 onClick={onBackToNote}
               >
                 <ChevronLeft className="size-3.5" />
-                Back to note
-              </Button>
-            ) : null}
-            {!chatPanelOpen ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                className="size-6 text-ai-accent hover:bg-ai-subtle hover:text-ai-accent"
-                aria-label="Open Ask Noema"
-                disabled={chatPanelOpenDisabled}
-                onClick={() => onOpenChatPanel()}
-              >
-                <Sparkles className="size-3.5" />
+                <FileText className="size-3.5" />
+                <span className="max-w-[min(25cqw,14rem)] truncate">
+                  {expandedNote?.source.title ?? "Back to note"}
+                </span>
               </Button>
             ) : null}
             <Button
               variant="ghost"
-              size="icon-xs"
-              className="size-6 text-muted-foreground/55 hover:text-muted-foreground"
-              aria-label="Share"
-              disabled
+              size="icon-sm"
+              className="rounded-md aria-expanded:bg-muted"
+              aria-expanded={panelOpen}
+              aria-label={panelOpen ? "Close right panel" : "Open right panel"}
+              title="Toggle right panel (⌘.)"
+              disabled={panelDisabled}
+              onClick={onTogglePanel}
             >
-              <Share2 className="size-3.5" />
+              <PanelRight />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="size-6 text-muted-foreground hover:text-foreground aria-pressed:text-foreground"
-              aria-label={pin?.pinned ? "Unpin" : "Pin"}
-              title={pin?.pinned ? "Unpin" : "Pin"}
-              aria-pressed={pin?.pinned ?? false}
-              disabled={!pin}
-              onClick={pin?.toggle}
-            >
-              <Pin
-                className={pin?.pinned ? "size-3.5 fill-current" : "size-3.5"}
-              />
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                disabled={!moreMenuEnabled}
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    className="size-6 text-muted-foreground/55 hover:text-muted-foreground data-popup-open:bg-muted/60"
-                    aria-label="More options"
-                    disabled={!moreMenuEnabled}
-                  />
-                }
-              >
-                <Ellipsis className="size-3.5" />
-              </DropdownMenuTrigger>
-              <ShellDropdownMenuContent
-                align="end"
-                side="bottom"
-                sideOffset={6}
-              >
-                {focusedChatId ? (
-                  <ShellDropdownMenuItem
-                    variant="destructive"
-                    disabled={!canDeleteChat}
-                    onClick={() => {
-                      if (!focusedChatId) return
-                      onDeleteChat(focusedChatId)
-                    }}
-                  >
-                    <Trash2 className="size-3.5" aria-hidden />
-                    Delete chat
-                  </ShellDropdownMenuItem>
-                ) : (
-                  <ShellDropdownMenuItem
-                    variant="destructive"
-                    disabled={!canDeleteNote}
-                    onClick={() => {
-                      if (!focusedNoteId) return
-                      onDeleteNote(focusedNoteId)
-                    }}
-                  >
-                    <Trash2 className="size-3.5" aria-hidden />
-                    Delete note
-                  </ShellDropdownMenuItem>
-                )}
-              </ShellDropdownMenuContent>
-            </DropdownMenu>
           </div>
         )}
       </header>
@@ -424,7 +286,6 @@ export function MainArea({
             key={focusedDraftId}
             draftId={focusedDraftId}
             className="min-h-0 flex-1"
-            onSaveStatusChange={setNoteSaveStatus}
             registerTabController={registerTabController}
             onDraftFieldsChange={(fields) =>
               onDraftFieldsChange(focusedDraftId, fields)
@@ -434,18 +295,34 @@ export function MainArea({
             }
           />
         ) : focusedNoteId ? (
-          <NoteEditor
-            className="min-h-0 flex-1"
-            noteId={focusedNoteId}
-            onSaveStatusChange={setNoteSaveStatus}
-            registerTabController={registerTabController}
-            initialUserEditedTitle={
-              noteTitleMetaRef.current.get(focusedNoteId)?.userEditedTitle
-            }
-            initialAiTitleAttempted={
-              noteTitleMetaRef.current.get(focusedNoteId)?.aiTitleAttempted
-            }
-          />
+          <>
+            {preview && (
+              <VersionPreview
+                key={preview._id}
+                version={preview}
+                onBack={onBackToCurrent}
+              />
+            )}
+            <div
+              className="flex min-h-0 flex-1 flex-col"
+              style={preview ? { display: "none" } : undefined}
+            >
+              <NoteEditor
+                onLiveBody={onLiveBody}
+                takeDraft={takeDraft}
+                onAskSelection={onAskSelection}
+                className="min-h-0 flex-1"
+                noteId={focusedNoteId}
+                registerTabController={registerTabController}
+                initialUserEditedTitle={
+                  noteTitleMetaRef.current.get(focusedNoteId)?.userEditedTitle
+                }
+                initialAiTitleAttempted={
+                  noteTitleMetaRef.current.get(focusedNoteId)?.aiTitleAttempted
+                }
+              />
+            </div>
+          </>
         ) : focusedProjectId && focusedProject ? (
           <ProjectHome
             className="min-h-0 flex-1"
@@ -460,6 +337,8 @@ export function MainArea({
           />
         ) : activeChatThreadId ? (
           <ChatView
+            expandedNote={expandedNote}
+            initialQuestion={initialQuestion}
             key={activeChatThreadId}
             className="min-h-0 flex-1"
             chatId={activeChatThreadId}

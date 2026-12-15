@@ -9,6 +9,7 @@ const TITLE_INPUT_MAX = 2_000
 
 export async function generateChatTitleFromUserMessage(args: {
   modelId: string
+  noteTitle?: string
   userText: string
 }): Promise<string | null> {
   const user = truncate(args.userText.trim(), TITLE_INPUT_MAX)
@@ -17,11 +18,11 @@ export async function generateChatTitleFromUserMessage(args: {
   const { text } = await generateText({
     model: args.modelId,
     instructions: [
-      "Write a short chat title for the sidebar (3–7 words).",
-      "Describe the topic of the user's message.",
+      "Write a short chat title for a narrow tab (2–4 words, at most 32 characters).",
+      "Name the subject directly. Avoid phrases like Request for. Use the note title for context when a request is generic.",
       "No quotes. No trailing period. Use sentence case.",
     ].join(" "),
-    prompt: `User message:\n${user}`,
+    prompt: `Note title: ${args.noteTitle ?? ""}\nUser message:\n${user}`,
     maxOutputTokens: 32,
   })
 
@@ -33,6 +34,7 @@ export async function autoTitleChatOnFirstUserMessage(args: {
   client: ConvexHttpClient
   chatId: string
   modelId: string
+  noteTitle?: string
   userParts: unknown
 }): Promise<void> {
   const { client, chatId, modelId, userParts } = args
@@ -42,6 +44,7 @@ export async function autoTitleChatOnFirstUserMessage(args: {
     const title = await generateChatTitleFromUserMessage({
       modelId,
       userText,
+      noteTitle: args.noteTitle,
     })
     if (!title) return
 

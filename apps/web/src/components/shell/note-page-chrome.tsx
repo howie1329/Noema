@@ -1,14 +1,59 @@
-import { useEffect, useMemo, useState } from "react"
-
-import { Skeleton } from "@workspace/ui/components/skeleton"
-import { formatEditedAgo } from "@/lib/note-meta"
+import type { Editor } from "@tiptap/react"
+import { CurrentBlockMenu } from "./editor/block-gutter"
+import { useLayoutEffect, useRef, type ReactNode } from "react"
+import { ScrollArea } from "@workspace/ui/components/scroll-area"
+import type { NoteSaveStatus } from "@/lib/quiet-save-status"
 import { cn } from "@workspace/ui/lib/utils"
+import { Skeleton } from "@workspace/ui/components/skeleton"
 
-export const noteTitleInputClassName = cn(
-  "note-title w-full shrink-0 border-0 bg-transparent p-0 outline-none",
-  "placeholder:text-muted-foreground/60",
-  "rounded-none focus-visible:ring-0",
-)
+export function NoteTitle({
+  value,
+  onChange,
+  onBlur,
+  onEnter,
+}: {
+  value: string
+  onChange: (title: string) => void
+  onBlur: () => void
+  onEnter: () => void
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const field = ref.current!
+    const resize = () => {
+      field.style.height = "auto"
+      field.style.height = field.scrollHeight + "px"
+    }
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(field.parentElement!)
+    return () => observer.disconnect()
+  }, [value])
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      placeholder="Untitled"
+      aria-label="Note title"
+      className="note-title w-full shrink-0 resize-none overflow-hidden border-0 bg-transparent p-0 outline-none"
+      onChange={(event) =>
+        onChange(event.target.value.replace(/[\r\n]+/g, " "))
+      }
+      onBlur={onBlur}
+      onKeyDown={(event) => {
+        if (
+          event.key === "Enter" &&
+          !event.nativeEvent.isComposing &&
+          event.keyCode !== 229
+        ) {
+          event.preventDefault()
+          onEnter()
+        }
+      }}
+    />
+  )
+}
 
 export function NoteEditorSkeleton() {
   return (
@@ -21,70 +66,54 @@ export function NoteEditorSkeleton() {
   )
 }
 
-export function NoteSaveError({ onRetry }: { onRetry: () => void }) {
-  return (
-    <p
-      className="sticky top-0 z-10 mb-3 bg-editor py-1 font-sans text-xs text-destructive"
-      role="alert"
-    >
-      Couldn&apos;t save this note.{" "}
-      <button
-        type="button"
-        className="underline underline-offset-2 hover:text-destructive/80"
-        onClick={onRetry}
-      >
-        Retry
-      </button>
-    </p>
-  )
-}
-
-export function NotePageFooter({
+export function NotePage({
+  editor,
+  children,
   wordCount,
-  editedAt,
-  onShowHistory,
+  status,
+  onRetry,
+  draft = false,
+  className,
 }: {
+  editor: Editor
+  children: ReactNode
   wordCount: number
-  editedAt?: number
-  onShowHistory?: () => void
+  status: NoteSaveStatus
+  onRetry: () => void
+  draft?: boolean
+  className?: string
 }) {
-  const [tick, setTick] = useState(0)
-
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      setTick((value) => value + 1)
-    }, 30_000)
-    return () => window.clearInterval(interval)
-  }, [])
-
-  const editedLabel = useMemo(() => {
-    if (editedAt === undefined) return ""
-    return formatEditedAgo(editedAt)
-  }, [editedAt, tick])
-
-  const showWords = wordCount > 0
-  if (!showWords && !onShowHistory) return null
-
-  const wordLabel = wordCount === 1 ? "1 word" : `${wordCount} words`
-
   return (
-    <p className="note-footer mt-8">
-      {showWords ? <span>{wordLabel}</span> : null}
-      {showWords && editedAt !== undefined ? (
-        <span> · Edited {editedLabel}</span>
-      ) : null}
-      {onShowHistory ? (
-        <button
-          type="button"
-          className={cn(
-            "underline-offset-2 hover:underline",
-            showWords ? "ml-2" : "",
-          )}
-          onClick={onShowHistory}
-        >
-          History
-        </button>
-      ) : null}
-    </p>
+    <div
+      className={cn(
+        "note-editor-scroll flex min-h-0 min-w-0 flex-1 flex-col",
+        className,
+      )}
+    >
+      <ScrollArea className="min-h-0 flex-1">
+        <article className="note-editor-article flex flex-col">
+          {children}
+        </article>
+      </ScrollArea>
+      <footer className="note-footer flex shrink-0 items-center justify-end gap-2 px-4 py-2">
+        <CurrentBlockMenu editor={editor} />
+        <span>
+          {wordCount} {wordCount === 1 ? "word" : "words"}
+        </span>
+        <span aria-hidden>·</span>
+        {status === "error" ? (
+          <span role="alert" className="text-destructive">
+            Couldn&apos;t save this note.{" "}
+            <button type="button" className="underline" onClick={onRetry}>
+              Retry
+            </button>
+          </span>
+        ) : (
+          <span role="status">
+            {status === "saving" ? "Saving…" : draft ? "Draft" : "Saved"}
+          </span>
+        )}
+      </footer>
+    </div>
   )
 }

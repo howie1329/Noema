@@ -41,7 +41,7 @@ const parts = createParts(projectsTree, {
 })
 
 const rowClassName =
-  "flex h-8 w-full items-center gap-2 overflow-hidden rounded-md pl-1 pr-1 text-left text-sm leading-tight outline-hidden hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-moving:opacity-80 [&_svg]:size-4 [&_svg]:text-muted-foreground [&_svg]:shrink-0"
+  "flex nav-row w-full items-center gap-2 overflow-hidden rounded-md pl-1 pr-1 text-left leading-tight outline-hidden hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-moving:opacity-80 [&_svg]:size-4 [&_svg]:text-muted-foreground [&_svg]:shrink-0"
 
 type FolderChildren = {
   notes: Doc<"notes">[]
@@ -368,7 +368,7 @@ export function FileTree({
       looseChats !== undefined &&
       rows.length === 0 ? (
         <p className="px-2 py-1.5 text-xs text-muted-foreground">
-          Nothing here yet. Use + to add a note, chat, or folder.
+          Create a note, chat, or folder to get started.
         </p>
       ) : null}
       <parts.Root

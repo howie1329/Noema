@@ -44,7 +44,7 @@ export function SidebarSection({
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="shrink-0">
       <div className="mb-1 flex items-center text-muted-foreground">
-        <CollapsibleTrigger className="flex h-6 flex-1 items-center gap-1.5 rounded-md px-2 text-xs font-medium hover:text-foreground">
+        <CollapsibleTrigger className="nav-section flex h-6 flex-1 items-center gap-1.5 rounded-md px-2 text-xs font-medium hover:text-foreground">
           <ChevronRight className={open ? "size-3.5 rotate-90" : "size-3.5"} />
           {label}
         </CollapsibleTrigger>

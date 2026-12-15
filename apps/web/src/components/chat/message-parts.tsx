@@ -136,7 +136,7 @@ function AssistantTextPart({
   if (surface !== "rail") return <ChatMarkdown text={text} />
   const segments = splitTextWithFences(text)
   return (
-    <div className="flex min-w-0 flex-col gap-3 text-xs leading-relaxed">
+    <div className="flex min-w-0 flex-col gap-3 text-[13px] leading-[21px]">
       {segments.map((segment, index) => {
         if (segment.kind === "code") {
           return (
@@ -296,7 +296,9 @@ function ToolTaskStep({ part }: { part: Record<string, unknown> }) {
 
 function ToolTask({ tools }: { tools: Record<string, unknown>[] }) {
   const taskStatus = deriveTaskStatus(tools)
-  const title = deriveTaskTitle(tools)
+  const title = taskStatus
+    ? deriveTaskTitle(tools)
+    : tools.length + " completed " + (tools.length === 1 ? "action" : "actions")
   const active = taskStatus === "running" || taskStatus === "error"
   const [open, setOpen] = useState(active)
   const wasActiveRef = useRef(active)

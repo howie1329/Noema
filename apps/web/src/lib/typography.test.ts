@@ -25,8 +25,12 @@ test("Source Serif loads the optical-size roman and italic", () => {
 
 test("note text stays centered with room for block controls", () => {
   const css = read("apps/web/src/components/shell/note-editor.css")
-  assert.ok(css.includes("max-width: calc(40rem + 2 * var(--gutter))"))
-  assert.ok(css.includes("padding: 3.25rem var(--gutter) 25vh"))
+  assert.ok(
+    css.includes(
+      "max-width: calc(var(--note-width, 45rem) + 2 * var(--gutter))",
+    ),
+  )
+  assert.ok(css.includes("padding: 3rem var(--gutter) 25vh"))
   assert.ok(css.includes("@container (width < 480px)"))
   assert.ok(css.includes(".note-tiptap-editor > :first-child"))
 })
@@ -34,7 +38,8 @@ test("note text stays centered with room for block controls", () => {
 test("prose tracking, title weight, and heading steps", () => {
   const css = read("packages/ui/src/styles/globals.css")
   const prose = css.match(/@utility prose-noema \{[^}]*\}/s)?.[0] ?? ""
-  const heading = css.match(/@utility prose-noema-heading \{[^}]*\}/s)?.[0] ?? ""
+  const heading =
+    css.match(/@utility prose-noema-heading \{[^}]*\}/s)?.[0] ?? ""
   assert.match(prose, /letter-spacing:\s*0;/)
   assert.match(prose, /font-variant-numeric:\s*oldstyle-nums/)
   assert.match(prose, /font-optical-sizing:\s*auto/)
@@ -44,18 +49,27 @@ test("prose tracking, title weight, and heading steps", () => {
   assert.match(heading, /font-variant-numeric:\s*lining-nums/)
 
   const editor = read("apps/web/src/components/shell/note-editor.css")
-  assert.ok(editor.includes("550 2.125rem/1.2 var(--font-serif-display)"))
-  assert.ok(editor.includes("400 1.0625rem/1.6875rem var(--font-serif-display)"))
-  assert.match(editor, /:is\(h1, h2, h3\) \{[^}]*font-family: var\(--font-sans\)/)
-  assert.match(editor, /h3 \{\s*font-size: 1\.0625rem/)
+  assert.ok(editor.includes("600 1.75rem/1.25 var(--font-sans)"))
+  assert.ok(
+    editor.includes("400 var(--note-size, 1rem)/1.625 var(--font-sans)"),
+  )
+  assert.match(
+    editor,
+    /:is\(h1, h2, h3\) \{[^}]*font-family: var\(--font-sans\)/,
+  )
+  assert.match(editor, /h3 \{\s*font-size: 1rem/)
 })
 
 test("chat answers are Inter and the read-only note keeps prose size", () => {
   const parts = read("apps/web/src/components/chat/message-parts.tsx")
+  const css = read("apps/web/src/components/chat/full-chat.css")
+  assert.ok(css.includes("width: min(760px, 100% - 40px)"))
+  assert.match(css, /\.full-chat \.chat-markdown \{[^}]*14px\/23px/)
   const markdown = read("apps/web/src/components/chat/chat-markdown.tsx")
   assert.ok(markdown.includes("font-sans text-base leading-[26px]"))
   assert.ok(parts.includes('surface !== "rail"'))
-  const assistant = parts.match(/function AssistantTextPart[\s\S]*?return \(/)?.[0] ?? ""
+  const assistant =
+    parts.match(/function AssistantTextPart[\s\S]*?return \(/)?.[0] ?? ""
   assert.equal(assistant.includes("prose-noema"), false)
 
   const view = read("apps/web/src/components/shell/note-view.tsx")
@@ -78,6 +92,9 @@ test("chrome type stays at the 12px floor", () => {
     "apps/web/src/components/shell/sidebar-section.tsx",
     "apps/web/src/components/shell/sidebar-shortcuts.tsx",
     "apps/web/src/components/landing/get-started.tsx",
+    "apps/web/src/components/landing/landing-nav.tsx",
+    "apps/web/src/components/landing/hero.tsx",
+    "apps/web/src/components/landing/workspace-preview.tsx",
   ]
   for (const file of files) {
     const source = read(file)
@@ -86,11 +103,30 @@ test("chrome type stays at the 12px floor", () => {
     assert.equal(source.includes("text-[9px]"), false, file)
   }
   const sidebar = read("apps/web/src/components/shell/app-sidebar.tsx")
-  assert.match(sidebar, /truncate text-\[15px\] leading-tight font-semibold">/)
-  assert.equal(sidebar.includes("tracking-tight"), false)
-  assert.match(sidebar, /size-4/)
+  assert.ok(
+    sidebar.indexOf('label="Workspace"') < sidebar.indexOf('label="Recent"'),
+  )
+  assert.ok(sidebar.includes("New chat") && sidebar.includes("New note"))
+  assert.ok(!sidebar.includes("Soon"))
+  const styles = read("apps/web/src/components/shell/workspace-sidebar.css")
+  assert.match(styles, /--nav-row: 28px/)
+  assert.match(styles, /--nav-text: 13px/)
+  assert.match(styles, /--nav-row: 44px/)
   const tree = read("apps/web/src/components/shell/projects-tree.tsx")
-  assert.match(tree, /h-8 w-full items-center gap-2/)
-  assert.match(tree, /text-sm leading-tight/)
+  assert.ok(tree.includes("nav-row"))
   assert.equal(tree.includes("data-active:font-medium"), false)
+})
+
+test("landing display type stays scoped and motion respects preferences", () => {
+  const css = read("apps/web/src/components/landing/landing.css")
+  const hero = read("apps/web/src/components/landing/hero.tsx")
+  const demo = read("apps/web/src/components/landing/workspace-preview.tsx")
+  assert.match(css, /\.landing-heading\s*\{[^}]*var\(--font-heading\)/)
+  assert.match(hero, /prose-noema-heading/)
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\)/)
+  assert.match(demo, /prefers-reduced-motion: reduce/)
+  assert.doesNotMatch(
+    read("packages/ui/src/styles/globals.css"),
+    /\.landing-heading/,
+  )
 })

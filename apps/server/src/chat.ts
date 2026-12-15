@@ -153,15 +153,6 @@ export async function handleChatPost(args: {
     status: "done",
   })
 
-  if (isFirstUserMessage) {
-    void autoTitleChatOnFirstUserMessage({
-      client,
-      chatId,
-      modelId,
-      userParts: incomingMessage.parts,
-    })
-  }
-
   const assistantUiId = generateId()
   await upsertChatMessage(client, {
     chatId,
@@ -177,10 +168,12 @@ export async function handleChatPost(args: {
     incomingMessage,
   ]
 
+  let noteTitle: string | undefined
   let instructions: string | undefined
   if (chat.noteId) {
     const note = await loadNote(client, chat.noteId)
     if (note) {
+      noteTitle = note.title
       instructions = buildNoteContextInstructions(note)
     }
   }
@@ -192,6 +185,16 @@ export async function handleChatPost(args: {
         ? `${instructions}\n\n---\n\n${projectBlock}`
         : projectBlock
     }
+  }
+
+  if (isFirstUserMessage) {
+    void autoTitleChatOnFirstUserMessage({
+      client,
+      chatId,
+      modelId,
+      noteTitle,
+      userParts: incomingMessage.parts,
+    })
   }
 
   const tools = createChatTools({
@@ -210,7 +213,12 @@ export async function handleChatPost(args: {
     messages: modelMessages,
     tools,
     stopWhen: stepCountIs(4),
-    ...(instructions ? { instructions } : {}),
+    instructions: [
+      instructions,
+      "For summaries, lead with the main point. Use short paragraphs and group distinct priorities, decisions or next steps under brief Markdown headings when helpful. Keep simple answers short.",
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
   })
 
   // Ensure persistence completes even if the browser disconnects.

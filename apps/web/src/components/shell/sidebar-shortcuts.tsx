@@ -81,7 +81,7 @@ export function ShortcutRows({
           <div
             key={item.id}
             data-active={item.id === activeId || undefined}
-            className="group flex h-8 items-center rounded-md pr-1 hover:bg-sidebar-accent/50 data-active:bg-sidebar-accent"
+            className="group flex nav-row items-center rounded-md pr-1 hover:bg-sidebar-accent/50 data-active:bg-sidebar-accent"
           >
             <button
               type="button"
@@ -90,7 +90,7 @@ export function ShortcutRows({
               title={
                 item.folder ? item.folder + " / " + item.title : item.title
               }
-              className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+              className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left focus-visible:ring-2 focus-visible:ring-sidebar-ring"
             >
               <Icon className="size-4 shrink-0 text-muted-foreground" />
               <span className="truncate">{item.title}</span>

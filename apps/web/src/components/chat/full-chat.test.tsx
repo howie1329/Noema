@@ -98,18 +98,45 @@ test("full-screen suggestions prefill without sending and preserve keyboard subm
       assert.equal(sent.length, count + 1)
       assert.equal(sent.at(-1), prompt)
     }
+    const { PreferencesContext, defaults } =
+      await import("../shell/preferences")
+    root.render(
+      <PreferencesContext.Provider value={{ ...defaults, sendOnEnter: false }}>
+        <Harness surface="hero" />
+      </PreferencesContext.Provider>,
+    )
+    await delay(40)
+    Array.from(host.querySelectorAll("button"))
+      .find((b) => b.textContent === "Draft a note")
+      ?.click()
+    await delay(20)
+    const field = host.querySelector("textarea")
+    assert.ok(field)
+    const before = sent.length
+    for (const metaKey of [false, true]) {
+      field.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          metaKey,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+      assert.equal(sent.length, before + Number(metaKey))
+    }
     for (const surface of ["thread", "rail"] as const) {
       root.render(<Harness key={surface} surface={surface} />)
       await delay(30)
-      assert.equal(host.querySelector('[aria-label="Attach files"]'), null)
+      assert.equal(
+        Boolean(host.querySelector('[aria-label="Attach files"]')),
+        true,
+      )
       host.querySelector("textarea")?.focus()
       await delay(20)
       assert.ok(host.querySelector('[aria-label="Attach files"]'))
       assert.equal(
         host.querySelector("textarea")?.placeholder,
-        surface === "thread"
-          ? "Ask a follow-up…"
-          : "Chat, delegate, or search…",
+        surface === "thread" ? "Ask a follow-up…" : "Ask Noema…",
       )
       assert.equal(host.textContent.includes("Draft a note"), false)
     }
@@ -163,6 +190,17 @@ test("full-screen answers show Markdown, Copy and Stop while rail answers retain
   assert.match(thread, /aria-label="Copy"/)
   assert.match(thread, /aria-label="Stop"/)
   assert.doesNotMatch(thread, /message-avatar/)
+  const answer = renderToStaticMarkup(
+    <ChatMessage message={message} latest onRetry={() => {}} />,
+  )
+  assert.match(answer, /aria-label="Add to note"/)
+  assert.match(answer, /aria-label="Retry question"/)
+  assert.doesNotMatch(answer, /message-header/)
+  const question = renderToStaticMarkup(
+    <ChatMessage message={{ ...message, role: "user" }} onEdit={() => {}} />,
+  )
+  assert.match(question, /aria-label="Edit question"/)
+  assert.doesNotMatch(question, /aria-label="Add to note"/)
   const rail = renderToStaticMarkup(
     <ChatMessage message={message} surface="rail" />,
   )

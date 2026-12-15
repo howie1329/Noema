@@ -264,3 +264,19 @@ export const remove = mutation({
     return null
   },
 })
+/** Append to the current revision inside the same transaction as the read. */
+export const appendMarkdown = mutation({
+  args: { noteId: v.id("notes"), markdown: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { noteId, markdown }) => {
+    const user = await requireCurrentUser(ctx)
+    const note = await requireOwnedNote(ctx, noteId, user._id)
+    if (!markdown.trim()) throw new Error("The response is empty")
+    const separator = !note.body || note.body.endsWith("\n\n") ? "" : note.body.endsWith("\n") ? "\n" : "\n\n"
+    await updateNote(ctx, note, {
+      body: note.body + separator + markdown,
+      updatedAt: Date.now(),
+    })
+    return null
+  },
+})

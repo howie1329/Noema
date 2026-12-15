@@ -11,6 +11,17 @@ import {
   MessageSquare,
   MessageSquarePlus,
   Search,
+  ArrowDown,
+  ArrowUp,
+  CornerDownLeft,
+  History,
+  ListFilter,
+  Moon,
+  PanelLeft,
+  PanelRight,
+  Pin,
+  Sparkles,
+  X,
 } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -26,7 +37,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@workspace/ui/components/dialog"
-import { Empty } from "@workspace/ui/components/empty"
+
 import { Kbd } from "@workspace/ui/components/kbd"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
@@ -42,6 +53,16 @@ type Props = {
   onNewNote: () => void
   onNewChat: () => void
   onNewFolder: () => void
+  onCreateNamedNote: (title: string) => Promise<void>
+  onAskQuery: (query: string) => void
+  onToggleSidebar: () => void
+  onTogglePanel?: () => void
+  onToggleTheme: () => void
+  noteActions?: {
+    open: (mode: "chat" | "properties" | "history") => void
+    pinned: boolean
+    togglePin?: () => void
+  }
 }
 
 function highlight(value: string, term: string) {
@@ -74,6 +95,7 @@ export function SearchTrigger({
           ? "shrink-0 text-muted-foreground"
           : "h-[30px] w-full rounded-md bg-sidebar-accent px-2 font-normal text-muted-foreground"
       }
+      title={mac ? "Search (⌘K)" : "Search (Ctrl K)"}
       aria-label="Search Noema"
       aria-haspopup="dialog"
       aria-keyshortcuts="Meta+K Control+K"
@@ -144,11 +166,12 @@ export function WorkspaceSearchDialog({
         showCloseButton={false}
         initialFocus={input}
         finalFocus={() => !navigating.current}
-        className="top-[12dvh] translate-y-0 gap-0 overflow-hidden rounded-xl p-0 sm:max-w-[600px]"
+        className="workspace-palette top-[min(20dvh,160px)] flex translate-y-0 flex-col gap-0 overflow-hidden rounded-xl p-0 sm:max-w-[560px]"
       >
         <DialogTitle className="sr-only">Search Noema</DialogTitle>
         <DialogDescription className="sr-only">
-          Use the arrow keys to choose a result and Enter to open it.
+          Use arrow keys to navigate, Enter to select, and Escape to close. Type
+          &gt; for commands.
         </DialogDescription>
         {open && account && (
           <WorkspaceSearch
@@ -158,6 +181,7 @@ export function WorkspaceSearchDialog({
             {...actions}
             input={input}
             recent={recent}
+            dismiss={() => onOpenChange(false)}
             close={() => {
               navigating.current = true
               onOpenChange(false)
@@ -169,44 +193,208 @@ export function WorkspaceSearchDialog({
   )
 }
 
+const filters = { all: "All", note: "Notes", chat: "Chats", folder: "Folders" }
+type Filter = keyof typeof filters
+type Action = {
+  label: string
+  icon: typeof Search
+  run: () => void
+  shortcut?: string
+  keywords?: string
+}
+
 function WorkspaceSearch({
   cache,
   revision,
   input,
   recent,
   close,
+  dismiss,
   onSelect,
   onNewNote,
   onNewChat,
   onNewFolder,
-}: Pick<Props, "onSelect" | "onNewNote" | "onNewChat" | "onNewFolder"> & {
+  onCreateNamedNote,
+  onAskQuery,
+  onToggleSidebar,
+  onTogglePanel,
+  onToggleTheme,
+  noteActions,
+}: Omit<Props, "account" | "open" | "onOpenChange"> & {
   cache: React.RefObject<ReturnType<typeof createSearchCache>>
   revision: number | undefined
   input: React.RefObject<HTMLInputElement | null>
-  recent: SearchHit[]
   close: () => void
+  dismiss: () => void
 }) {
   const [value, setValue] = useState("")
+  const [filter, setFilter] = useState<Filter>("all")
   const [selected, setSelected] = useState("")
+  const [creating, setCreating] = useState(false)
   const manual = useRef(false)
-  const term = value.trim()
+  const query = value.trim()
+  const commandsOnly = query.startsWith(">")
+  const term = commandsOnly ? "" : query
+  const words = (commandsOnly ? query.slice(1) : term)
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
   const search = useHybridSearch(term, revision, cache, selected)
-  const results = term ? search.results : recent
-  const active = search.error
-    ? "retry"
-    : results.some((hit) => hit.id === selected)
-      ? selected
-      : (results[0]?.id ?? "")
-
+  const results = commandsOnly
+    ? []
+    : term
+      ? search.results.filter((hit) => filter === "all" || hit.kind === filter)
+      : recent
+  const actions: Action[] = [
+    {
+      label: "New note",
+      icon: FilePlus,
+      run: onNewNote,
+      keywords: "create document",
+    },
+    {
+      label: "New chat",
+      icon: MessageSquarePlus,
+      run: onNewChat,
+      keywords: "create conversation",
+    },
+    {
+      label: "New folder",
+      icon: FolderPlus,
+      run: onNewFolder,
+      keywords: "create project",
+    },
+  ]
+  if (query) {
+    if (noteActions) {
+      actions.push(
+        {
+          label: "Ask Noema",
+          icon: Sparkles,
+          run: () => noteActions.open("chat"),
+          keywords: "ai assistant",
+        },
+        {
+          label: "Note details",
+          icon: ListFilter,
+          run: () => noteActions.open("properties"),
+          keywords: "properties tags",
+        },
+        {
+          label: "Version history",
+          icon: History,
+          run: () => noteActions.open("history"),
+          keywords: "snapshots",
+        },
+      )
+      if (noteActions.togglePin)
+        actions.push({
+          label: noteActions.pinned ? "Unpin current note" : "Pin current note",
+          icon: Pin,
+          run: noteActions.togglePin,
+        })
+    }
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform)
+    actions.push({
+      label: "Toggle sidebar",
+      icon: PanelLeft,
+      run: onToggleSidebar,
+      shortcut: mac ? "⌘ \\" : undefined,
+    })
+    if (onTogglePanel)
+      actions.push({
+        label: "Toggle right panel",
+        icon: PanelRight,
+        run: onTogglePanel,
+        shortcut: mac ? "⌘ ." : undefined,
+        keywords: "inspector",
+      })
+    actions.push({
+      label: "Toggle theme",
+      icon: Moon,
+      run: onToggleTheme,
+      keywords: "light dark mode",
+    })
+  }
+  const matches =
+    filter === "all"
+      ? actions.filter((action) => {
+          const text = [action.label, action.keywords].join(" ").toLowerCase()
+          return words.every((word) => text.includes(word))
+        })
+      : []
+  const empty =
+    !!term &&
+    !search.pending &&
+    !search.error &&
+    !results.length &&
+    !matches.length
+  const fallback = empty && filter === "all"
+  const actionId = (action: Action) => "action:" + action.label
+  const firstAction = matches[0] ? actionId(matches[0]) : ""
+  const ids = [
+    ...results.map((hit) => String(hit.id)),
+    ...matches.map(actionId),
+  ]
+  if (search.error) ids.push("retry")
+  if (fallback) ids.push("create", "ask")
+  const active = ids.includes(selected)
+    ? selected
+    : (query && firstAction) || ids[0] || ""
+  function reset(next: string) {
+    manual.current = false
+    setSelected("")
+    setValue(next)
+    if (!next.trim() || next.trim().startsWith(">")) setFilter("all")
+  }
+  function handleButtonKey(event: React.KeyboardEvent<HTMLButtonElement>) {
+    if (event.key === "Enter") event.stopPropagation()
+  }
+  function changeFilter(next: Filter) {
+    setFilter(next)
+    manual.current = false
+    setSelected("")
+    input.current?.focus()
+  }
   function run(action: () => void) {
+    if (creating) return
     close()
     action()
   }
-
+  async function createNamed() {
+    if (creating) return
+    setCreating(true)
+    try {
+      await onCreateNamedNote(term)
+      if (input.current) close()
+    } catch {
+      setCreating(false)
+      input.current?.focus()
+    }
+  }
+  const actionList = matches.length > 0 && (
+    <CommandGroup heading="Actions">
+      {matches.map((action) => (
+        <CommandItem
+          key={action.label}
+          value={actionId(action)}
+          onSelect={() => run(action.run)}
+        >
+          <action.icon
+            className={action.icon === Sparkles ? "text-ai-accent!" : undefined}
+          />
+          <span className="min-w-0 flex-1 truncate">{action.label}</span>
+          {action.shortcut && <Kbd>{action.shortcut}</Kbd>}
+          <CornerDownLeft className="return-key" />
+        </CommandItem>
+      ))}
+    </CommandGroup>
+  )
   return (
     <Command
-      value={term ? active : undefined}
+      value={active}
       onKeyDownCapture={(event) => {
+        if (event.nativeEvent.isComposing) return
         if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key))
           manual.current = true
       }}
@@ -214,32 +402,67 @@ function WorkspaceSearch({
         manual.current = true
       }}
       onValueChange={(id) => {
-        if (term && manual.current) setSelected(id)
+        if (manual.current) setSelected(id)
       }}
       label="Search Noema"
       shouldFilter={false}
-      className="rounded-xl"
+      className="h-auto rounded-none bg-transparent p-0"
     >
-      <CommandInput
-        ref={input}
-        value={value}
-        onValueChange={(text) => {
-          manual.current = false
-          setSelected("")
-          setValue(text)
-        }}
-        maxLength={160}
-        placeholder="Search notes, chats, and folders..."
-      />
+      <div className="flex h-[52px] shrink-0 items-center gap-2 border-b px-4">
+        <CommandInput
+          ref={input}
+          value={value}
+          onValueChange={reset}
+          readOnly={creating}
+          maxLength={160}
+          placeholder="Search or run a command…"
+        />
+        <button
+          type="button"
+          className="grid size-7 shrink-0 place-items-center rounded-md hover:bg-muted"
+          onKeyDown={handleButtonKey}
+          aria-label={value ? "Clear search" : "Close search"}
+          disabled={creating}
+          onClick={() => {
+            if (!value) return dismiss()
+            reset("")
+            input.current?.focus()
+          }}
+        >
+          {value ? <X className="size-4" /> : <Kbd>esc</Kbd>}
+        </button>
+      </div>
+      {term && (
+        <div
+          role="group"
+          aria-label="Filter results"
+          className="flex h-10 shrink-0 items-stretch gap-4 border-b px-4"
+        >
+          {(Object.keys(filters) as Filter[]).map((key) => (
+            <button
+              type="button"
+              key={key}
+              onKeyDown={handleButtonKey}
+              disabled={creating}
+              aria-pressed={filter === key}
+              onClick={() => changeFilter(key)}
+              className="border-b-2 border-transparent text-[13px] font-medium text-muted-foreground hover:text-foreground aria-pressed:border-foreground aria-pressed:text-foreground"
+            >
+              {filters[key]}
+            </button>
+          ))}
+        </div>
+      )}
       <span role="status" className="sr-only">
         {term && !search.pending && !search.error
           ? results.length + " results"
           : ""}
       </span>
-      <CommandList className="max-h-[min(60dvh,420px)]">
+      <CommandList className="min-h-0 max-h-none py-1">
+        {query && actionList}
         {search.isLoading ? (
-          <div role="status" aria-label="Searching" className="p-3">
-            <Skeleton className="h-5 w-2/3" />
+          <div role="status" aria-label="Searching" className="px-4 py-3">
+            <Skeleton className="h-4 w-2/3" />
           </div>
         ) : search.error ? (
           <CommandGroup>
@@ -247,7 +470,7 @@ function WorkspaceSearch({
               Search failed. Try again
             </CommandItem>
           </CommandGroup>
-        ) : results.length ? (
+        ) : results.length > 0 ? (
           <CommandGroup heading={term ? "Results" : "Recent"}>
             {results.map((hit) => {
               const Icon = icons[hit.kind]
@@ -269,34 +492,103 @@ function WorkspaceSearch({
                     )}
                   </span>
                   {hit.folder && (
-                    <span className="max-w-1/3 truncate text-xs text-muted-foreground">
+                    <span className="max-w-1/3 truncate text-xs font-normal text-muted-foreground">
                       {hit.folder}
                     </span>
                   )}
+                  <CornerDownLeft className="return-key" />
                 </CommandItem>
               )
             })}
           </CommandGroup>
-        ) : term ? (
-          <Empty role="status">No matching notes, chats, or folders</Empty>
         ) : null}
-        {!term && (
-          <CommandGroup heading="Actions">
-            <CommandItem onSelect={() => run(onNewNote)}>
+        {!query && actionList}
+        {(empty || (commandsOnly && !matches.length)) && (
+          <div role="status" className="px-4 py-5 text-center text-[13px]">
+            {commandsOnly
+              ? "No matching commands"
+              : filter === "all"
+                ? "No results found"
+                : "No matching " + filters[filter].toLowerCase()}
+            <div className="mt-1 text-xs text-muted-foreground">
+              {commandsOnly
+                ? "Try > followed by a command name."
+                : filter === "all"
+                  ? "Try another name or search term."
+                  : "Choose All to see other results."}
+            </div>
+          </div>
+        )}
+        {fallback && (
+          <CommandGroup>
+            <CommandItem
+              value="create"
+              disabled={creating}
+              onSelect={() => void createNamed()}
+            >
               <FilePlus />
-              New note
+              <span className="min-w-0 flex-1 truncate">
+                {creating ? "Creating note…" : "Create note “" + term + "”"}
+              </span>
+              <CornerDownLeft className="return-key" />
             </CommandItem>
-            <CommandItem onSelect={() => run(onNewChat)}>
-              <MessageSquarePlus />
-              New chat
-            </CommandItem>
-            <CommandItem onSelect={() => run(onNewFolder)}>
-              <FolderPlus />
-              New folder
+            <CommandItem
+              value="ask"
+              disabled={creating}
+              onSelect={() => run(() => onAskQuery(term))}
+            >
+              <Sparkles className="text-ai-accent!" />
+              <span className="min-w-0 flex-1 truncate">
+                Ask Noema about “{term}”
+              </span>
+              <CornerDownLeft className="return-key" />
             </CommandItem>
           </CommandGroup>
         )}
       </CommandList>
+      <footer className="flex h-9 shrink-0 items-center gap-3 border-t px-4 text-xs text-muted-foreground">
+        <span className="mr-auto">
+          {commandsOnly ? (
+            "Commands"
+          ) : term ? (
+            search.pending ? (
+              "Searching…"
+            ) : search.error ? (
+              "Search failed"
+            ) : (
+              results.length + " result" + (results.length === 1 ? "" : "s")
+            )
+          ) : (
+            <button
+              type="button"
+              onKeyDown={handleButtonKey}
+              onClick={() => {
+                reset(">")
+                input.current?.focus()
+              }}
+            >
+              <Kbd>&gt;</Kbd> Commands
+            </button>
+          )}
+        </span>
+        <span className="hidden items-center gap-1 sm:flex">
+          <ArrowUp />
+          <ArrowDown /> Navigate
+        </span>
+        <span className="hidden items-center gap-1 sm:flex">
+          <CornerDownLeft />{" "}
+          {active.startsWith("action:")
+            ? "Run"
+            : active === "create"
+              ? "Create"
+              : active === "retry"
+                ? "Retry"
+                : "Open"}
+        </span>
+        <button type="button" onKeyDown={handleButtonKey} onClick={dismiss}>
+          <Kbd>esc</Kbd> Close
+        </button>
+      </footer>
     </Command>
   )
 }

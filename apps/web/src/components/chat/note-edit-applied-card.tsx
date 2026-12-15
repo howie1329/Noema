@@ -30,7 +30,7 @@ export function NoteEditAppliedPending({
     <p
       className={cn(
         "rounded-lg border border-ai-accent/30 bg-ai-subtle px-2.5 py-2 text-ai-accent",
-        compact ? "text-xs" : "text-xs",
+        compact ? "text-xs" : "text-[13px]",
       )}
     >
       Editing note…
@@ -49,7 +49,7 @@ export function NoteEditAppliedFailed({
     <p
       className={cn(
         "rounded-lg border border-ai-accent/30 bg-ai-subtle px-2.5 py-2 text-ai-accent",
-        compact ? "text-xs" : "text-xs",
+        compact ? "text-xs" : "text-[13px]",
       )}
     >
       Couldn&apos;t edit the note{detail ? `: ${detail}` : "."}
@@ -105,7 +105,7 @@ export function NoteEditAppliedCard({
       <p
         className={cn(
           "text-muted-foreground",
-          compact ? "text-xs" : "text-xs",
+          compact ? "text-xs" : "text-[13px]",
         )}
       >
         This edit isn&apos;t available.
@@ -150,20 +150,16 @@ export function NoteEditAppliedCard({
     <section
       aria-label="Edited note"
       className={cn(
-        "space-y-2 rounded-lg border border-ai-accent/30 bg-ai-subtle px-2.5 py-2 text-foreground",
-        compact ? "text-xs" : "text-xs",
+        "space-y-2 rounded-lg border bg-foreground/[0.025] px-3 py-2.5 text-foreground",
+        compact ? "text-xs" : "text-[13px]",
       )}
     >
       <p className="font-medium text-foreground">
         {edit.status === "undone" ? "Edit undone" : "Edited note"}
       </p>
-      <p className="leading-relaxed text-foreground">
-        {title}
-      </p>
+      <p className="leading-relaxed text-foreground">{title}</p>
       {edit.reason ? (
-        <p className="leading-relaxed text-foreground/90">
-          {edit.reason}
-        </p>
+        <p className="leading-relaxed text-foreground/90">{edit.reason}</p>
       ) : null}
       <p className="font-mono text-ai-accent">
         +{counts.added} −{counts.removed}
@@ -174,7 +170,12 @@ export function NoteEditAppliedCard({
           <button
             type="button"
             className="underline underline-offset-2"
-            onClick={() => requestNoteHistory(edit.noteId)}
+            onClick={() =>
+              requestNoteHistory(
+                edit.noteId,
+                edit.postVersionId ?? edit.preVersionId,
+              )
+            }
           >
             Open version history
           </button>
@@ -188,7 +189,7 @@ export function NoteEditAppliedCard({
             variant="outline"
             onClick={onShowChanges}
           >
-            Show changes
+            View changes
           </Button>
           <Button
             type="button"

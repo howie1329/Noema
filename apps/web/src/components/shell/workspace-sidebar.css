@@ -1,0 +1,84 @@
+.workspace-sidebar {
+  --sidebar: #f6f6f6;
+  --sidebar-foreground: #333;
+  --sidebar-accent: #dedede;
+  --sidebar-accent-foreground: #222;
+  --sidebar-hover: #eaeaea;
+  --muted-foreground: #606060;
+  --sidebar-ring: #666;
+  --nav-row: 28px;
+  --nav-text: 13px;
+  font-size: var(--nav-text);
+}
+.dark .workspace-sidebar {
+  --sidebar: #1c1c1c;
+  --sidebar-foreground: #c1c1c1;
+  --sidebar-accent: #404040;
+  --sidebar-accent-foreground: #ddd;
+  --sidebar-hover: #292929;
+  --muted-foreground: #a3a3a3;
+  --sidebar-ring: #aaa;
+}
+.workspace-sidebar .sidebar-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  font-weight: 500;
+  height: var(--nav-row);
+}
+.workspace-sidebar .sidebar-action svg {
+  width: 16px;
+  height: 16px;
+}
+.workspace-sidebar .sidebar-action:disabled {
+  opacity: 0.5;
+}
+.workspace-sidebar .sidebar-action:enabled:hover,
+.workspace-sidebar .nav-row:not([data-active]):hover {
+  background: var(--sidebar-hover);
+}
+.workspace-sidebar .nav-row {
+  height: var(--nav-row);
+  font-size: var(--nav-text);
+}
+.workspace-sidebar .nav-row button:not([aria-label]),
+.workspace-sidebar .nav-row input {
+  font-size: inherit;
+}
+.workspace-sidebar .nav-row[data-active] {
+  background: var(--sidebar-accent);
+  font-weight: 400;
+}
+.workspace-sidebar .nav-row svg {
+  color: var(--muted-foreground);
+}
+.dark .workspace-sidebar .nav-row svg {
+  color: #adadad;
+}
+.dark .workspace-sidebar .nav-section {
+  color: #909090;
+}
+.workspace-sidebar :is(button, input):focus-visible {
+  outline: 2px solid var(--sidebar-ring);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-sidebar :is(.nav-row, .sidebar-action) {
+    transition: background-color 120ms ease-out;
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .workspace-sidebar {
+    --nav-row: 44px;
+    --nav-text: 15px;
+  }
+  .workspace-sidebar button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .workspace-sidebar .nav-section {
+    font-size: 14px;
+  }
+}
