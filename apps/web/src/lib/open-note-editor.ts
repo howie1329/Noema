@@ -25,7 +25,18 @@ export function getOpenNoteEditor(noteId: string): OpenNoteEditor | null {
   return openNoteEditors.get(noteId) ?? null
 }
 
+// A note can unmount while the final debounced save is still queued.
+const closingSaves = new Map<string, Promise<void>>()
+export function trackClosingSave(noteId: string, save: Promise<void>) {
+  closingSaves.set(noteId, save)
+  function cleanup() {
+    if (closingSaves.get(noteId) === save) closingSaves.delete(noteId)
+  }
+  void save.then(cleanup, cleanup)
+}
+
 export async function flushOpenNoteEditor(noteId: string): Promise<void> {
+  await closingSaves.get(noteId)
   const editor = openNoteEditors.get(noteId)
   if (!editor) return
   await editor.flush()

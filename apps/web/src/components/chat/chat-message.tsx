@@ -1,12 +1,8 @@
 import type { UIMessage } from "ai"
-import { Sparkles } from "lucide-react"
+import type { SourceNote } from "./save-response"
 
 import { Bubble } from "@workspace/ui/components/bubble"
-import {
-  Message,
-  MessageContent,
-  MessageHeader,
-} from "@workspace/ui/components/message"
+import { Message, MessageContent } from "@workspace/ui/components/message"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { AssistantMessageActions } from "@/components/chat/assistant-message-actions"
@@ -20,6 +16,9 @@ export function ChatMessage({
   showStop,
   onStop,
   chatBusy = false,
+  source,
+  latest,
+  onEdit,
   onRetry,
   onExplain,
 }: {
@@ -28,19 +27,26 @@ export function ChatMessage({
   showStop?: boolean
   onStop?: () => void
   chatBusy?: boolean
+  source?: SourceNote
+  latest?: boolean
+  onEdit?: (text: string) => void
   onRetry?: () => void
   onExplain?: (text: string) => void
 }) {
   if (message.role === "user") {
     return (
-      <Message align="end">
+      <Message
+        data-message=""
+        align="end"
+        className={surface === "thread" ? "chat-user" : undefined}
+      >
         <MessageContent className={cn(surface === "rail" && "max-w-[85%]")}>
           <Bubble
             align="end"
             variant={surface === "rail" ? "ghost" : "muted"}
             className={
               surface === "thread"
-                ? "chat-question max-w-[85%]"
+                ? "chat-question max-w-[70%]"
                 : surface === "rail"
                   ? "max-w-full rounded-xl border! border-border bg-foreground/[0.06] px-3 py-2 [&_[data-slot=bubble-content]]:text-[13px] [&_[data-slot=bubble-content]]:leading-[21px]"
                   : undefined
@@ -52,31 +58,29 @@ export function ChatMessage({
               surface={surface}
             />
           </Bubble>
+          {surface === "thread" && (
+            <AssistantMessageActions
+              message={message}
+              onEdit={
+                !chatBusy && message.parts.every((p) => p.type === "text")
+                  ? onEdit
+                  : undefined
+              }
+            />
+          )}
         </MessageContent>
       </Message>
     )
   }
 
   return (
-    <Message>
+    <Message data-message="">
       <MessageContent
         className={cn(
           "gap-2",
           surface === "rail" && "group/answer w-full max-w-full",
         )}
       >
-        {surface !== "rail" && (
-          <MessageHeader className="gap-2 px-0 text-[13px] font-medium text-foreground">
-            <Sparkles
-              aria-hidden
-              className={cn(
-                "size-4 text-ai-accent",
-                showStop && "motion-safe:animate-pulse",
-              )}
-            />
-            Noema
-          </MessageHeader>
-        )}
         <Bubble variant="ghost" className="w-full">
           <MessagePartsRenderer
             parts={message.parts}
@@ -87,6 +91,8 @@ export function ChatMessage({
           />
         </Bubble>
         <AssistantMessageActions
+          source={source}
+          latest={latest}
           onRetry={onRetry}
           message={message}
           showStop={showStop}

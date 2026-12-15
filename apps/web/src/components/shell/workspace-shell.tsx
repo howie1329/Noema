@@ -1,3 +1,4 @@
+import type { ComposerDraft } from "../chat/chat-composer"
 import { PreferencesContext, usePreferences } from "./preferences"
 import { SettingsPage } from "./settings-page"
 import "./workspace-search.css"
@@ -214,7 +215,7 @@ function WorkspaceShellBody({
     () => undefined,
   )
   const [returnNoteId, setReturnNoteId] = useState<Id<"notes"> | null>(null)
-  const [expandedChatId, setExpandedChatId] = useState<Id<"chats"> | null>(null)
+  const [expandedChatId, setExpandedChatId] = useState<string | null>(null)
 
   const clearExpandState = useCallback(() => {
     setReturnNoteId(null)
@@ -381,8 +382,19 @@ function WorkspaceShellBody({
     [chatsById, draftChats, focusedNoteId, panelChatId],
   )
 
+  const expanded = !!expandedChatId && expandedChatId === focusedId
+  const composerId = expanded ? expandedChatId : effectivePanelChatId
+  const composerDraft = useMemo<ComposerDraft>(
+    () => ({ text: "", files: [] }),
+    [composerId],
+  )
   if (
     passage &&
+    !(
+      expanded &&
+      passage.chatId === expandedChatId &&
+      passage.noteId === returnNoteId
+    ) &&
     (passage.noteId !== focusedNoteId ||
       passage.chatId !== effectivePanelChatId ||
       !chatOpen)
@@ -399,17 +411,15 @@ function WorkspaceShellBody({
   )
 
   const expandPanelChat = useCallback(() => {
-    if (!effectivePanelChatId || isDraftChatId(effectivePanelChatId)) return
-    const chat = chatsById[effectivePanelChatId as Id<"chats">]
-    const noteId = stagingNoteIdForChat(chat, noteTitleById)
-    if (!noteId) return
-    remember(chat._id)
-    setReturnNoteId(noteId)
-    setExpandedChatId(effectivePanelChatId as Id<"chats">)
+    if (!effectivePanelChatId || !focusedNoteId) return
+    if (!isDraftChatId(effectivePanelChatId))
+      remember(effectivePanelChatId as Id<"chats">)
+    setReturnNoteId(focusedNoteId)
+    setExpandedChatId(effectivePanelChatId)
     setFocusedId(effectivePanelChatId)
     setPanelChatId(null)
     setChatOpen(false)
-  }, [chatsById, effectivePanelChatId, noteTitleById, remember])
+  }, [focusedNoteId, effectivePanelChatId, remember])
 
   const collapseExpandedChat = useCallback(() => {
     if (!returnNoteId || !expandedChatId) return
@@ -604,6 +614,7 @@ function WorkspaceShellBody({
         ),
       )
       if (focusedId === draftId) {
+        setExpandedChatId((current) => (current === draftId ? chatId : current))
         setFocusedId(chatId)
       }
       if (panelChatId === draftId) {
@@ -1001,6 +1012,7 @@ function WorkspaceShellBody({
   const selectTab = useCallback(
     (itemId: string) => {
       if (isDraftChatId(itemId)) {
+        if(itemId===expandedChatId)return
         clearExpandState()
         setFocusedId(itemId)
         setPanelChatId(null)
@@ -1020,6 +1032,7 @@ function WorkspaceShellBody({
       else selectNote(itemId as Id<"notes">)
     },
     [
+      expandedChatId,
       allProjects,
       chatTitleById,
       chats,
@@ -1357,7 +1370,6 @@ function WorkspaceShellBody({
   )
   const workspace = (
     <div
-      inert={settingsOpen && !!userId}
       data-width={preferences.width}
       data-size={preferences.size}
       className="shell-unified-window flex h-dvh w-full min-w-0 flex-col"
@@ -1509,6 +1521,22 @@ function WorkspaceShellBody({
               onOpenItem={openItem}
               onCreateNoteInProject={createNoteInProject}
               onCreateChatInProject={createChatInProject}
+              expandedNote={
+                expanded && returnNoteId
+                  ? {
+                      source: {
+                        id: returnNoteId,
+                        title: displayNoteTitleById[returnNoteId] || "Untitled",
+                      },
+                      draft: composerDraft,
+                      passage: passage?.chatId === focusedId ? passage : null,
+                      remove: (sent) =>
+                        setPassage((current) =>
+                          current === sent ? null : current,
+                        ),
+                    }
+                  : undefined
+              }
               initialQuestion={searchQuestion?.text}
               focusedDraftChatId={focusedDraftChatId}
               ensureChatId={ensureChatId}
@@ -1575,6 +1603,7 @@ function WorkspaceShellBody({
               }
             >
               <ChatPanel
+                draft={composerDraft}
                 focusedNoteTitle={focusedNoteTitle}
                 effectivePanelChatId={effectivePanelChatId}
                 panelChat={effectivePanelChat}
@@ -1605,8 +1634,10 @@ function WorkspaceShellBody({
   return (
     <PreferencesContext.Provider value={preferences}>
       {workspace}
-      {settingsOpen && userId && (
+      {userId && (
         <SettingsPage
+          open={settingsOpen}
+          account={userId}
           update={update}
           saveFailed={saveFailed}
           onClose={() => setSettingsOpen(false)}

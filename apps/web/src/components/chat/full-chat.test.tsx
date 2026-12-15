@@ -129,7 +129,7 @@ test("full-screen suggestions prefill without sending and preserve keyboard subm
       await delay(30)
       assert.equal(
         Boolean(host.querySelector('[aria-label="Attach files"]')),
-        surface === "rail",
+        true,
       )
       host.querySelector("textarea")?.focus()
       await delay(20)
@@ -190,6 +190,17 @@ test("full-screen answers show Markdown, Copy and Stop while rail answers retain
   assert.match(thread, /aria-label="Copy"/)
   assert.match(thread, /aria-label="Stop"/)
   assert.doesNotMatch(thread, /message-avatar/)
+  const answer = renderToStaticMarkup(
+    <ChatMessage message={message} latest onRetry={() => {}} />,
+  )
+  assert.match(answer, /aria-label="Add to note"/)
+  assert.match(answer, /aria-label="Retry question"/)
+  assert.doesNotMatch(answer, /message-header/)
+  const question = renderToStaticMarkup(
+    <ChatMessage message={{ ...message, role: "user" }} onEdit={() => {}} />,
+  )
+  assert.match(question, /aria-label="Edit question"/)
+  assert.doesNotMatch(question, /aria-label="Add to note"/)
   const rail = renderToStaticMarkup(
     <ChatMessage message={message} surface="rail" />,
   )

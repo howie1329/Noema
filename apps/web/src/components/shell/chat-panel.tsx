@@ -18,6 +18,7 @@ import { MessageScrollerProvider } from "@workspace/ui/components/message-scroll
 
 import {
   ChatComposer,
+  type ComposerDraft,
   resolveInitialModelId,
 } from "@/components/chat/chat-composer"
 import { ChatThread } from "@/components/chat/chat-thread"
@@ -31,6 +32,7 @@ import { useCommitDraftChatAfterTurn } from "@/lib/use-commit-draft-chat-after-t
 
 type Passage = { text: string }
 type ChatPanelProps = {
+  draft: ComposerDraft
   chats: Doc<"chats">[]
   focusedNoteTitle?: string
   effectivePanelChatId: string | null
@@ -47,6 +49,7 @@ type ChatPanelProps = {
 }
 
 export function ChatPanel({
+  draft,
   chats,
   focusedNoteTitle,
   effectivePanelChatId,
@@ -123,7 +126,7 @@ export function ChatPanel({
         >
           <Plus />
         </Button>
-        {panelChat && onExpand && (
+        {(panelChat || isDraftChatId(effectivePanelChatId)) && onExpand && (
           <Button
             variant="ghost"
             size="icon-sm"
@@ -136,6 +139,7 @@ export function ChatPanel({
         )}
       </header>
       <LiveChatPanel
+        draft={draft}
         key={effectivePanelChatId}
         chatId={effectivePanelChatId}
         ensureChatId={ensureChatId}
@@ -150,6 +154,7 @@ export function ChatPanel({
 }
 
 function LiveChatPanel({
+  draft,
   chatId,
   ensureChatId,
   onCommitDraftChat,
@@ -158,6 +163,7 @@ function LiveChatPanel({
   pendingExplain = null,
   onExplainConsumed,
 }: {
+  draft: ComposerDraft
   chatId: string
   ensureChatId: (id: string) => Promise<string>
   onCommitDraftChat?: (draftId: string) => void
@@ -178,7 +184,7 @@ function LiveChatPanel({
   )
   const updateChat = useMutation(api.chats.update)
   const messagesLoading = isDraft ? false : storedLoading
-  const [input, setInput] = useState("")
+  const [input, setInput] = useState(draft.text)
   const hydratedChatId = useRef<string | null>(null)
   const [hydrated, setHydrated] = useState(isDraft)
   const explainSentId = useRef<number | null>(null)
@@ -375,6 +381,7 @@ function LiveChatPanel({
       </MessageScrollerProvider>
       <div className="shrink-0 p-4 pt-2">
         <ChatComposer
+          draft={draft}
           hasPassage={!!passage}
           followUp={messages.length > 0}
           context={

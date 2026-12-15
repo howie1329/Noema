@@ -1,5 +1,12 @@
 import { VersionPreview } from "./note-version-history"
-import { ChevronLeft, PanelLeftOpen, PanelRight, Plus, X } from "lucide-react"
+import {
+  FileText,
+  ChevronLeft,
+  PanelLeftOpen,
+  PanelRight,
+  Plus,
+  X,
+} from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { ScrollArea, ScrollBar } from "@workspace/ui/components/scroll-area"
@@ -8,7 +15,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import type { Doc, Id } from "@convex/_generated/dataModel"
 
 import { ChatProjectControl } from "@/components/shell/chat-project-control"
-import { ChatView } from "@/components/shell/chat-view"
+import { ChatView, type ExpandedNote } from "@/components/shell/chat-view"
 import { DraftNoteEditor } from "@/components/shell/draft-note-editor"
 import type { SearchHit } from "./workspace-header"
 import { ProjectHome } from "@/components/shell/project-home"
@@ -31,6 +38,7 @@ type MainAreaProps = {
   isAuthenticated: boolean
   focusedNoteId: Id<"notes"> | null
   focusedDraftId: string | null
+  expandedNote?: ExpandedNote
   initialQuestion?: string
   focusedDraftChatId: string | null
   focusedChatId: Id<"chats"> | null
@@ -106,6 +114,7 @@ export function MainArea({
   isAuthenticated,
   focusedNoteId,
   focusedDraftId,
+  expandedNote,
   initialQuestion,
   focusedDraftChatId,
   focusedChatId,
@@ -249,7 +258,10 @@ export function MainArea({
                 onClick={onBackToNote}
               >
                 <ChevronLeft className="size-3.5" />
-                Back to note
+                <FileText className="size-3.5" />
+                <span className="max-w-[min(25cqw,14rem)] truncate">
+                  {expandedNote?.source.title ?? "Back to note"}
+                </span>
               </Button>
             ) : null}
             <Button
@@ -325,6 +337,7 @@ export function MainArea({
           />
         ) : activeChatThreadId ? (
           <ChatView
+            expandedNote={expandedNote}
             initialQuestion={initialQuestion}
             key={activeChatThreadId}
             className="min-h-0 flex-1"

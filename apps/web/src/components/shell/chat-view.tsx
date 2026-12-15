@@ -1,8 +1,11 @@
+import { Button } from "@workspace/ui/components/button"
+import { questionWithPassage } from "@/lib/note-passage"
+import type { SourceNote } from "../chat/save-response"
 import { useAuth } from "@clerk/tanstack-react-start"
 import type { Id } from "@convex/_generated/dataModel"
 import { api } from "@convex/_generated/api"
 import { useChat } from "@ai-sdk/react"
-import { Sparkles } from "lucide-react"
+import { Sparkles, FileText, X } from "lucide-react"
 import { useConvexAuth, useMutation, useQuery } from "convex/react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
@@ -11,6 +14,7 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import {
   ChatComposer,
+  type ComposerDraft,
   resolveInitialModelId,
 } from "@/components/chat/chat-composer"
 import { ChatThread } from "@/components/chat/chat-thread"
@@ -23,7 +27,14 @@ import "../chat/full-chat.css"
 import { toastConvexError } from "@/lib/toast-convex-error"
 import { useCommitDraftChatAfterTurn } from "@/lib/use-commit-draft-chat-after-turn"
 
+export type ExpandedNote = {
+  source: SourceNote
+  draft: ComposerDraft
+  passage: { text: string } | null
+  remove: (sent: { text: string }) => void
+}
 type ChatViewProps = {
+  expandedNote?: ExpandedNote
   initialQuestion?: string
   chatId: string
   className?: string
@@ -32,6 +43,7 @@ type ChatViewProps = {
 }
 
 export function ChatView({
+  expandedNote,
   initialQuestion,
   chatId,
   className,
@@ -50,12 +62,21 @@ export function ChatView({
   )
   const updateChat = useMutation(api.chats.update)
   const messagesLoading = isDraft ? false : storedLoading
-  const [input, setInput] = useState(initialQuestion ?? "")
+  const [input, setInput] = useState(
+    expandedNote?.draft.text ?? initialQuestion ?? "",
+  )
+  const passage = expandedNote?.passage
+  const source = expandedNote?.source
+  const submitted = useRef<{
+    text: string
+    passage?: { text: string } | null
+  } | null>(null)
   const hydratedChatId = useRef<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
   useEffect(() => {
-    if (initialQuestion) formRef.current?.querySelector("textarea")?.focus()
-  }, [initialQuestion])
+    if (initialQuestion || passage)
+      formRef.current?.querySelector("textarea")?.focus()
+  }, [initialQuestion, passage])
   const modelIdRef = useRef<ChatModelId>(resolveInitialModelId())
   const [modelId, setModelId] = useState<ChatModelId>(() => modelIdRef.current)
 
@@ -84,6 +105,16 @@ export function ChatView({
     id: chatId,
     messages: initialMessages,
     transport,
+    onFinish: ({ isError, isAbort, isDisconnect }) => {
+      const sent = submitted.current
+      submitted.current = null
+      if (!sent) return
+      if (isError || isAbort || isDisconnect) {
+        setInput((value) => value || sent.text)
+        return
+      }
+      if (sent.passage) expandedNote?.remove(sent.passage)
+    },
   })
 
   useEffect(() => {
@@ -100,7 +131,12 @@ export function ChatView({
     }
   }, [error])
 
-  useCommitDraftChatAfterTurn({ chatId, status, onCommitDraftChat })
+  useCommitDraftChatAfterTurn({
+    chatId,
+    status,
+    onCommitDraftChat,
+    defer: !!passage,
+  })
 
   const busy = status === "submitted" || status === "streaming"
   const lastMessage = messages.at(-1)
@@ -124,16 +160,45 @@ export function ChatView({
     if (!trimmed || busy) return
     if (showEmpty)
       firstSendTop.current = formRef.current?.getBoundingClientRect().top
+    submitted.current = { text, passage }
+    const content = passage
+      ? questionWithPassage(passage.text, trimmed)
+      : trimmed
     setInput("")
     if (files && files.length > 0) {
       const list = new DataTransfer()
       for (const file of files) list.items.add(file)
-      await sendMessage({ text: trimmed, files: list.files })
+      await sendMessage({ text: content, files: list.files })
     } else {
-      await sendMessage({ text: trimmed })
+      await sendMessage({ text: content })
     }
   }
 
+  const previous = messages.at(-2)
+  const retryText =
+    !busy &&
+    !input &&
+    !passage &&
+    lastMessage?.role === "assistant" &&
+    lastMessage.parts.every((part) =>
+      ["text", "reasoning", "step-start"].includes(part.type),
+    ) &&
+    previous?.role === "user" &&
+    previous.parts.length === 1 &&
+    previous.parts[0].type === "text"
+      ? previous.parts[0].text
+      : null
+  function editQuestion(text: string) {
+    if (
+      input.trim() &&
+      !window.confirm("Replace the current draft with this question?")
+    )
+      return
+    setInput(text)
+    const field = formRef.current?.querySelector("textarea")
+    field?.focus()
+    requestAnimationFrame(() => field?.select())
+  }
   const onModelIdChange = (next: ChatModelId) => {
     modelIdRef.current = next
     setModelId(next)
@@ -158,6 +223,9 @@ export function ChatView({
 
           {showThread && (
             <ChatThread
+              source={source}
+              onEdit={editQuestion}
+              onRetry={retryText ? () => void sendText(retryText) : undefined}
               messages={messages}
               busy={busy}
               surface="thread"
@@ -174,11 +242,46 @@ export function ChatView({
               <div className="chat-column">
                 {showEmpty && (
                   <h1>
-                    <Sparkles className="size-6 text-ai-accent" aria-hidden />
+                    <Sparkles className="size-5 text-ai-accent" aria-hidden />
                     What are you working on?
                   </h1>
                 )}
                 <ChatComposer
+                  draft={expandedNote?.draft}
+                  noteScoped={!!source}
+                  hasPassage={!!passage}
+                  context={
+                    source && (
+                      <div className="w-full px-3.5 pt-3 text-xs text-muted-foreground">
+                        <span className="flex items-center gap-1.5">
+                          <FileText className="size-3.5 shrink-0" />
+                          <span className="truncate">{source.title}</span>
+                        </span>
+                        {passage && (
+                          <div className="mt-2 flex items-start gap-2 border-l-2 border-ai-accent pl-2">
+                            <div className="min-w-0 flex-1">
+                              <span className="font-medium text-foreground">
+                                Selected text
+                              </span>
+                              <p className="line-clamp-2 whitespace-pre-wrap break-words">
+                                {passage.text}
+                              </p>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label="Remove selected text"
+                              disabled={busy}
+                              onClick={() => expandedNote.remove(passage)}
+                            >
+                              <X />
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  }
                   formRef={formRef}
                   input={input}
                   busy={busy}

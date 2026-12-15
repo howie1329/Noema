@@ -52,7 +52,7 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 - **Marketing body:** Inter `text-sm`, muted, narrow measure
 - **App note title / body:** Inter 28px/600 and 16px/26px; shell stays Inter
 - **Note measure:** `720px` on the 16px Inter body. The block gutter sits outside that measure.
-- **Chat answers:** Inter at 15px / 1.6 on the main surface, and `text-xs` on the rail.
+- **Chat answers:** Inter 14px/23px in full-screen conversations and 13px/21px in the side panel. Keep replies directly on the editor canvas. Use a recessed user bubble up to 70% wide, 12px corners and 24px between messages. Keep attachment and model controls visible in the multiline composer.
 - **Sidebar names:** Inter 13px. Counts, empty, and loading stay 12px. The active row is a wash, with no weight change. Search sits beside New chat.
 - **Editor pane** uses white with #333333 body text or #151515 with #CECECE body text. Borders and code surfaces derive from the text color.
 
@@ -76,7 +76,7 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 - **Sidebar** uses a 288px default width, resizable from 220 to 400px. Place history beside collapse, then New chat, Search and New note. Keep Pinned, Workspace and Recent in that order with 24px gaps. Show five recent items before expansion and anchor the account avatar at the bottom.
 - Use #1C1C1C in dark mode with #292929 hover and #404040 selection. Below 768px use a drawer with 44px rows and 15px labels.
 - Main: live notes, chats, and project home.
-- Note text is `720px`; chat keeps the 720px column. Collapse via control + `⌘\`.
+- Note text is `720px`; full-screen chat uses a centered 760px column. Collapse via control + `⌘\`.
 
 ## Note editor
 
@@ -84,6 +84,7 @@ Use these sizes across **app shell** and as the quiet reference for marketing ch
 - Use 22px, 18px and 16px semibold headings. Selection controls and slash commands use 13px Inter.
 - Keep word count and save status below the scrolling document. Use one right-panel toggle (⌘.) for Ask Noema, Details and History. Preserve chat input across mode changes. Remember the active mode and panel width (340px default, 300–520px). Overlay below 800px of workspace width and fill the workspace below 500px.
 - Underline the active inspector view. Match the editor canvas and use 16px side padding, 13px labels and 12px metadata. Open Ask Noema on the latest conversation or an unsent draft. Keep Details properties inline and preview History snapshots read-only in the main column.
+- Settings opens with ⌘, or Ctrl+, in a centered 920 × 680px dialog with 208px navigation and 32px content padding. Use full screen below 768px. Keep category titles at 22px, section headings at 14px, labels at 13px and descriptions at 12px. Search across categories and keep the editor reset scoped to width and text size.
 - Open the command palette with ⌘K or Ctrl K. Keep the search field fixed above a scrollable list in a 560px dialog. Use 32px rows with 6px selection corners, 44px rows on narrow screens and 13px labels. Keep All in relevance order. Type > for local commands. Offer creation and an unsent AI draft only after an empty search completes.
 - Align the 48px workspace header with both sidebars. Use 30px tabs with 13px medium labels, a neutral fill for the active tab and no underline. Keep the panel toggle outside the scrolling tab list.
 - Ask Noema attaches selected text for review before sending. Inline @noema requests remain available in saved notes.

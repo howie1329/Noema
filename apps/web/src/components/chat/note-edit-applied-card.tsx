@@ -30,7 +30,7 @@ export function NoteEditAppliedPending({
     <p
       className={cn(
         "rounded-lg border border-ai-accent/30 bg-ai-subtle px-2.5 py-2 text-ai-accent",
-        compact ? "text-xs" : "text-xs",
+        compact ? "text-xs" : "text-[13px]",
       )}
     >
       Editing note…
@@ -49,7 +49,7 @@ export function NoteEditAppliedFailed({
     <p
       className={cn(
         "rounded-lg border border-ai-accent/30 bg-ai-subtle px-2.5 py-2 text-ai-accent",
-        compact ? "text-xs" : "text-xs",
+        compact ? "text-xs" : "text-[13px]",
       )}
     >
       Couldn&apos;t edit the note{detail ? `: ${detail}` : "."}
@@ -103,7 +103,10 @@ export function NoteEditAppliedCard({
   if (edit === null) {
     return (
       <p
-        className={cn("text-muted-foreground", compact ? "text-xs" : "text-xs")}
+        className={cn(
+          "text-muted-foreground",
+          compact ? "text-xs" : "text-[13px]",
+        )}
       >
         This edit isn&apos;t available.
       </p>
@@ -147,8 +150,8 @@ export function NoteEditAppliedCard({
     <section
       aria-label="Edited note"
       className={cn(
-        "space-y-2 rounded-lg border border-ai-accent/30 bg-ai-subtle px-2.5 py-2 text-foreground",
-        compact ? "text-xs" : "text-xs",
+        "space-y-2 rounded-lg border bg-foreground/[0.025] px-3 py-2.5 text-foreground",
+        compact ? "text-xs" : "text-[13px]",
       )}
     >
       <p className="font-medium text-foreground">
@@ -186,7 +189,7 @@ export function NoteEditAppliedCard({
             variant="outline"
             onClick={onShowChanges}
           >
-            Show changes
+            View changes
           </Button>
           <Button
             type="button"

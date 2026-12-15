@@ -28,6 +28,7 @@ import {
 } from "@/lib/ai-edit-splice"
 import {
   registerOpenNoteEditor,
+  trackClosingSave,
   takeAiEditHighlight,
   type OpenNoteEditor,
 } from "@/lib/open-note-editor"
@@ -321,15 +322,12 @@ function NoteEditorContent({
               return
             setTitle(generatedTitle)
             titleRef.current = generatedTitle
-            savedSnapshot.current = {
-              title: generatedTitle,
-              body: nextBody,
-            }
-            await updateNote({
-              noteId: targetNoteId,
-              title: generatedTitle,
-              body: nextBody,
-            })
+            await updateNote({ noteId: targetNoteId, title: generatedTitle })
+            if (titleRef.current === generatedTitle)
+              savedSnapshot.current = {
+                ...savedSnapshot.current,
+                title: generatedTitle,
+              }
           },
         })
       } catch (error) {
@@ -638,7 +636,7 @@ function NoteEditorContent({
         return
       }
       readBodyMarkdown()
-      void enqueueDraft(noteIdAtMount)
+      trackClosingSave(noteIdAtMount, enqueueDraft(noteIdAtMount))
     }
   }, [enqueueDraft, noteId, readBodyMarkdown])
 

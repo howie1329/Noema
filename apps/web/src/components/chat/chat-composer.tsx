@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 import {
   useContext,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -75,9 +76,12 @@ type PendingAttachment = {
   file: File
 }
 
+export type ComposerDraft = { text: string; files: PendingAttachment[] }
 export type ChatComposerProps = {
+  draft?: ComposerDraft
   context?: React.ReactNode
   followUp?: boolean
+  noteScoped?: boolean
   hasPassage?: boolean
   formRef: RefObject<HTMLFormElement | null>
   input: string
@@ -91,8 +95,10 @@ export type ChatComposerProps = {
 }
 
 export function ChatComposer({
+  draft,
   context,
   followUp,
+  noteScoped,
   hasPassage,
   formRef,
   input,
@@ -105,13 +111,18 @@ export function ChatComposer({
   onModelIdChange,
 }: ChatComposerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [focused, setFocused] = useState(false)
-  const [files, setFiles] = useState<PendingAttachment[]>([])
+  const [files, setFiles] = useState<PendingAttachment[]>(
+    () => draft?.files ?? [],
+  )
+  useLayoutEffect(() => {
+    if (draft) {
+      draft.text = input
+      draft.files = files
+    }
+  }, [draft, input, files])
   const { sendOnEnter } = useContext(PreferencesContext)
   const currentModelName = CHAT_MODEL_NAMES[modelId]
   const hasDraft = input.trim().length > 0
-  const expanded =
-    surface !== "thread" || focused || hasDraft || files.length > 0
   const canSend = hasDraft && !busy
   const compact = surface === "rail"
 
@@ -124,15 +135,7 @@ export function ChatComposer({
   }
 
   return (
-    <div
-      className={cn("flex flex-col gap-2", className)}
-      onFocus={() => setFocused(true)}
-      onBlur={(event) => {
-        const next = event.relatedTarget
-        if (next instanceof Node && event.currentTarget.contains(next)) return
-        setFocused(false)
-      }}
-    >
+    <div className={cn("flex flex-col gap-2", className)}>
       <form
         className={compact ? undefined : "chat-form"}
         ref={formRef}
@@ -159,7 +162,7 @@ export function ChatComposer({
           }}
         />
         <InputGroup
-          data-expanded={expanded}
+          data-expanded="true"
           className={cn(
             "border-border/50 bg-card shadow-sm",
             "has-[[data-slot=input-group-control]:focus-visible]:border-border",
@@ -169,7 +172,7 @@ export function ChatComposer({
           )}
         >
           {context}
-          {expanded && files.length > 0 ? (
+          {files.length > 0 ? (
             <InputGroupAddon align="block-start" className="flex-wrap">
               {files.map((file) => (
                 <Attachment key={file.id} size="sm">
@@ -197,41 +200,32 @@ export function ChatComposer({
           ) : null}
           <InputGroupTextarea
             value={input}
-            rows={expanded ? undefined : 1}
+
             onChange={(event) => onInputChange(event.target.value)}
             placeholder={
               hasPassage
                 ? "Ask about this selection…"
-                : compact
-                  ? followUp
-                    ? "Ask a follow-up…"
-                    : "Ask Noema…"
-                  : surface === "hero"
-                    ? "Ask Noema…"
-                    : "Ask a follow-up…"
+                : noteScoped
+                  ? "Ask about this note…"
+                  : compact
+                    ? followUp
+                      ? "Ask a follow-up…"
+                      : "Ask Noema…"
+                    : surface === "hero"
+                      ? "Ask Noema…"
+                      : "Ask a follow-up…"
             }
             aria-label="Message"
             disabled={busy}
             className={cn(
               compact ? "text-[13px]" : "text-sm",
-              expanded
-                ? "min-h-10 overflow-y-auto p-3"
-                : "overflow-hidden px-3.5 py-2 leading-5",
+              "min-h-10 overflow-y-auto p-3",
             )}
-            style={
-              expanded
-                ? {
-                    fieldSizing: "content",
-                    minHeight: compact ? "2.5rem" : "66px",
-                    maxHeight: compact ? "8rem" : "10rem",
-                  }
-                : {
-                    fieldSizing: "fixed",
-                    height: "2.25rem",
-                    minHeight: "2.25rem",
-                    maxHeight: "2.25rem",
-                  }
-            }
+            style={{
+              fieldSizing: "content",
+              minHeight: compact ? "2.5rem" : "66px",
+              maxHeight: compact ? "8rem" : "200px",
+            }}
             onKeyDown={(event) => {
               if (
                 event.key === "Enter" &&
@@ -244,90 +238,76 @@ export function ChatComposer({
               }
             }}
           />
-          {expanded ? (
-            <InputGroupAddon
-              align="block-end"
-              className={
-                compact ? "gap-0.5 px-2 pt-0.5 pb-2" : "gap-1 px-3 pt-0 pb-3"
-              }
+
+          <InputGroupAddon
+            align="block-end"
+            className={
+              compact ? "gap-0.5 px-2 pt-0.5 pb-2" : "gap-1 px-3 pt-0 pb-3"
+            }
+          >
+            <InputGroupButton
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              className="rounded-full"
+              aria-label="Attach files"
+              disabled={busy}
+              onClick={() => fileInputRef.current?.click()}
             >
-              <InputGroupButton
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                className="rounded-full"
-                aria-label="Attach files"
-                disabled={busy}
-                onClick={() => fileInputRef.current?.click()}
+              <Plus />
+            </InputGroupButton>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <InputGroupButton
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Model: ${currentModelName}`}
+                    className={
+                      compact
+                        ? "min-w-0 truncate text-xs text-muted-foreground"
+                        : "text-[13px] font-normal text-muted-foreground"
+                    }
+                    disabled={busy}
+                  />
+                }
               >
-                <Plus />
-              </InputGroupButton>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <InputGroupButton
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`Model: ${currentModelName}`}
-                      className={
-                        compact
-                          ? "min-w-0 truncate text-xs text-muted-foreground"
-                          : "text-[13px] font-normal text-muted-foreground"
-                      }
-                      disabled={busy}
-                    />
+                {currentModelName}
+                <ChevronDown data-icon="inline-end" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-48">
+                <DropdownMenuRadioGroup
+                  value={modelId}
+                  onValueChange={(value) =>
+                    onModelIdChange(value as ChatModelId)
                   }
                 >
-                  {currentModelName}
-                  <ChevronDown data-icon="inline-end" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-48">
-                  <DropdownMenuRadioGroup
-                    value={modelId}
-                    onValueChange={(value) =>
-                      onModelIdChange(value as ChatModelId)
-                    }
-                  >
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel>OpenAI</DropdownMenuLabel>
-                      {CHAT_MODELS.map((model) => (
-                        <DropdownMenuRadioItem key={model.id} value={model.id}>
-                          {model.name}
-                        </DropdownMenuRadioItem>
-                      ))}
-                    </DropdownMenuGroup>
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <InputGroupButton
-                type="submit"
-                size="icon-sm"
-                variant="default"
-                className="ml-auto rounded-full"
-                disabled={!canSend}
-                aria-label="Send"
-              >
-                <ArrowUp />
-              </InputGroupButton>
-            </InputGroupAddon>
-          ) : (
-            <InputGroupAddon align="inline-end" className="py-0 pr-1.5">
-              <InputGroupButton
-                type="submit"
-                size="icon-sm"
-                variant="default"
-                className="size-7 shrink-0 rounded-full"
-                disabled={!canSend}
-                aria-label="Send"
-              >
-                <ArrowUp />
-              </InputGroupButton>
-            </InputGroupAddon>
-          )}
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>OpenAI</DropdownMenuLabel>
+                    {CHAT_MODELS.map((model) => (
+                      <DropdownMenuRadioItem key={model.id} value={model.id}>
+                        {model.name}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuGroup>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <InputGroupButton
+              type="submit"
+              size="icon-sm"
+              variant="default"
+              className="ml-auto rounded-full"
+              disabled={!canSend}
+              aria-label="Send"
+            >
+              <ArrowUp />
+            </InputGroupButton>
+          </InputGroupAddon>
         </InputGroup>
       </form>
       {surface === "hero" && !input && !files.length && (
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap justify-center gap-1">
           {starters.map(({ icon: Icon, label, prompt }) => (
             <Button
               key={label}

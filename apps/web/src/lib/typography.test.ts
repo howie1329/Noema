@@ -25,7 +25,11 @@ test("Source Serif loads the optical-size roman and italic", () => {
 
 test("note text stays centered with room for block controls", () => {
   const css = read("apps/web/src/components/shell/note-editor.css")
-  assert.ok(css.includes("max-width: calc(45rem + 2 * var(--gutter))"))
+  assert.ok(
+    css.includes(
+      "max-width: calc(var(--note-width, 45rem) + 2 * var(--gutter))",
+    ),
+  )
   assert.ok(css.includes("padding: 3rem var(--gutter) 25vh"))
   assert.ok(css.includes("@container (width < 480px)"))
   assert.ok(css.includes(".note-tiptap-editor > :first-child"))
@@ -46,7 +50,9 @@ test("prose tracking, title weight, and heading steps", () => {
 
   const editor = read("apps/web/src/components/shell/note-editor.css")
   assert.ok(editor.includes("600 1.75rem/1.25 var(--font-sans)"))
-  assert.ok(editor.includes("400 1rem/1.625rem var(--font-sans)"))
+  assert.ok(
+    editor.includes("400 var(--note-size, 1rem)/1.625 var(--font-sans)"),
+  )
   assert.match(
     editor,
     /:is\(h1, h2, h3\) \{[^}]*font-family: var\(--font-sans\)/,
@@ -56,6 +62,9 @@ test("prose tracking, title weight, and heading steps", () => {
 
 test("chat answers are Inter and the read-only note keeps prose size", () => {
   const parts = read("apps/web/src/components/chat/message-parts.tsx")
+  const css = read("apps/web/src/components/chat/full-chat.css")
+  assert.ok(css.includes("width: min(760px, 100% - 40px)"))
+  assert.match(css, /\.full-chat \.chat-markdown \{[^}]*14px\/23px/)
   const markdown = read("apps/web/src/components/chat/chat-markdown.tsx")
   assert.ok(markdown.includes("font-sans text-base leading-[26px]"))
   assert.ok(parts.includes('surface !== "rail"'))

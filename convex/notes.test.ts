@@ -133,3 +133,18 @@ describe("note writes", () => {
     },
   )
 })
+
+it("appends Markdown without replacing concurrent additions or properties", async () => {
+  const { owner, noteId, t } = await setup()
+  await Promise.all(["**One**", "## Two"].map(markdown =>
+    owner.mutation(api.notes.appendMarkdown, { noteId, markdown }),
+  ))
+  const note = await owner.query(api.notes.get, { noteId })
+  expect(note?.body.split("\n\n").sort()).toEqual(["Alpha", "**One**", "## Two"].sort())
+  expect(note?.title).toBe("Launch")
+  expect(note?.status).toBe("draft")
+  const tokenIdentifier = "https://clerk.example|other"
+  await t.run(ctx => ctx.db.insert("users", {tokenIdentifier,clerkId:"other"}))
+  await expect(t.withIdentity({tokenIdentifier}).mutation(api.notes.appendMarkdown, {noteId,markdown:"No"})).rejects.toThrow()
+  await expect(owner.mutation(api.notes.appendMarkdown, {noteId,markdown:" "})).rejects.toThrow()
+})

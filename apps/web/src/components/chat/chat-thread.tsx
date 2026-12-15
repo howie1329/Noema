@@ -1,3 +1,4 @@
+import type { SourceNote } from "./save-response"
 import type { UIMessage } from "ai"
 
 import {
@@ -22,6 +23,8 @@ export type ChatThreadProps = {
   className?: string
   streamingAssistantId?: string | null
   onStop?: () => void
+  source?: SourceNote
+  onEdit?: (text: string) => void
   onRetry?: () => void
   onExplain?: (text: string) => void
 }
@@ -36,6 +39,8 @@ export function ChatThread({
   className,
   streamingAssistantId,
   onStop,
+  source,
+  onEdit,
   onRetry,
   onExplain,
 }: ChatThreadProps) {
@@ -69,7 +74,7 @@ export function ChatThread({
   }
 
   const paddingClass =
-    surface === "rail" ? "gap-4 px-4 py-3" : "chat-column gap-7 pt-10 pb-7"
+    surface === "rail" ? "gap-4 px-4 py-3" : "chat-column gap-6 pt-8 pb-6"
 
   return (
     <div className={cn("min-h-0 flex-1", className)}>
@@ -84,17 +89,18 @@ export function ChatThread({
                 key={message.id}
                 className={cn(
                   surface === "thread" &&
-                    message.role === "user" && [
-                      index > 0 && "pt-2",
-                      busy &&
-                        index === messages.length - 1 &&
-                        "chat-new-message",
-                    ],
+                    message.role === "user" &&
+                    busy &&
+                    index === messages.length - 1 &&
+                    "chat-new-message",
                 )}
                 messageId={message.id}
                 scrollAnchor={message.role === "user"}
               >
                 <ChatMessage
+                  source={source}
+                  onEdit={onEdit}
+                  latest={index === messages.length - 1}
                   onRetry={index === messages.length - 1 ? onRetry : undefined}
                   message={message}
                   surface={surface}
@@ -117,8 +123,7 @@ export function ChatThread({
                   className="size-4 text-ai-accent motion-safe:animate-pulse"
                   aria-hidden
                 />
-                Noema
-                <span className="sr-only"> is responding</span>
+                Thinking…
                 <button
                   type="button"
                   onClick={onStop}
