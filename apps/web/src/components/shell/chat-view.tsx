@@ -24,6 +24,7 @@ import { toastConvexError } from "@/lib/toast-convex-error"
 import { useCommitDraftChatAfterTurn } from "@/lib/use-commit-draft-chat-after-turn"
 
 type ChatViewProps = {
+  initialQuestion?: string
   chatId: string
   className?: string
   ensureChatId: (id: string) => Promise<string>
@@ -31,6 +32,7 @@ type ChatViewProps = {
 }
 
 export function ChatView({
+  initialQuestion,
   chatId,
   className,
   ensureChatId,
@@ -48,9 +50,12 @@ export function ChatView({
   )
   const updateChat = useMutation(api.chats.update)
   const messagesLoading = isDraft ? false : storedLoading
-  const [input, setInput] = useState("")
+  const [input, setInput] = useState(initialQuestion ?? "")
   const hydratedChatId = useRef<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    if (initialQuestion) formRef.current?.querySelector("textarea")?.focus()
+  }, [initialQuestion])
   const modelIdRef = useRef<ChatModelId>(resolveInitialModelId())
   const [modelId, setModelId] = useState<ChatModelId>(() => modelIdRef.current)
 

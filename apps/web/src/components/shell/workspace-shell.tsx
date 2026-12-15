@@ -1,3 +1,5 @@
+import "./workspace-search.css"
+import { useTheme } from "../theme-provider"
 import { NoteVersionHistory } from "./note-version-history"
 import { WorkspaceInspector, type PanelMode } from "./workspace-inspector"
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
@@ -138,6 +140,11 @@ function WorkspaceShellBody({
     isLoading: projectsLoading,
   } = projectsData
 
+  const { setTheme } = useTheme()
+  const [searchQuestion, setSearchQuestion] = useState<{
+    id: string
+    text: string
+  } | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const mobile = useIsMobile()
   const [desktopOpen, setDesktopOpen] = useState(true)
@@ -1238,6 +1245,8 @@ function WorkspaceShellBody({
       : chatsById[effectivePanelChatId as Id<"chats">]
     : undefined
 
+  if (searchQuestion && searchQuestion.id !== focusedDraftChatId)
+    setSearchQuestion(null)
   const account = isAuthenticated ? (userId ?? null) : null
   const pins = shortcuts?.pins ?? []
   const recent = shortcuts?.recent ?? []
@@ -1352,6 +1361,47 @@ function WorkspaceShellBody({
         }}
         account={account}
         recent={recent.slice(0, 5)}
+        onToggleSidebar={toggleSidebar}
+        onTogglePanel={panelAvailable ? togglePanel : undefined}
+        onToggleTheme={() =>
+          setTheme(
+            document.documentElement.classList.contains("dark")
+              ? "light"
+              : "dark",
+          )
+        }
+        noteActions={
+          focusedNoteId
+            ? {
+                open: setPanelMode,
+                pinned: pins.some((pin) => pin.id === focusedNoteId),
+                togglePin: shortcuts ? () => toggle(focusedNoteId) : undefined,
+              }
+            : undefined
+        }
+        onCreateNamedNote={async (title) => {
+          try {
+            const id = await createNoteMutation({
+              title,
+              body: "",
+              projectId: inheritedProjectId,
+            })
+            noteTitleMetaRef.current.set(id, {
+              userEditedTitle: true,
+              aiTitleAttempted: false,
+            })
+            notesData.include(id)
+            setPendingNoteFocusId(id)
+            selectNote(id)
+          } catch (error) {
+            toastConvexError("Couldn't create note", error)
+            throw error
+          }
+        }}
+        onAskQuery={(text) => {
+          const id = createChat()
+          if (id) setSearchQuestion({ id, text })
+        }}
         onNewNote={createNote}
         onNewChat={() => createChat()}
         onNewFolder={() => {
@@ -1438,6 +1488,7 @@ function WorkspaceShellBody({
               onOpenItem={openItem}
               onCreateNoteInProject={createNoteInProject}
               onCreateChatInProject={createChatInProject}
+              initialQuestion={searchQuestion?.text}
               focusedDraftChatId={focusedDraftChatId}
               ensureChatId={ensureChatId}
               onCommitDraftChat={commitDraftChatPromotion}

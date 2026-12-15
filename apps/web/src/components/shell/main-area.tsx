@@ -31,6 +31,7 @@ type MainAreaProps = {
   isAuthenticated: boolean
   focusedNoteId: Id<"notes"> | null
   focusedDraftId: string | null
+  initialQuestion?: string
   focusedDraftChatId: string | null
   focusedChatId: Id<"chats"> | null
   ensureChatId: (id: string) => Promise<string>
@@ -105,6 +106,7 @@ export function MainArea({
   isAuthenticated,
   focusedNoteId,
   focusedDraftId,
+  initialQuestion,
   focusedDraftChatId,
   focusedChatId,
   ensureChatId,
@@ -323,6 +325,7 @@ export function MainArea({
           />
         ) : activeChatThreadId ? (
           <ChatView
+            initialQuestion={initialQuestion}
             key={activeChatThreadId}
             className="min-h-0 flex-1"
             chatId={activeChatThreadId}

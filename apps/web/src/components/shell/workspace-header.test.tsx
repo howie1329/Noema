@@ -47,12 +47,13 @@ test("workspace shortcut, recent actions, dismissal and result selection", async
       onUpdate: () => () => {},
       journal: () => undefined,
     }),
-    action: async () => {
+    action: async (_: unknown, { text }: { text: string }) => {
+      if (text === "missing") return []
       semanticCalls++
       return [{ id: "third", kind: "note", title: "Snow" }]
     },
     query: async (_: unknown, { text }: { text: string }) =>
-      text
+      text && text !== "missing"
         ? [
             { id: "note", kind: "note", title: "Winter" },
             { id: "second", kind: "chat", title: "Wind" },
@@ -64,6 +65,7 @@ test("workspace shortcut, recent actions, dismissal and result selection", async
   draft.value = "unsaved"
   const root = createRoot(host)
   let selected = ""
+  let failCreation = true
   const noop = () => {}
   const press = (key: string, options: KeyboardEventInit = {}) =>
     document.activeElement?.dispatchEvent(
@@ -102,6 +104,24 @@ test("workspace shortcut, recent actions, dismissal and result selection", async
             account={account}
             recent={[item]}
             onNewChat={noop}
+            onCreateNamedNote={async (title) => {
+              if (failCreation) {
+                failCreation = false
+                throw new Error("test failure")
+              }
+              selected = "create:" + title
+            }}
+            onAskQuery={(text) => {
+              selected = "ask:" + text
+            }}
+            onToggleSidebar={noop}
+            onToggleTheme={noop}
+            noteActions={{
+              open: (mode) => {
+                selected = mode
+              },
+              pinned: false,
+            }}
             onNewFolder={noop}
             onNewNote={noop}
             onSelect={(hit) => {
@@ -196,6 +216,53 @@ test("workspace shortcut, recent actions, dismissal and result selection", async
     await repeatSearch()
     assert.equal(semanticCalls, 2)
 
+    async function typeQuery(text: string) {
+      await delay(150)
+      press("k", { metaKey: true })
+      await delay(100)
+      const field = document.querySelector("input")
+      assert.ok(field)
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(field, text)
+      field.dispatchEvent(new Event("input", { bubbles: true }))
+      await delay(480)
+    }
+    await typeQuery(">history")
+    assert.match(document.body.textContent, /Version history/)
+    assert.doesNotMatch(document.body.textContent, /Winter/)
+    assert.equal(semanticCalls, 2)
+    press("Enter")
+    await delay(20)
+    assert.equal(selected, "history")
+    await typeQuery("new")
+    assert.match(document.body.textContent, /New note/)
+    assert.match(document.body.textContent, /Winter/)
+    const chats = Array.from(document.querySelectorAll("button")).find(
+      (button) => button.textContent === "Chats",
+    )
+    assert.ok(chats)
+    chats.click()
+    await delay(30)
+    assert.doesNotMatch(document.body.textContent, /Winter|New note/)
+    assert.match(document.body.textContent, /Wind/)
+    press("Escape")
+    await typeQuery("missing")
+    assert.match(document.body.textContent, /Create note/)
+    press("ArrowDown")
+    await delay(20)
+    press("Enter")
+    await delay(30)
+    assert.equal(selected, "ask:missing")
+    await typeQuery("missing")
+    press("Enter")
+    await delay(40)
+    assert.equal(document.activeElement.getAttribute("role"), "combobox")
+    assert.equal(document.querySelector("input")?.value, "missing")
+    press("Enter")
+    await delay(40)
+    assert.equal(selected, "create:missing")
     const { SidebarSection } = await import("./sidebar-section")
     const { ShortcutRows } = await import("./sidebar-shortcuts")
     let toggled = ""
