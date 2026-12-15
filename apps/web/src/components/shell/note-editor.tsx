@@ -1,3 +1,4 @@
+import { PreferencesContext } from "./preferences"
 import { api } from "@convex/_generated/api"
 import type { Doc, Id } from "@convex/_generated/dataModel"
 import Placeholder from "@tiptap/extension-placeholder"
@@ -9,7 +10,7 @@ import StarterKit from "@tiptap/starter-kit"
 import { useAuth } from "@clerk/tanstack-react-start"
 import { useConvexAuth, useMutation, useQuery } from "convex/react"
 import { FileQuestion } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useContext, useCallback, useEffect, useRef, useState } from "react"
 
 import {
   Empty,
@@ -200,6 +201,9 @@ function NoteEditorContent({
   const userEditedTitleRef = useRef(
     initialUserEditedTitle || note.title.trim().length > 0,
   )
+  const { autoTitle } = useContext(PreferencesContext)
+  const autoTitleEnabled = useRef(autoTitle)
+  autoTitleEnabled.current = autoTitle
   const aiTitleAttemptedRef = useRef(initialAiTitleAttempted)
 
   const [title, setTitle] = useState(note.title)
@@ -297,6 +301,7 @@ function NoteEditorContent({
           body: nextBody,
         })
         reportSaveStatus("saved")
+        if (!autoTitleEnabled.current) return
         void maybeSuggestAiTitle({
           title: nextTitle,
           body: nextBody,
@@ -308,7 +313,12 @@ function NoteEditorContent({
             aiTitleAttemptedRef.current = true
           },
           applyTitle: async (generatedTitle) => {
-            if (userEditedTitleRef.current || titleRef.current.trim()) return
+            if (
+              !autoTitleEnabled.current ||
+              userEditedTitleRef.current ||
+              titleRef.current.trim()
+            )
+              return
             setTitle(generatedTitle)
             titleRef.current = generatedTitle
             savedSnapshot.current = {

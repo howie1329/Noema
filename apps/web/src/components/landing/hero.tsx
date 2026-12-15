@@ -3,26 +3,18 @@ import { WorkspacePreview } from "@/components/landing/workspace-preview"
 
 export function Hero() {
   return (
-    <main className="mx-auto w-full max-w-[1184px] px-5 text-center sm:px-8">
-      <section className="pt-16 pb-14 sm:pt-20 sm:pb-16 lg:pt-24">
-        <h1 className="prose-noema-heading text-[clamp(2.75rem,6.4vw,5rem)] leading-[1.02] tracking-[-0.045em]">
-          Your notes,
-          <br />
-          in conversation.
+    <main className="mx-auto w-full max-w-[1200px] px-4 pb-8 text-center sm:px-8">
+      <section className="py-[clamp(2rem,5vh,4rem)]">
+        <h1 className="prose-noema-heading text-[clamp(2.25rem,6vw,3.5rem)] leading-tight tracking-[-0.04em]">
+          A place to think.
         </h1>
-        <p className="mx-auto mt-6 mb-8 max-w-[29rem] text-[17px] leading-relaxed text-balance text-muted-foreground sm:text-xl sm:leading-[1.5]">
-          Write, ask questions, and think through your work in one connected
+        <p className="mx-auto mt-3 mb-6 max-w-md text-base text-balance text-muted-foreground">
+          Bring your notes, conversations, and research together in one
           workspace.
         </p>
         <GetStarted />
       </section>
       <WorkspacePreview />
-      <section className="py-24 sm:py-36">
-        <h2 className="prose-noema-heading mb-7 text-4xl tracking-tight sm:text-5xl">
-          Make room for thought.
-        </h2>
-        <GetStarted />
-      </section>
     </main>
   )
 }

@@ -1,3 +1,4 @@
+import { PreferencesContext } from "../shell/preferences"
 import {
   AlignLeft,
   ArrowUp,
@@ -8,7 +9,13 @@ import {
   Plus,
   X,
 } from "lucide-react"
-import { useRef, useState, type FormEvent, type RefObject } from "react"
+import {
+  useContext,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from "react"
 
 import {
   Attachment,
@@ -100,6 +107,7 @@ export function ChatComposer({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [focused, setFocused] = useState(false)
   const [files, setFiles] = useState<PendingAttachment[]>([])
+  const { sendOnEnter } = useContext(PreferencesContext)
   const currentModelName = CHAT_MODEL_NAMES[modelId]
   const hasDraft = input.trim().length > 0
   const expanded =
@@ -227,6 +235,7 @@ export function ChatComposer({
             onKeyDown={(event) => {
               if (
                 event.key === "Enter" &&
+                (sendOnEnter || event.metaKey || event.ctrlKey) &&
                 !event.shiftKey &&
                 !event.nativeEvent.isComposing
               ) {

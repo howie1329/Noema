@@ -1,0 +1,48 @@
+.settings-page h2 {
+  scroll-margin-top: 2rem;
+  margin-bottom: 0.375rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.theme-sample {
+  position: absolute;
+  inset: 0;
+  background: #eaeae7;
+  color: #242422;
+  --page: #fff;
+  --rail: #f6f6f4;
+}
+.theme-sample.night {
+  background: #333331;
+  color: #eee;
+  --page: #1b1b1a;
+  --rail: #242423;
+}
+.theme-sample + .theme-sample {
+  clip-path: polygon(60% 0, 100% 0, 100% 100%, 40% 100%);
+}
+.theme-sample::before,
+.theme-sample::after {
+  content: "";
+  position: absolute;
+  border-radius: 5px;
+}
+.theme-sample::before {
+  inset: 14% 8% -8%;
+  background:
+    linear-gradient(currentColor 0 0) 52% 23% / 30% 7% no-repeat,
+    linear-gradient(to right, var(--rail) 27%, var(--page) 27%);
+  box-shadow: 0 2px 9px #0002;
+}
+.theme-sample::after {
+  left: 39%;
+  top: 51%;
+  width: 44%;
+  height: 4%;
+  opacity: 0.25;
+  background: currentColor;
+  box-shadow:
+    0 10px,
+    0 20px;
+}

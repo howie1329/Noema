@@ -1,3 +1,16 @@
+.shell-unified-window[data-width="wide"] {
+  --note-width: 60rem;
+}
+.shell-unified-window[data-width="full"] {
+  --note-width: 100%;
+}
+.shell-unified-window[data-size="small"] {
+  --note-size: 0.875rem;
+}
+.shell-unified-window[data-size="large"] {
+  --note-size: 1.125rem;
+}
+
 .note-editor-scroll {
   container-type: inline-size;
 }
@@ -39,7 +52,7 @@
   /* Equal gutters center the text and leave room for the block controls. */
   --gutter: 3.5rem;
   width: 100%;
-  max-width: calc(45rem + 2 * var(--gutter));
+  max-width: calc(var(--note-width, 45rem) + 2 * var(--gutter));
   margin-inline: auto;
   padding: 3rem var(--gutter) 25vh;
   min-height: 100%;
@@ -56,7 +69,7 @@
 }
 
 .note-body {
-  font: 400 1rem/1.625rem var(--font-sans);
+  font: 400 var(--note-size, 1rem)/1.625 var(--font-sans);
   font-variant-numeric: lining-nums;
   text-wrap: pretty;
   color: var(--note-text);

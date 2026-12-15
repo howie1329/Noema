@@ -98,6 +98,32 @@ test("full-screen suggestions prefill without sending and preserve keyboard subm
       assert.equal(sent.length, count + 1)
       assert.equal(sent.at(-1), prompt)
     }
+    const { PreferencesContext, defaults } =
+      await import("../shell/preferences")
+    root.render(
+      <PreferencesContext.Provider value={{ ...defaults, sendOnEnter: false }}>
+        <Harness surface="hero" />
+      </PreferencesContext.Provider>,
+    )
+    await delay(40)
+    Array.from(host.querySelectorAll("button"))
+      .find((b) => b.textContent === "Draft a note")
+      ?.click()
+    await delay(20)
+    const field = host.querySelector("textarea")
+    assert.ok(field)
+    const before = sent.length
+    for (const metaKey of [false, true]) {
+      field.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          metaKey,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+      assert.equal(sent.length, before + Number(metaKey))
+    }
     for (const surface of ["thread", "rail"] as const) {
       root.render(<Harness key={surface} surface={surface} />)
       await delay(30)

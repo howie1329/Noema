@@ -1,3 +1,5 @@
+import { PreferencesContext, usePreferences } from "./preferences"
+import { SettingsPage } from "./settings-page"
 import "./workspace-search.css"
 import { useTheme } from "../theme-provider"
 import { NoteVersionHistory } from "./note-version-history"
@@ -161,6 +163,10 @@ function WorkspaceShellBody({
 
   const { userId, isSignedIn, isLoaded: clerkLoaded, getToken } = useClerkAuth()
   const { isAuthenticated, isLoading: convexAuthLoading } = useConvexAuth()
+  const { preferences, update, saveFailed } = usePreferences(userId)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const autoTitle = useRef(preferences.autoTitle)
+  autoTitle.current = preferences.autoTitle
   const shortcuts = useQuery(
     api.sidebar.getShortcuts,
     isAuthenticated ? { allRecent: true } : "skip",
@@ -491,6 +497,8 @@ function WorkspaceShellBody({
       noteId: Id<"notes">,
       snap: ReturnType<DraftTabController["getSnapshot"]>,
     ) => {
+      const titlesEnabled = () => autoTitle.current
+      if (!titlesEnabled()) return
       const meta = noteTitleMetaRef.current.get(noteId)
       let aiAttempted = snap.aiTitleAttempted || meta?.aiTitleAttempted === true
       const markAiAttempted = () => {
@@ -510,7 +518,7 @@ function WorkspaceShellBody({
         getToken: () => getToken({ template: "convex" }),
         markAiAttempted,
       })
-      if (!resolved) return
+      if (!resolved || !titlesEnabled()) return
       await updateNoteMutation({ noteId, title: resolved })
     },
     [getToken, updateNoteMutation],
@@ -1213,16 +1221,20 @@ function WorkspaceShellBody({
     } catch {
       /* Use chat by default. */
     }
-    setPanelMode(focusedNoteId ? mode : "properties")
-  }, [panelOpen, panelAvailable, focusedNoteId])
+    const selected = preferences.panel === "last" ? mode : preferences.panel
+    setPanelMode(focusedNoteId ? selected : "properties")
+  }, [panelOpen, panelAvailable, focusedNoteId, preferences.panel])
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (
-        event.metaKey &&
-        event.key === "." &&
-        !event.isComposing &&
-        !event.repeat
-      ) {
+      if (event.isComposing || event.repeat || settingsOpen) return
+      if (userId && (event.metaKey || event.ctrlKey) && event.key === ",") {
+        event.preventDefault()
+        setSearchOpen(false)
+        setDrawerOpen(false)
+        setSettingsOpen(true)
+        return
+      }
+      if (event.metaKey && event.key === ".") {
         event.preventDefault()
         togglePanel()
       }
@@ -1234,7 +1246,7 @@ function WorkspaceShellBody({
 
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [toggleSidebar, togglePanel])
+  }, [toggleSidebar, togglePanel, settingsOpen, userId])
 
   const focusedNoteTitle = focusedNoteId
     ? noteTitleById[focusedNoteId]
@@ -1290,6 +1302,10 @@ function WorkspaceShellBody({
   const sidebar = (
     <aside className="h-full min-h-0">
       <AppSidebar
+        onSettings={() => {
+          setDrawerOpen(false)
+          setSettingsOpen(true)
+        }}
         searchTrigger={searchTrigger}
         onToggleSidebar={toggleSidebar}
         key={account}
@@ -1339,8 +1355,13 @@ function WorkspaceShellBody({
       />
     </aside>
   )
-  return (
-    <div className="shell-unified-window flex h-dvh w-full min-w-0 flex-col">
+  const workspace = (
+    <div
+      inert={settingsOpen && !!userId}
+      data-width={preferences.width}
+      data-size={preferences.size}
+      className="shell-unified-window flex h-dvh w-full min-w-0 flex-col"
+    >
       {mobile && (
         <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
           <SheetContent
@@ -1580,5 +1601,17 @@ function WorkspaceShellBody({
         </ResizablePanel>
       </Resizable>
     </div>
+  )
+  return (
+    <PreferencesContext.Provider value={preferences}>
+      {workspace}
+      {settingsOpen && userId && (
+        <SettingsPage
+          update={update}
+          saveFailed={saveFailed}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+    </PreferencesContext.Provider>
   )
 }

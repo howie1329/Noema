@@ -5,12 +5,13 @@ import {
   Loader2,
   MessageSquare,
   LogOut,
+  Settings,
   PanelLeftClose,
   Plus,
 } from "lucide-react"
 import { useClerk } from "@clerk/tanstack-react-start"
 import { useNavigate } from "@tanstack/react-router"
-import { useEffect, useRef, useState } from "react"
+import { useContext, useEffect, useRef, useState } from "react"
 
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -35,12 +36,8 @@ import {
   CollapsibleTrigger,
 } from "@workspace/ui/components/collapsible"
 
-import { useTheme } from "@/components/theme-provider"
-import {
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-} from "@workspace/ui/components/dropdown-menu"
+import { PreferencesContext } from "./preferences"
+import { DropdownMenuSeparator } from "@workspace/ui/components/dropdown-menu"
 import { SidebarSection } from "./sidebar-section"
 import { ShortcutRows, type PinActions } from "./sidebar-shortcuts"
 import type { SearchHit } from "./workspace-header"
@@ -53,6 +50,7 @@ import type { Doc, Id } from "@convex/_generated/dataModel"
 import "./workspace-sidebar.css"
 
 type AppSidebarProps = {
+  onSettings: () => void
   searchTrigger: React.ReactNode
   onToggleSidebar: () => void
   account: string
@@ -193,6 +191,7 @@ function ProjectDraftRow({
 }
 
 export function AppSidebar({
+  onSettings,
   searchTrigger,
   onToggleSidebar,
   account,
@@ -223,7 +222,8 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const { signOut, user } = useClerk()
   const [showAll, setShowAll] = useState(false)
-  const { theme, setTheme } = useTheme()
+  const { recent: limit } = useContext(PreferencesContext)
+  useEffect(() => setShowAll(false), [limit])
   const name = user?.firstName || user?.username || "Account"
   const initials = (name[0] + (user?.lastName?.[0] ?? "")).toUpperCase()
   const activeId = focusedChatId ?? focusedNoteId ?? focusedProjectId
@@ -378,15 +378,15 @@ export function AppSidebar({
               </Collapsible>
             ) : null}
           </SidebarSection>
-          {recent.length > 0 && (
+          {limit > 0 && recent.length > 0 && (
             <SidebarSection account={account} label="Recent">
               <ShortcutRows
-                items={showAll ? recent : recent.slice(0, 5)}
+                items={showAll ? recent : recent.slice(0, limit)}
                 actions={actions}
                 activeId={activeId}
                 onSelect={onOpenItem}
               />
-              {recent.length > 5 && (
+              {recent.length > limit && (
                 <button
                   type="button"
                   aria-expanded={showAll}
@@ -417,19 +417,11 @@ export function AppSidebar({
             <ShellDropdownMenuContent align="end" side="top" className="w-48">
               <div className="px-2 py-1 text-xs text-muted-foreground">
                 <div className="mb-2 truncate text-foreground">{name}</div>
-                Appearance
               </div>
-              <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
-                {["System", "Light", "Dark"].map((mode) => (
-                  <DropdownMenuRadioItem
-                    key={mode}
-                    value={mode.toLowerCase()}
-                    className="text-xs"
-                  >
-                    {mode}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
+              <ShellDropdownMenuItem onClick={onSettings} disabled={!account}>
+                <Settings /> Settings{" "}
+                <span className="ml-auto text-muted-foreground">⌘ ,</span>
+              </ShellDropdownMenuItem>
               <DropdownMenuSeparator />
               <ShellDropdownMenuItem onClick={() => void handleSignOut()}>
                 <LogOut />

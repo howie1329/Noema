@@ -9,8 +9,8 @@ export function GetStarted({ compact = false }: { compact?: boolean }) {
       <Button
         className={
           compact
-            ? "h-10 rounded-lg px-4"
-            : "h-12 gap-3 rounded-[10px] px-6 text-[15px]"
+            ? "h-9 rounded-lg px-3"
+            : "h-10 gap-2 rounded-lg px-5 text-sm"
         }
       >
         Get started
