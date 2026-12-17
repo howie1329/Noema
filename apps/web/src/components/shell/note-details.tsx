@@ -1,26 +1,110 @@
 import { api } from "@convex/_generated/api"
 import type { Id } from "@convex/_generated/dataModel"
-import { useMutation, useQuery } from "convex/react"
-import { useState } from "react"
+import { useConvex, useMutation, useQuery } from "convex/react"
+import { useEffect, useState } from "react"
 import { Copy, Download, Share2 } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { countWords, formatEditedAgo } from "@/lib/note-meta"
+import type { MentionTarget } from "@/lib/open-mention"
 import { toastConvexError } from "@/lib/toast-convex-error"
 
 import { NotePropertiesPanel } from "./note-properties-panel"
+
+type LinkRow = {
+  id: string
+  kind: MentionTarget["kind"]
+  title: string
+  folder?: string
+  available: boolean
+}
+
+function LinkSection({
+  label,
+  rows,
+  onOpen,
+}: {
+  label: string
+  rows: LinkRow[] | undefined
+  onOpen: (target: MentionTarget) => void
+}) {
+  if (!rows?.length) return null
+  return (
+    <section className="mt-6 border-t pt-5">
+      <h2>{label}</h2>
+      <ul className="flex flex-col">
+        {rows.map((row, index) => (
+          <li key={`${row.kind}:${row.id}:${index}`}>
+            {row.available ? (
+              <button
+                type="button"
+                className="flex w-full min-w-0 items-baseline gap-2 rounded-md px-1 py-1 text-left text-[13px] hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+                onClick={() =>
+                  onOpen({ id: row.id, kind: row.kind, title: row.title })
+                }
+              >
+                <span className="min-w-0 flex-1 truncate">{row.title}</span>
+                {row.folder ? (
+                  <span className="shrink-0 text-muted-foreground">
+                    {row.folder}
+                  </span>
+                ) : null}
+              </button>
+            ) : (
+              <p className="px-1 py-1 text-[13px] text-muted-foreground">
+                Unavailable
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 export function NoteDetails({
   noteId,
   liveBody,
   onCopy,
+  onOpenItem,
 }: {
   noteId: Id<"notes">
   liveBody?: string
   onCopy: (id: Id<"notes">) => void
+  onOpenItem: (target: MentionTarget) => void
 }) {
   const note = useQuery(api.notes.get, { noteId })
+  const outgoing = useQuery(api.noteLinks.outgoing, { noteId })
+  const incoming = useQuery(api.noteLinks.incoming, { noteId })
+  const revision = useQuery(api.search.revision, {})
+  const convex = useConvex()
   const create = useMutation(api.notes.create)
   const [busy, setBusy] = useState(false)
+  const [related, setRelated] = useState<
+    Array<{ id: string; title: string; folder?: string }> | null
+  >(null)
+  useEffect(() => {
+    let cancel = false
+    setRelated(null)
+    void convex.action(api.search.related, { noteId }).then(
+      (hits) => {
+        if (!cancel) {
+          setRelated(
+            hits.map((hit) => ({
+              id: hit.id,
+              title: hit.title,
+              ...(hit.folder ? { folder: hit.folder } : {}),
+            })),
+          )
+        }
+      },
+      () => {
+        if (!cancel) setRelated([])
+      },
+    )
+    return () => {
+      cancel = true
+    }
+  }, [convex, noteId, revision])
 
   if (!note)
     return (
@@ -70,6 +154,17 @@ export function NoteDetails({
     <>
       <h2>Properties</h2>
       <NotePropertiesPanel noteId={noteId} note={note} />
+      <LinkSection label="Links" rows={outgoing} onOpen={onOpenItem} />
+      <LinkSection label="Linked from" rows={incoming} onOpen={onOpenItem} />
+      <LinkSection
+        label="Related"
+        rows={related?.map((hit) => ({
+          ...hit,
+          kind: "note" as const,
+          available: true,
+        }))}
+        onOpen={onOpenItem}
+      />
       <section className="mt-6 border-t pt-5">
         <h2>Information</h2>
         <dl className="note-info">
