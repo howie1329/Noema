@@ -1,6 +1,6 @@
 # OpenUI intelligent answers Implementation Plan
 
-December 18, 2026 · Planned · No runtime changes yet
+December 18, 2026 · Planned · No runtime changes yet · Rechecked against master `50cfc4b`
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -25,10 +25,14 @@ December 18, 2026 · Planned · No runtime changes yet
 
 ChatGPT Intelligent UI lets the model compose an answer from a component library, stream it, and keep writing as text when a written answer is enough. OpenUI is the open equivalent that can sit on Noema’s current AI SDK chat. The first slice covers the roadmap items already named in `docs/ROADMAP.md`: interactive questions, checklists, comparison tables, source cards, and saving choices as Markdown.
 
+## What master changed after this plan
+
+`50cfc4b` added note `@` mentions, `noteLinks`, and related notes in Details. Chat transport, `MessagePartsRenderer`, and save-as-note were unchanged, so the OpenUI architecture still holds. Source cards should emit the existing mention Markdown links. Search still indexes `messages.searchText`, so OpenUI answers still need a visible-text search update. Related notes already live in Details; chat source cards are a separate answer control and should not rebuild that panel. The chat `@` menu is still open and stays out of this slice.
+
 ## Out of scope
 
 - Chat / Plan / Research mode switcher
-- Web search, Firecrawl, Vault, mentions
+- Web search, Firecrawl, Vault, and building the chat `@` mention menu
 - Charts, maps, flashcards, sandboxed HTML
 - Replacing the composer, thread list, or inspector
 - Changing note editing, undo, or `@Noema` inline asks
@@ -93,7 +97,7 @@ Root component: `Answer`.
 | `Choice` | Single or multiple selection | `- [x]` / `- [ ]` list under the prompt |
 | `Checklist` | Checkable next steps | `- [x]` / `- [ ]` list |
 | `Comparison` | Options as rows and criteria as columns | Markdown table |
-| `SourceCard` | Title, excerpt, and note or URL | `- [title](target)` plus excerpt |
+| `SourceCard` | Title, excerpt, and note, chat, folder, or URL | `- [title](noema://note/<id>)` for workspace items, using the mention link format already stored in notes; `- [title](https://...)` for web sources, plus the excerpt |
 
 Each component wraps existing `@workspace/ui` controls (`Button`, `Card`, `Select` or radio/checkbox patterns already in the workspace). Compact layout is required below 400px so the 340px inspector remains usable.
 
@@ -110,7 +114,7 @@ User clicked: {humanFriendlyMessage}
 Form values: {JSON.stringify(event.formState ?? {})}
 ```
 
-- `open_url`: open `event.params.url` only when it is `https:` or a same-origin Noema path.
+- `open_url`: open `event.params.url` only when it is `https:`, a same-origin Noema path, or a `noema://note|chat|folder/<id>` mention href. Open mention hrefs with `openMentionTarget` in `apps/web/src/lib/open-mention.ts`. Do not invent a second link format.
 
 Ignore actions while `chatBusy` is true. Persist `event.formState` on the assistant message `metadata.openuiState` through the existing Convex message update path so a reload restores the controls.
 
@@ -289,7 +293,7 @@ export function buildOpenUiInstructions(): string {
       additionalRules: [
         "Keep ordinary explanations, drafts, and summaries in Markdown.",
         "When you emit OpenUI Lang, wrap it in a ```openui-lang fence.",
-        "Do not invent note IDs or URLs for SourceCard.",
+        "Do not invent note IDs or URLs for SourceCard. Workspace sources use the existing mention href `noema://note|chat|folder/<id>`.",
       ],
     },
   })
@@ -367,7 +371,7 @@ git commit -m "Render OpenUI answers in chat"
 
 - [ ] **Step 1: Write the failing action test**
 
-Assert that a `continue_conversation` event becomes a display label plus a model message containing form values. Assert that `javascript:alert(1)` is rejected and `https://example.com` is accepted.
+Assert that a `continue_conversation` event becomes a display label plus a model message containing form values. Assert that `javascript:alert(1)` is rejected, `https://example.com` is accepted, and `noema://note/<id>` is accepted as a mention href.
 
 - [ ] **Step 2: Implement `toOpenUiFollowUp` and thread it through the chat surfaces**
 
@@ -378,6 +382,10 @@ onOpenUiAction={(event) => {
   const followUp = toOpenUiFollowUp(event)
   if (!followUp || busy) return
   if ("openUrl" in followUp) {
+    if (followUp.openUrl.startsWith("noema://")) {
+      // Resolve with parseMentionHref and openMentionTarget. Do not window.open a mention href.
+      return
+    }
     window.open(followUp.openUrl, "_blank", "noopener,noreferrer")
     return
   }
@@ -458,7 +466,8 @@ With `pnpm dev`:
 5. Reload an older Markdown chat. It still renders as Markdown.
 6. Search for a word that appears only in a choice label. The chat is found.
 7. Save the interactive answer as a note. The note body is Markdown, not OpenUI Lang.
-8. Repeat the main path in dark theme.
+8. Save an answer that cites a note. The saved note contains a `noema://note/<id>` mention link, and opening it from the note still works.
+9. Repeat the main path in dark theme.
 
 - [ ] **Step 3: Run repo checks**
 
