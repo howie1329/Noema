@@ -23,7 +23,6 @@ import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { serverBodySync } from "@/lib/note-body-sync"
 import {
   rangesForMarkdown,
-  spliceAiEdits,
   type AiEditSpan,
 } from "@/lib/ai-edit-splice"
 import {
@@ -165,7 +164,6 @@ function NoteEditorContent({
   const { isAuthenticated } = useConvexAuth()
   const { getToken } = useAuth()
   const updateNote = useMutation(api.notes.update)
-  const applyFromClient = useMutation(api.aiEdits.applyFromClient)
   const applyEditOnServer = useMutation(api.aiEdits.applyOnServer)
   const failAiEdit = useMutation(api.aiEdits.fail)
   const beginNoteAsk = useMutation(api.noteEditProposals.beginNoteAsk)
@@ -220,7 +218,6 @@ function NoteEditorContent({
   const titleRef = useRef(title)
   const editorRef = useRef<Editor | null>(null)
   const latestBodyMarkdownRef = useRef(note.body)
-  const applyingAiRef = useRef(false)
   const pendingHighlightRef = useRef<AiEditSpan[] | null>(null)
   const [liveBody, setLiveBody] = useState(note.body)
   const wordCount = countWords(liveBody)
@@ -369,7 +366,13 @@ function NoteEditorContent({
     }
     await enqueueDraft(noteId)
   }, [enqueueDraft, noteId])
-  flushSaveRef.current = flushSave
+  const flushForAi = useCallback(async () => {
+    await flushSave()
+    if (readBodyMarkdown() !== savedSnapshot.current.body) {
+      throw new Error("Save the note before asking Noema.")
+    }
+  }, [flushSave, readBodyMarkdown])
+  flushSaveRef.current = flushForAi
 
   const scheduleSave = useCallback(() => {
     reportSaveStatus("saving")
@@ -492,7 +495,7 @@ function NoteEditorContent({
       transaction: { getMeta: (key: string) => unknown }
     }) => {
       const nextIds = collectNoemaAskIds(editor)
-      if (!transaction.getMeta("noemaAsk") && !applyingAiRef.current) {
+      if (!transaction.getMeta("noemaAsk")) {
         for (const id of askIdsRef.current) {
           if (!nextIds.has(id)) {
             void dismissNoteAskRef.current({
@@ -524,87 +527,32 @@ function NoteEditorContent({
 
   const applyIncomingAiEdit = useCallback(
     async (edit: { editId: string; edits: AiEditSpan[] }) => {
-      const instance = editorRef.current
-      if (!instance || instance.isDestroyed) {
-        const applied = await applyEditOnServer({
-          editId: edit.editId as Id<"aiEdits">,
-        })
-        if (applied.status === "failed") {
-          toast.error("Couldn't edit the note")
-        }
-        return
+      await flushSave()
+      const editId = edit.editId as Id<"aiEdits">
+      if (readBodyMarkdown() !== savedSnapshot.current.body) {
+        return await failAiEdit({ editId, error: "stale" })
       }
-      const dirty = readBodyMarkdown() !== savedSnapshot.current.body
-      applyingAiRef.current = true
+      // Only adopt committed Markdown through the normal dirty-aware sync path.
+      pendingHighlightRef.current = edit.edits
       try {
-        await flushSave()
-        const spliced = spliceAiEdits(instance, edit.edits)
-        if (!spliced.ok) {
-          if (dirty) {
-            toast.error("AI edit couldn't apply while you were typing")
-            await failAiEdit({
-              editId: edit.editId as Id<"aiEdits">,
-              error: spliced.error,
-            })
-            return
-          }
-          const applied = await applyEditOnServer({
-            editId: edit.editId as Id<"aiEdits">,
-          })
-          if (applied.status === "applied") {
-            pendingHighlightRef.current = edit.edits
-          } else if (applied.status === "failed") {
-            toast.error("Couldn't edit the note")
-          }
-          return
-        }
-        if (debounceTimer.current) {
-          clearTimeout(debounceTimer.current)
-          debounceTimer.current = null
-        }
-        const body = readBodyMarkdown()
-        let applied: { status: string }
-        try {
-          applied = await applyFromClient({
-            editId: edit.editId as Id<"aiEdits">,
-            body,
-          })
-        } catch (error) {
-          instance.commands.undo()
-          throw error
-        }
-        if (applied.status !== "applied") {
-          instance.commands.undo()
-          return
-        }
-        savedSnapshot.current = {
-          title: titleRef.current,
-          body,
-        }
-        latestBodyMarkdownRef.current = body
-        setLiveBody(body)
-        lastSeenServerBodyRef.current = body
-        flashAiEditHighlight(instance, spliced.ranges)
-      } finally {
-        applyingAiRef.current = false
+        const result = await applyEditOnServer({ editId })
+        if (result.status !== "applied") pendingHighlightRef.current = null
+        return result
+      } catch (error) {
+        pendingHighlightRef.current = null
+        throw error
       }
     },
-    [
-      applyEditOnServer,
-      applyFromClient,
-      failAiEdit,
-      flushSave,
-      readBodyMarkdown,
-    ],
+    [applyEditOnServer, failAiEdit, flushSave, readBodyMarkdown],
   )
 
   const editorApiRef = useRef<OpenNoteEditor>({
     flush: async () => {},
-    applyAiEdit: async () => {},
+    applyAiEdit: applyIncomingAiEdit,
     showChanges: () => {},
   })
   editorApiRef.current = {
-    flush: () => flushSave(),
+    flush: flushForAi,
     applyAiEdit: (edit) => applyIncomingAiEdit(edit),
     showChanges: (edits) => showAiChanges(edits),
   }

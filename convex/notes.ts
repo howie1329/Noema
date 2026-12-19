@@ -23,6 +23,7 @@ const noteDoc = v.object({
   _creationTime: v.number(),
   userId: v.id("users"),
   title: v.string(),
+  bodyRevision: v.optional(v.number()),
   body: v.string(),
   type: v.optional(v.string()),
   status: v.optional(noteStatus),

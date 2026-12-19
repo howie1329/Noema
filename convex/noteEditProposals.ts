@@ -43,6 +43,7 @@ const proposalDoc = v.object({
   origin: v.optional(proposalOrigin),
   requestText: v.optional(v.string()),
   anchorSnippet: v.optional(v.string()),
+  baseBodyRevision: v.optional(v.number()),
   oldText: v.optional(v.string()),
   newText: v.optional(v.string()),
   reason: v.optional(v.string()),
@@ -251,7 +252,7 @@ export const beginNoteAsk = mutation({
   returns: v.id("noteEditProposals"),
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
-    await requireOwnedNote(ctx, args.noteId, user._id)
+    const note = await requireOwnedNote(ctx, args.noteId, user._id)
     const requestText = args.requestText.trim()
     if (!requestText) {
       throw new Error("Request is empty")
@@ -260,6 +261,7 @@ export const beginNoteAsk = mutation({
       userId: user._id,
       noteId: args.noteId,
       origin: "note",
+      baseBodyRevision: note.bodyRevision ?? 0,
       requestText: requestText.slice(0, REQUEST_TEXT_MAX),
       anchorSnippet: args.anchorSnippet.trim().slice(0, ANCHOR_SNIPPET_MAX),
       status: "pending",
@@ -282,7 +284,7 @@ export const fill = mutation({
     if (proposal.status === "proposed") {
       return { ok: true as const, proposalId: proposal._id }
     }
-    if (proposal.status !== "pending") {
+    if (proposal.aiEditId || proposal.status !== "pending") {
       return spanFailure("closed")
     }
     if (args.reason.length > NOTE_EDIT_REASON_MAX) {
@@ -310,7 +312,7 @@ export const fail = mutation({
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
     const proposal = await requireOwnedProposal(ctx, args.proposalId, user._id)
-    if (proposal.status !== "pending") {
+    if (proposal.aiEditId || proposal.status !== "pending") {
       return proposalResult(proposal.status)
     }
     await ctx.db.patch(proposal._id, {
@@ -346,27 +348,6 @@ export const dismiss = mutation({
       return proposalResult("dismissed")
     }
     return proposalResult(proposal.status)
-  },
-})
-
-export const attachAiEdit = mutation({
-  args: {
-    proposalId: v.id("noteEditProposals"),
-    editId: v.id("aiEdits"),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const user = await requireCurrentUser(ctx)
-    const proposal = await requireOwnedProposal(ctx, args.proposalId, user._id)
-    const edit = await ctx.db.get("aiEdits", args.editId)
-    if (!edit || edit.userId !== user._id || edit.noteId !== proposal.noteId) {
-      throw new Error("Edit not found")
-    }
-    await ctx.db.patch(proposal._id, {
-      aiEditId: args.editId,
-      updatedAt: Date.now(),
-    })
-    return null
   },
 })
 

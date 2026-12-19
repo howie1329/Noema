@@ -33,7 +33,11 @@ export async function updateNote(
   note: Doc<"notes">,
   patch: NoteFieldPatch
 ) {
-  const fields = buildNoteFields(note, patch)
+  const next = buildNoteFields(note, patch)
+  const fields = {
+    ...next,
+    bodyRevision: (note.bodyRevision ?? 0) + (note.body === next.body ? 0 : 1),
+  }
   await ctx.db.replace("notes", note._id, fields)
   const changed = hasNoteContentChanged(note, fields)
   if (changed || note.projectId !== fields.projectId)

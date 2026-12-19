@@ -18,17 +18,10 @@ import {
   upsertChatMessage,
   type MessageDoc,
 } from "./convex.js"
-import { createChatTools } from "./chat-tools.js"
+import { prepareNoteRequest } from "./chat-tools.js"
 import { autoTitleChatOnFirstUserMessage } from "./chat-titles.js"
 import { getDefaultModelId, isKnownModelId } from "./models.js"
-import { EDIT_NOTE_INSTRUCTIONS } from "./edit-note.js"
-
-const NOTE_BODY_MAX = 8_000
-
-function truncateNoteBody(body: string): string {
-  if (body.length <= NOTE_BODY_MAX) return body
-  return `${body.slice(0, NOTE_BODY_MAX)}\n\n[…truncated]`
-}
+import { textFromMessageParts } from "./chat-messages.js"
 
 function buildProjectContextInstructions(project: {
   name: string
@@ -42,21 +35,6 @@ function buildProjectContextInstructions(project: {
     lines.push("", "Project instructions:", project.instructions.trim())
   }
   return lines.join("\n")
-}
-
-function buildNoteContextInstructions(note: {
-  title: string
-  body: string
-}): string {
-  return [
-    `The user is chatting in the context of their note "${note.title.trim() || "Untitled"}".`,
-    "Use the note below when it helps answer their question.",
-    EDIT_NOTE_INSTRUCTIONS,
-    "",
-    "---",
-    "",
-    truncateNoteBody(note.body),
-  ].join("\n")
 }
 
 type ChatRequestBody = {
@@ -84,6 +62,27 @@ function isUiMessage(value: unknown): value is UIMessage {
   return Array.isArray(value.parts)
 }
 
+function compactParts(parts: UIMessage["parts"]) {
+  return parts.map((part) => {
+    if (
+      (part.type === "tool-read_note" || part.type === "tool-summarize_note") &&
+      part.state === "output-available"
+    ) {
+      const output = isRecord(part.output) ? part.output : {}
+      return {
+        ...part,
+        output: {
+          id: output.id,
+          revision: output.revision,
+          complete: output.complete,
+          error: output.error,
+        },
+      }
+    }
+    return part
+  })
+}
+
 function messageDocToUiMessage(doc: MessageDoc): UIMessage {
   return {
     id: doc.uiId,
@@ -94,6 +93,7 @@ function messageDocToUiMessage(doc: MessageDoc): UIMessage {
 }
 
 export async function handleChatPost(args: {
+  signal?: AbortSignal
   body: unknown
   token: string
   convexUrl: string
@@ -144,6 +144,53 @@ export async function handleChatPost(args: {
   )
   const isFirstUserMessage = withoutDup.length === 0
 
+  const uiMessages: UIMessage[] = [
+    ...withoutDup.map(messageDocToUiMessage),
+    incomingMessage,
+  ]
+
+  const note = chat.noteId ? await loadNote(client, chat.noteId) : undefined
+  if (note === null)
+    return Response.json({ error: "Note not found" }, { status: 404 })
+  const noteTitle = note?.title
+  const project = chat.projectId
+    ? await loadProject(client, chat.projectId)
+    : undefined
+  const messages = await convertToModelMessages(
+    uiMessages.map((message) => ({
+      ...message,
+      parts: message.parts.filter(
+        (part) =>
+          part.type !== "tool-read_note" && part.type !== "tool-summarize_note",
+      ),
+    })),
+    { ignoreIncompleteToolCalls: true },
+  )
+  let options
+  try {
+    options = prepareNoteRequest({
+      client,
+      note,
+      chatId,
+      model: modelId,
+      messages,
+      signal: args.signal,
+      request: textFromMessageParts(incomingMessage.parts),
+      instructions: [
+        project && buildProjectContextInstructions(project),
+        note && "Scoped note title: " + JSON.stringify(note.title),
+        "For summaries, lead with the main point. Group decisions and next steps under brief headings when helpful. Keep simple answers short.",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    })
+  } catch {
+    return Response.json(
+      { error: "Request too large. Shorten it or remove attachments." },
+      { status: 413 },
+    )
+  }
+
   await upsertChatMessage(client, {
     chatId,
     uiId: incomingMessage.id,
@@ -163,30 +210,6 @@ export async function handleChatPost(args: {
     modelId,
   })
 
-  const uiMessages: UIMessage[] = [
-    ...withoutDup.map(messageDocToUiMessage),
-    incomingMessage,
-  ]
-
-  let noteTitle: string | undefined
-  let instructions: string | undefined
-  if (chat.noteId) {
-    const note = await loadNote(client, chat.noteId)
-    if (note) {
-      noteTitle = note.title
-      instructions = buildNoteContextInstructions(note)
-    }
-  }
-  if (chat.projectId) {
-    const project = await loadProject(client, chat.projectId)
-    if (project) {
-      const projectBlock = buildProjectContextInstructions(project)
-      instructions = instructions
-        ? `${instructions}\n\n---\n\n${projectBlock}`
-        : projectBlock
-    }
-  }
-
   if (isFirstUserMessage) {
     void autoTitleChatOnFirstUserMessage({
       client,
@@ -197,29 +220,7 @@ export async function handleChatPost(args: {
     })
   }
 
-  const tools = createChatTools({
-    client,
-    defaultNoteId: chat.noteId,
-    chatId,
-  })
-
-  const modelMessages = await convertToModelMessages(uiMessages, {
-    tools,
-    ignoreIncompleteToolCalls: true,
-  })
-
-  const result = streamText({
-    model: modelId,
-    messages: modelMessages,
-    tools,
-    stopWhen: stepCountIs(4),
-    instructions: [
-      instructions,
-      "For summaries, lead with the main point. Use short paragraphs and group distinct priorities, decisions or next steps under brief Markdown headings when helpful. Keep simple answers short.",
-    ]
-      .filter(Boolean)
-      .join("\n\n"),
-  })
+  const result = streamText({ ...options, stopWhen: stepCountIs(6) })
 
   // Ensure persistence completes even if the browser disconnects.
   void result.consumeStream()
@@ -239,7 +240,7 @@ export async function handleChatPost(args: {
           await patchChatMessage(client, {
             chatId,
             uiId: assistantUiId,
-            parts: responseMessage.parts,
+            parts: compactParts(responseMessage.parts),
             status: "streaming",
             modelId,
           })
@@ -259,7 +260,7 @@ export async function handleChatPost(args: {
             await patchChatMessage(client, {
               chatId,
               uiId: assistantUiId,
-              parts: responseMessage.parts,
+              parts: compactParts(responseMessage.parts),
               status: "error",
               modelId,
               errorText,
@@ -269,7 +270,7 @@ export async function handleChatPost(args: {
           await patchChatMessage(client, {
             chatId,
             uiId: assistantUiId,
-            parts: responseMessage.parts,
+            parts: compactParts(responseMessage.parts),
             status: outcome.status === "completed" ? "done" : "error",
             modelId,
             errorText:
@@ -280,8 +281,11 @@ export async function handleChatPost(args: {
         }
       },
       onError: (error) => {
-        console.error("Chat stream error", error)
-        return error instanceof Error ? error.message : "Chat stream failed"
+        console.error(
+          "Chat stream error",
+          error instanceof Error ? error.name : "unknown",
+        )
+        return "Chat stream failed. Try again."
       },
     }),
     headers: {

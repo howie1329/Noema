@@ -1,5 +1,5 @@
 const AGENT_URL = import.meta.env.VITE_AGENT_URL ?? "http://localhost:3001"
-const CLIENT_ABORT_MS = 60_000
+const CLIENT_ABORT_MS = 300_000
 
 export type PostNoteAskResult =
   | { ok: true }

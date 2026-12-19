@@ -59,7 +59,7 @@ Normalized string labels on a note (lowercase, trimmed, unique).
 _Avoid_: Hash tags in the body
 
 **Note edit**:
-One result of an in-note ask or a chat: a requested change to the note body. The running app writes it when `editNote` succeeds. Undo restores the previous body while the note still matches the written body.
+One result of an in-note ask or a chat: a requested change to the note body. `editNote` queues the edit. Convex applies it only if the body revision still matches the note Noema read. Undo restores the previous body while the note still matches the written body.
 _Avoid_: The only meaning of `@Noema`, ghost block
 
 **In-note ask**:

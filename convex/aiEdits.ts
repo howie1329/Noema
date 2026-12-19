@@ -29,6 +29,7 @@ const editSpan = v.object({
 })
 
 const editError = v.union(
+  v.literal("stale"),
   v.literal("missing"),
   v.literal("ambiguous"),
   v.literal("empty"),
@@ -38,6 +39,7 @@ const editError = v.union(
 )
 
 const aiEditDoc = v.object({
+  baseBodyRevision: v.optional(v.number()),
   _id: v.id("aiEdits"),
   _creationTime: v.number(),
   noteId: v.id("notes"),
@@ -134,6 +136,8 @@ export const create = mutation({
     noteId: v.id("notes"),
     chatId: v.optional(v.id("chats")),
     origin: aiEditOrigin,
+    expectedBodyRevision: v.number(),
+    proposalId: v.optional(v.id("noteEditProposals")),
     edits: v.array(editSpan),
     reason: v.string(),
   },
@@ -152,6 +156,29 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
     const note = await requireOwnedNote(ctx, args.noteId, user._id)
+    const stale = { ok: false, error: "stale" } as const
+    const proposal = args.proposalId ? await ctx.db.get(args.proposalId) : null
+    if (args.origin === "inline") {
+      if (
+        !proposal ||
+        proposal.userId !== user._id ||
+        proposal.noteId !== note._id ||
+        proposal.origin !== "note" ||
+        proposal.status !== "pending" ||
+        proposal.baseBodyRevision !== args.expectedBodyRevision
+      )
+        return stale
+      if (proposal.aiEditId) {
+        const edit = await requireOwnedEdit(ctx, proposal.aiEditId, user._id)
+        return {
+          ok: true as const,
+          editId: edit._id,
+          edits: edit.edits,
+          reason: edit.reason,
+        }
+      }
+    } else if (args.proposalId) return stale
+    if ((note.bodyRevision ?? 0) !== args.expectedBodyRevision) return stale
     if (args.chatId) {
       const chat = await ctx.db.get("chats", args.chatId)
       if (!chat || chat.userId !== user._id) {
@@ -171,12 +198,15 @@ export const create = mutation({
       userId: user._id,
       chatId: args.chatId,
       origin: args.origin,
+      baseBodyRevision: args.expectedBodyRevision,
       edits: args.edits,
       reason: args.reason,
       status: "pending",
       createdAt: now,
       updatedAt: now,
     })
+    if (proposal)
+      await ctx.db.patch(proposal._id, { aiEditId: editId, updatedAt: now })
     return {
       ok: true as const,
       editId,
@@ -198,34 +228,6 @@ export const get = query({
   },
 })
 
-export const applyFromClient = mutation({
-  args: {
-    editId: v.id("aiEdits"),
-    body: v.string(),
-  },
-  returns: v.object({ status: aiEditStatus }),
-  handler: async (ctx, args) => {
-    const user = await requireCurrentUser(ctx)
-    const edit = await requireOwnedEdit(ctx, args.editId, user._id)
-    if (edit.status !== "pending") {
-      return { status: edit.status }
-    }
-    const note = await requireOwnedNote(ctx, edit.noteId, user._id)
-    const { preVersionId, postVersionId } = await snapshotAndPatch(
-      ctx,
-      note,
-      args.body,
-    )
-    await ctx.db.patch(edit._id, {
-      status: "applied",
-      preVersionId,
-      postVersionId,
-      updatedAt: Date.now(),
-    })
-    return { status: "applied" as const }
-  },
-})
-
 export const applyOnServer = mutation({
   args: { editId: v.id("aiEdits") },
   returns: v.object({ status: aiEditStatus }),
@@ -236,6 +238,14 @@ export const applyOnServer = mutation({
       return { status: edit.status }
     }
     const note = await requireOwnedNote(ctx, edit.noteId, user._id)
+    if (edit.baseBodyRevision !== (note.bodyRevision ?? 0)) {
+      await ctx.db.patch(edit._id, {
+        status: "failed",
+        error: "stale",
+        updatedAt: Date.now(),
+      })
+      return { status: "failed" as const }
+    }
     let body = note.body
     for (const span of edit.edits) {
       const applied = applyNoteSpan(body, span.oldMarkdown, span.newMarkdown)
@@ -311,7 +321,6 @@ export const undo = mutation({
     const now = Date.now()
     await updateNote(ctx, note, {
       body: pre.body,
-      title: pre.title,
       updatedAt: now,
     })
     await ctx.db.patch(edit._id, { status: "undone", updatedAt: now })

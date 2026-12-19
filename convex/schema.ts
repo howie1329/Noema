@@ -122,6 +122,7 @@ export default defineSchema({
   notes: defineTable({
     userId: v.id("users"),
     title: v.string(),
+    bodyRevision: v.optional(v.number()),
     body: v.string(),
     type: v.optional(v.string()),
     status: v.optional(noteStatus),
@@ -205,6 +206,7 @@ export default defineSchema({
     origin: v.optional(v.union(v.literal("chat"), v.literal("note"))),
     requestText: v.optional(v.string()),
     anchorSnippet: v.optional(v.string()),
+    baseBodyRevision: v.optional(v.number()),
     oldText: v.optional(v.string()),
     newText: v.optional(v.string()),
     reason: v.optional(v.string()),
@@ -224,6 +226,7 @@ export default defineSchema({
     createdAt: v.number(),
   }).index("by_note", ["noteId"]),
   aiEdits: defineTable({
+    baseBodyRevision: v.optional(v.number()),
     noteId: v.id("notes"),
     userId: v.id("users"),
     chatId: v.optional(v.id("chats")),

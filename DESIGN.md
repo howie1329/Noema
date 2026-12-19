@@ -71,6 +71,7 @@ The workspace at `/home` is a continuous surface. Separate the left navigation, 
 - Keep selection formatting and slash commands at 13px. Preserve selection during formatting. Make block actions accessible by pointer, keyboard and touch.
 - `@` opens a mention menu for notes, chats, and folders in the current folder, then the rest of the workspace. Choosing an item inserts a Markdown link whose URL carries the item id. The chip stays keyboard-reachable, and activating it opens the item. `@noema` remains the ask. Properties stay out of Markdown.
 - On saved notes, Ask Noema attaches a removable passage to the note chat. Wait for explicit submission. Keep inline `@noema` editing separate. Clear passage context when leaving the note.
+- Confirm applied inline edits with an Undo action. Preserve newer writing and report conflicts if the note changed.
 - Anchor live word count and save status below the scrolling document. Give failed saves a retry action. Keep status and properties out of Markdown.
 
 ## Chat

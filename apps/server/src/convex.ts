@@ -26,6 +26,7 @@ export type NoteDoc = {
   userId: string
   title: string
   body: string
+  bodyRevision?: number
   updatedAt: number
 }
 
@@ -181,6 +182,7 @@ export type NoteEditProposalDoc = {
   origin?: "chat" | "note"
   requestText?: string
   anchorSnippet?: string
+  baseBodyRevision?: number
   status: string
   aiEditId?: string
 }
@@ -257,7 +259,7 @@ export type CreateAiEditResult =
   | {
       ok: false
       error:
-        "missing" | "ambiguous" | "empty" | "too_long" | "too_many" | "no_note"
+        "missing" | "ambiguous" | "empty" | "too_long" | "too_many" | "no_note" | "stale"
     }
 
 const createAiEditRef = makeFunctionReference<
@@ -265,6 +267,8 @@ const createAiEditRef = makeFunctionReference<
   {
     noteId: string
     chatId?: string
+    expectedBodyRevision: number
+    proposalId?: string
     origin: "chat" | "inline"
     edits: AiEditSpan[]
     reason: string
@@ -272,30 +276,19 @@ const createAiEditRef = makeFunctionReference<
   CreateAiEditResult
 >("aiEdits:create")
 
-const attachAiEditRef = makeFunctionReference<
-  "mutation",
-  { proposalId: string; editId: string },
-  null
->("noteEditProposals:attachAiEdit")
-
 export async function createAiEdit(
   client: ConvexHttpClient,
   args: {
     noteId: string
     chatId?: string
+    expectedBodyRevision: number
+    proposalId?: string
     origin: "chat" | "inline"
     edits: AiEditSpan[]
     reason: string
   },
 ): Promise<CreateAiEditResult> {
   return await client.mutation(createAiEditRef, args)
-}
-
-export async function attachAiEdit(
-  client: ConvexHttpClient,
-  args: { proposalId: string; editId: string },
-): Promise<null> {
-  return await client.mutation(attachAiEditRef, args)
 }
 
 export async function createNoteEditProposal(

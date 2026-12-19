@@ -41,7 +41,7 @@ Phases group related work and can overlap. The first end-to-end goal is to refer
 - [x] Markdown answers and highlighted code
 - [x] Attach files to chat messages
 - [x] Read note content by ID
-- [ ] Give chat and inline requests access to passages beyond the first 8,000 characters
+- [x] Read and edit passages throughout long notes and summarize the entire note
 
 ### Search
 

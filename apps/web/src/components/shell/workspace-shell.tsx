@@ -82,6 +82,7 @@ import {
   type DraftResume,
 } from "@/lib/draft-note"
 import { resolveNoteTitleForClose } from "@/lib/note-title-assistant"
+import { flushOpenNoteEditor } from "@/lib/open-note-editor"
 import { registerOpenNote } from "@/lib/open-note-focus"
 import { registerNoteExplain } from "@/lib/open-note-explain"
 import type { OpenTab } from "@/lib/shell-fixtures"
@@ -757,6 +758,12 @@ function WorkspaceShellBody({
 
   const ensureChatId = useCallback(
     async (id: string): Promise<string> => {
+      const sourceId = isDraftChatId(id)
+        ? draftChatsRef.current[id]?.noteId
+        : id in chatsById
+          ? chatsById[id as Id<"chats">].noteId
+          : undefined
+      if (sourceId) await flushOpenNoteEditor(sourceId)
       if (!isDraftChatId(id)) {
         return id
       }
@@ -806,7 +813,7 @@ function WorkspaceShellBody({
       draftChatPromoteRef.current.set(id, promise)
       return promise
     },
-    [workspaceId, createChatMutation, notesById]
+    [workspaceId, createChatMutation, notesById, chatsById]
   )
 
   const createChat = useCallback(
