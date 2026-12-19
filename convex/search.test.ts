@@ -306,6 +306,98 @@ it("refills one reservation per two seconds and stores only accounting data", as
   ])
 })
 
+it("ranks mention results from the current folder before the rest", async () => {
+  const { t, user, userId, projectId, noteId, chatId } = await setup()
+  const looseId = await t.run((ctx) =>
+    ctx.db.insert("notes", {
+      userId,
+      title: "Plan",
+      body: "",
+      updatedAt: 5,
+    }),
+  )
+  await t.run((ctx) =>
+    ctx.db.insert("sidebarPreferences", {
+      userId,
+      pins: [],
+      recent: [looseId],
+    }),
+  )
+  const typed = await user.query(api.search.mentions, {
+    text: "plan",
+    projectId,
+  })
+  expect(typed.map((hit) => hit.id)).toEqual([noteId, chatId, looseId])
+  expect(
+    await user.query(api.search.mentions, {
+      text: "plan",
+      projectId,
+      excludeNoteId: noteId,
+    }),
+  ).toMatchObject([{ id: chatId }, { id: looseId }])
+  const nearby = await user.query(api.search.mentions, {
+    text: " ",
+    projectId,
+  })
+  expect(nearby.map((hit) => hit.id)).toEqual([noteId, chatId, looseId])
+  expect(await t.query(api.search.mentions, { text: "plan" })).toEqual([])
+})
+
+it("returns related notes from the current embedding and skips itself", async () => {
+  const { t, user, userId, noteId } = await setup()
+  const neighborId = await t.run(async (ctx) => {
+    const neighborId = await ctx.db.insert("notes", {
+      userId,
+      title: "Neighbor",
+      body: "close",
+      updatedAt: 2,
+    })
+    const farId = await ctx.db.insert("notes", {
+      userId,
+      title: "Far",
+      body: "elsewhere",
+      updatedAt: 3,
+    })
+    const row = {
+      userId,
+      model: MODEL,
+      version: VERSION,
+      status: "ready" as const,
+      attempts: 1,
+      updatedAt: 1,
+    }
+    await ctx.db.insert("noteEmbeddings", {
+      ...row,
+      noteId,
+      embedding: axis(0),
+    })
+    await ctx.db.insert("noteEmbeddings", {
+      ...row,
+      noteId: neighborId,
+      embedding: axis(0),
+    })
+    await ctx.db.insert("noteEmbeddings", {
+      ...row,
+      noteId: farId,
+      embedding: axis(1),
+    })
+    return neighborId
+  })
+  expect(await user.action(api.search.related, { noteId })).toEqual([
+    { kind: "note", id: neighborId, title: "Neighbor", excerpt: "close" },
+  ])
+  const blankId = await t.run((ctx) =>
+    ctx.db.insert("notes", {
+      userId,
+      title: "Blank",
+      body: "",
+      updatedAt: 4,
+    }),
+  )
+  expect(await user.action(api.search.related, { noteId: blankId })).toEqual([])
+  expect(await t.action(api.search.related, { noteId })).toEqual([])
+})
+
 it("refreshes revisions for note changes, moves, folder titles and embedding completion", async () => {
   vi.useFakeTimers()
   const { user, t, projectId } = await setup()

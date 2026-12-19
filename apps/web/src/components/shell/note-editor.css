@@ -178,6 +178,20 @@
   cursor: default;
 }
 
+.note-tiptap-editor a[href^="noema://"] {
+  color: inherit;
+  text-decoration: none;
+  background: color-mix(in oklab, var(--muted) 80%, transparent);
+  border-radius: 0.25rem;
+  padding: 0.05em 0.25em;
+  cursor: pointer;
+}
+
+.note-tiptap-editor a[href^="noema://"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
 .note-tiptap-editor .noema-ask p {
   margin: 0;
 }

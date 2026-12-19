@@ -64,6 +64,12 @@ it("trims only outer whitespace and preserves Markdown and Unicode", () => {
   expect(embeddingInput({ title: " A ", body: "  **B**\n\n- C  " })).toBe(
     "A\n\n**B**\n\n- C",
   )
+  expect(
+    embeddingInput({
+      title: "A",
+      body: "See [Q3 plan](noema://note/abc) and [Site](https://example.com)",
+    }),
+  ).toBe("A\n\nSee Q3 plan and [Site](https://example.com)")
   const input = " ☕️🧑‍💻".repeat(3000) + "<|endoftext|>"
   const sections = splitInput(input)
   expect(sections.map((s) => s.text).join("")).toBe(input)

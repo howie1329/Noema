@@ -101,6 +101,18 @@ export default defineSchema({
     .index("by_userId", ["userId"])
     .index("by_userId_and_updatedAt", ["userId", "updatedAt"])
     .index("by_projectId_and_updatedAt", ["projectId", "updatedAt"]),
+  noteLinks: defineTable({
+    userId: v.id("users"),
+    sourceNoteId: v.id("notes"),
+    kind: v.union(v.literal("note"), v.literal("chat"), v.literal("folder")),
+    targetNoteId: v.optional(v.id("notes")),
+    targetChatId: v.optional(v.id("chats")),
+    targetProjectId: v.optional(v.id("projects")),
+  })
+    .index("by_sourceNoteId", ["sourceNoteId"])
+    .index("by_targetNoteId", ["targetNoteId"])
+    .index("by_targetChatId", ["targetChatId"])
+    .index("by_targetProjectId", ["targetProjectId"]),
   chats: defineTable({
     userId: v.id("users"),
     title: v.string(),

@@ -18,6 +18,7 @@ import { ChatProjectControl } from "@/components/shell/chat-project-control"
 import { ChatView, type ExpandedNote } from "@/components/shell/chat-view"
 import { DraftNoteEditor } from "@/components/shell/draft-note-editor"
 import type { SearchHit } from "./workspace-header"
+import type { MentionTarget } from "@/lib/open-mention"
 import { ProjectHome } from "@/components/shell/project-home"
 import { WorkspaceMainEmpty } from "@/components/shell/workspace-main-empty"
 import { NoteEditor } from "@/components/shell/note-editor"
@@ -84,6 +85,8 @@ type MainAreaProps = {
   showBackToNote?: boolean
   onBackToNote?: () => void
   onOpenItem: (item: SearchHit) => void
+  onOpenMention: (target: MentionTarget) => void
+  draftProjectId?: Id<"projects">
   onCreateNoteInProject: (projectId: Id<"projects">) => void
   onCreateChatInProject: (projectId: Id<"projects">) => void
   createChatPending: boolean
@@ -143,6 +146,8 @@ export function MainArea({
   showBackToNote = false,
   onBackToNote,
   onOpenItem,
+  onOpenMention,
+  draftProjectId,
   onCreateNoteInProject,
   onCreateChatInProject,
   createChatPending,
@@ -293,6 +298,8 @@ export function MainArea({
             onPromote={({ title, body }) =>
               onPromoteDraft({ draftId: focusedDraftId, title, body })
             }
+            projectId={draftProjectId}
+            onOpenMention={onOpenMention}
           />
         ) : focusedNoteId ? (
           <>
@@ -311,6 +318,7 @@ export function MainArea({
                 onLiveBody={onLiveBody}
                 takeDraft={takeDraft}
                 onAskSelection={onAskSelection}
+                onOpenMention={onOpenMention}
                 className="min-h-0 flex-1"
                 noteId={focusedNoteId}
                 registerTabController={registerTabController}

@@ -66,6 +66,7 @@ The workspace at `/home` is a continuous surface. Separate the left navigation, 
 - Use 48px top padding, 20px after the title, 12px between paragraphs and 25vh of trailing writing space. Below 768px of editor width use 32px top padding. Below 480px use 16px side padding and a 24px title.
 - Let titles wrap visually while storing a single line. Enter moves into the document after IME composition. Respect manual titles and the automatic title preference.
 - Keep selection formatting and slash commands at 13px. Preserve selection during formatting. Make block actions accessible by pointer, keyboard and touch.
+- `@` opens a mention menu for notes, chats, and folders in the current folder, then the rest of the workspace. Choosing an item inserts a Markdown link whose URL carries the item id. The chip stays keyboard-reachable, and activating it opens the item. `@noema` remains the ask. Properties stay out of Markdown.
 - On saved notes, Ask Noema attaches a removable passage to the note chat. Wait for explicit submission. Keep inline `@noema` editing separate. Clear passage context when leaving the note.
 - Anchor live word count and save status below the scrolling document. Give failed saves a retry action. Keep status and properties out of Markdown.
 
@@ -80,7 +81,7 @@ Keep the multiline composer anchored below the conversation with attachment, mod
 Use one [inspector](apps/web/src/components/shell/workspace-inspector.tsx) with an underlined active view. Default to 340px, allow 300–520px and remember the width. Overlay below 800px of workspace width and fill the workspace below 500px. These thresholds use the space remaining after navigation.
 
 - **Ask Noema** opens the latest conversation or an unsent draft. Keep previous conversations in a menu and preserve the composer across inspector tabs.
-- **Details** groups inline properties, document statistics and actions. Keep deletion visually separated. Show sharing only when supported.
+- **Details** groups inline properties, document statistics and actions. Under the properties, list outgoing links and notes that link here, then related notes when this note already has a current embedding. A row opens the item. Omit an empty list, and show a missing target as text. Keep deletion visually separated. Show sharing only when supported.
 - **History** groups AI edit snapshots by date. Show the selected snapshot read-only in the center pane. Back to current returns to the live document without replacing its contents.
 
 Show only applicable views for the active item. For notes, honor the configured initial view or the last-used view. Selection and history actions open their target view directly.

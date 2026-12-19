@@ -59,14 +59,16 @@ Phases group related work and can overlap. The first end-to-end goal is to refer
 ## 2. Context and intelligence
 
 - [x] Include the current note and folder name and instructions in scoped conversations
-- [ ] Add a searchable `@` menu in notes and chat, prioritizing nearby and recent items
-- [ ] Reference notes, chats and folders by stable ID across renames and moves
+- [x] Add a searchable `@` menu in notes, prioritizing nearby and recent items
+- [ ] Add the same `@` menu in chat
+- [x] Reference notes, chats and folders by stable ID across renames and moves
 - [ ] Reference Vault files once available
-- [ ] Make document mentions navigable without invoking AI
+- [x] Make document mentions navigable without invoking AI
 - [ ] Let Noema search the workspace and retrieve relevant notes and conversations across a folder or account
 - [ ] Combine multiple sources and let people inspect, add and remove context
 - [ ] Cite workspace sources with links back to the originals
-- [ ] Suggest related notes, conversations and connections between items
+- [x] Suggest related notes from the current note's embedding
+- [ ] Suggest related conversations and connections between items
 
 ### MCP server — read-only access
 

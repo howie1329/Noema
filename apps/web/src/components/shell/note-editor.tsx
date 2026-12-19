@@ -53,6 +53,9 @@ import { NoteDocument } from "@/components/shell/editor/noema-ask-node"
 import { SelectionToolbar } from "./editor/selection-toolbar"
 import { BlockGutter } from "@/components/shell/editor/block-gutter"
 import { SlashCommand } from "@/components/shell/editor/slash-command-extension"
+import { noteEditorPlaceholder } from "@/components/shell/editor/mention-items"
+import { useMentionExtension } from "@/components/shell/editor/mention-extension"
+import type { MentionTarget } from "@/lib/open-mention"
 import {
   NotePage,
   NoteEditorSkeleton,
@@ -71,6 +74,7 @@ type NoteEditorProps = {
   className?: string
   takeDraft?: (noteId: string) => DraftResume | undefined
   onAskSelection?: (text: string) => void
+  onOpenMention?: (target: MentionTarget) => void
   registerTabController?: (
     tabId: string,
     controller: DraftTabController | null,
@@ -153,6 +157,7 @@ function NoteEditorContent({
   takeDraft,
   onLiveBody,
   onAskSelection,
+  onOpenMention,
   registerTabController,
   initialUserEditedTitle = false,
   initialAiTitleAttempted = false,
@@ -227,6 +232,11 @@ function NoteEditorContent({
   titleRef.current = title
 
   const scheduleSaveRef = useRef<(() => void) | null>(null)
+  const mentionExtension = useMentionExtension({
+    projectId: note.projectId,
+    excludeNoteId: noteId,
+    onOpen: onOpenMention,
+  })
 
   const editor = useEditor(
     {
@@ -235,15 +245,16 @@ function NoteEditorContent({
         StarterKit.configure({
           document: false,
           dropcursor: { color: "var(--muted-foreground)", width: 2 },
+          link: { protocols: ["noema"] },
         }),
         NoteDocument,
         Markdown,
         AiEditHighlight,
         SlashCommand,
+        mentionExtension,
         createNoemaAskExtension(askActionsRef),
         Placeholder.configure({
-          placeholder:
-            "Start writing, type / for commands or @noema to ask AI…",
+          placeholder: noteEditorPlaceholder,
           emptyEditorClass: "is-editor-empty",
         }),
       ],
@@ -697,6 +708,7 @@ export function NoteEditor({
   takeDraft,
   onLiveBody,
   onAskSelection,
+  onOpenMention,
   registerTabController,
   initialUserEditedTitle,
   initialAiTitleAttempted,
@@ -742,6 +754,7 @@ export function NoteEditor({
       takeDraft={takeDraft}
       onLiveBody={onLiveBody}
       onAskSelection={onAskSelection}
+      onOpenMention={onOpenMention}
       registerTabController={registerTabController}
       initialUserEditedTitle={initialUserEditedTitle}
       initialAiTitleAttempted={initialAiTitleAttempted}

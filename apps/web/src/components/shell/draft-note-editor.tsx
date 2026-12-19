@@ -11,6 +11,9 @@ import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { SelectionToolbar } from "./editor/selection-toolbar"
 import { BlockGutter } from "@/components/shell/editor/block-gutter"
 import { SlashCommand } from "@/components/shell/editor/slash-command-extension"
+import { noteEditorPlaceholder } from "@/components/shell/editor/mention-items"
+import { useMentionExtension } from "@/components/shell/editor/mention-extension"
+import type { MentionTarget } from "@/lib/open-mention"
 import {
   NotePage,
   NoteEditorSkeleton,
@@ -36,6 +39,8 @@ type DraftNoteEditorProps = {
     aiTitleAttempted: boolean
   }) => void
   onPromote: (args: { title: string; body: string }) => Promise<Id<"notes">>
+  projectId?: Id<"projects">
+  onOpenMention?: (target: MentionTarget) => void
   registerTabController?: (
     tabId: string,
     controller: DraftTabController | null,
@@ -47,6 +52,8 @@ export function DraftNoteEditor({
   className,
   onDraftFieldsChange,
   onPromote,
+  projectId,
+  onOpenMention,
   registerTabController,
 }: DraftNoteEditorProps) {
   const { isAuthenticated } = useConvexAuth()
@@ -112,6 +119,11 @@ export function DraftNoteEditor({
     await tryPromote()
   }, [tryPromote])
 
+  const mentionExtension = useMentionExtension({
+    projectId,
+    onOpen: onOpenMention,
+  })
+
   const scheduleSave = useCallback(() => {
     reportSaveStatus("saving")
     syncDraftFields()
@@ -129,11 +141,13 @@ export function DraftNoteEditor({
     extensions: [
       StarterKit.configure({
         dropcursor: { color: "var(--muted-foreground)", width: 2 },
+        link: { protocols: ["noema"] },
       }),
       Markdown,
       SlashCommand,
+      mentionExtension,
       Placeholder.configure({
-        placeholder: "Start writing, type / for commands…",
+        placeholder: noteEditorPlaceholder,
         emptyEditorClass: "is-editor-empty",
       }),
     ],
