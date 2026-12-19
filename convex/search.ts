@@ -5,6 +5,7 @@ import {
   internalMutation,
   internalQuery,
   query,
+  type QueryCtx,
 } from "./_generated/server"
 import { internal } from "./_generated/api"
 import { MODEL, VERSION } from "./lib/embedding_config"
@@ -32,6 +33,107 @@ function describe(item: Item): Hit {
   }
 }
 
+type Ranked = {
+  hit: Hit
+  tier: number
+  rank: number
+  updated: number
+  projectId?: Id<"projects">
+  scopeId?: Id<"projects">
+}
+
+async function keywordCandidates(
+  ctx: QueryCtx,
+  owner: Id<"users">,
+  term: string,
+): Promise<Ranked[]> {
+  const hits = new Map<string, Ranked>()
+  function add(item: Item, rank: number, body?: string) {
+    if (item.userId !== owner) return
+    const existing = hits.get(item._id)
+    if (existing) {
+      if (body && !existing.hit.excerpt)
+        existing.hit.excerpt = excerpt(body, term)
+      return
+    }
+    const hit = describe(item)
+    const title = hit.title.toLowerCase()
+    const tier = body
+      ? 3
+      : title === term
+        ? 0
+        : title.startsWith(term)
+          ? 1
+          : 2
+    if (body) hit.excerpt = excerpt(body, term)
+    hits.set(item._id, {
+      hit,
+      tier,
+      rank,
+      updated: item.updatedAt,
+      projectId: "projectId" in item ? item.projectId : undefined,
+      scopeId: "name" in item ? item._id : item.projectId,
+    })
+  }
+  const [notes, chats, folders, bodies, messages] = await Promise.all([
+    ctx.db
+      .query("notes")
+      .withSearchIndex("search_title", (q) =>
+        q.search("title", term).eq("userId", owner),
+      )
+      .take(20),
+    ctx.db
+      .query("chats")
+      .withSearchIndex("search_title", (q) =>
+        q.search("title", term).eq("userId", owner),
+      )
+      .take(20),
+    ctx.db
+      .query("projects")
+      .withSearchIndex("search_name", (q) =>
+        q.search("name", term).eq("userId", owner),
+      )
+      .take(20),
+    ctx.db
+      .query("notes")
+      .withSearchIndex("search_body", (q) =>
+        q.search("body", term).eq("userId", owner),
+      )
+      .take(20),
+    ctx.db
+      .query("messages")
+      .withSearchIndex("search_text", (q) =>
+        q.search("searchText", term).eq("userId", owner),
+      )
+      .take(40),
+  ])
+  for (const items of [notes, chats, folders])
+    items.forEach((item, index) => add(item, index))
+  bodies.forEach((note, index) => add(note, index, note.body))
+  const seen = new Set<string>()
+  for (const [index, message] of messages.entries()) {
+    if (seen.has(message.chatId) || !message.searchText) continue
+    seen.add(message.chatId)
+    const chat = await ctx.db.get("chats", message.chatId)
+    if (chat) add(chat, index, message.searchText)
+  }
+  return Array.from(hits.values()).sort(
+    (a, b) => a.tier - b.tier || a.rank - b.rank || b.updated - a.updated,
+  )
+}
+
+async function withFolders(ctx: QueryCtx, owner: Id<"users">, ranked: Ranked[]) {
+  return Promise.all(
+    ranked.map(async ({ hit, projectId }) => {
+      if (projectId) {
+        const folder = await ctx.db.get("projects", projectId)
+        if (folder?.userId === owner) hit.folder = folder.name
+      }
+      return hit
+    }),
+  )
+}
+
 function excerpt(text: string, term: string) {
   const at = text.toLowerCase().indexOf(term.split(/\s+/)[0])
   const start = Math.max(0, at - 36)
@@ -53,16 +155,7 @@ export const workspace = query({
     if (!user) return []
     const owner = user._id
     const term = text.trim().toLowerCase()
-    const hits = new Map<
-      string,
-      {
-        hit: Hit
-        tier: number
-        rank: number
-        updated: number
-        projectId?: Id<"projects">
-      }
-    >()
+    const hits = new Map<string, Ranked>()
     function add(item: Item, rank: number, body?: string) {
       if (item.userId !== owner) return
       const existing = hits.get(item._id)
@@ -102,47 +195,8 @@ export const workspace = query({
         if (item) add(item, hits.size)
       }
     } else {
-      const [notes, chats, folders, bodies, messages] = await Promise.all([
-        ctx.db
-          .query("notes")
-          .withSearchIndex("search_title", (q) =>
-            q.search("title", term).eq("userId", owner),
-          )
-          .take(20),
-        ctx.db
-          .query("chats")
-          .withSearchIndex("search_title", (q) =>
-            q.search("title", term).eq("userId", owner),
-          )
-          .take(20),
-        ctx.db
-          .query("projects")
-          .withSearchIndex("search_name", (q) =>
-            q.search("name", term).eq("userId", owner),
-          )
-          .take(20),
-        ctx.db
-          .query("notes")
-          .withSearchIndex("search_body", (q) =>
-            q.search("body", term).eq("userId", owner),
-          )
-          .take(20),
-        ctx.db
-          .query("messages")
-          .withSearchIndex("search_text", (q) =>
-            q.search("searchText", term).eq("userId", owner),
-          )
-          .take(40),
-      ])
-      for (const items of [notes, chats, folders])
-        items.forEach((item, i) => add(item, i))
-      bodies.forEach((note, i) => add(note, i, note.body))
-      const seen = new Set<string>()
-      for (const [i, message] of messages.entries()) {
-        if (seen.has(message.chatId) || !message.searchText) continue
-        seen.add(message.chatId)
-        const chat = await ctx.db.get("chats", message.chatId)
-        if (chat) add(chat, i, message.searchText)
+      for (const candidate of await keywordCandidates(ctx, owner, term)) {
+        hits.set(candidate.hit.id, candidate)
       }
     }
     const top = Array.from(hits.values())
@@ -150,15 +204,91 @@ export const workspace = query({
         (a, b) => a.tier - b.tier || a.rank - b.rank || b.updated - a.updated,
       )
       .slice(0, 20)
-    return Promise.all(
-      top.map(async ({ hit, projectId }) => {
-        if (projectId) {
-          const folder = await ctx.db.get("projects", projectId)
-          if (folder?.userId === owner) hit.folder = folder.name
-        }
-        return hit
-      }),
-    )
+    return withFolders(ctx, owner, top)
+  },
+})
+
+const MENTION_LIMIT = 8
+
+export const mentions = query({
+  args: {
+    text: v.string(),
+    projectId: v.optional(v.id("projects")),
+    excludeNoteId: v.optional(v.id("notes")),
+  },
+  returns: v.array(result),
+  handler: async (ctx, { text, projectId, excludeNoteId }) => {
+    const user = await getCurrentUserIfExists(ctx)
+    if (!user) return []
+    const owner = user._id
+    const term = text.trim().toLowerCase()
+    const folder =
+      projectId && (await ctx.db.get(projectId))?.userId === owner
+        ? projectId
+        : undefined
+    if (!term) {
+      const ranked: Ranked[] = []
+      const seen = new Set<string>()
+      function push(item: Item) {
+        if (ranked.length >= MENTION_LIMIT || item.userId !== owner) return
+        if (item._id === excludeNoteId || seen.has(item._id)) return
+        seen.add(item._id)
+        const hit = describe(item)
+        ranked.push({
+          hit,
+          tier: 0,
+          rank: ranked.length,
+          updated: item.updatedAt,
+          projectId: "projectId" in item ? item.projectId : undefined,
+        })
+      }
+      if (folder) {
+        const [notes, chats] = await Promise.all([
+          ctx.db
+            .query("notes")
+            .withIndex("by_projectId_and_updatedAt", (q) =>
+              q.eq("projectId", folder),
+            )
+            .order("desc")
+            .take(MENTION_LIMIT),
+          ctx.db
+            .query("chats")
+            .withIndex("by_projectId_and_updatedAt", (q) =>
+              q.eq("projectId", folder),
+            )
+            .order("desc")
+            .take(MENTION_LIMIT),
+        ])
+        const nearby = [...notes, ...chats].sort(
+          (a, b) => b.updatedAt - a.updatedAt,
+        )
+        for (const item of nearby) push(item)
+      }
+      const prefs = await ctx.db
+        .query("sidebarPreferences")
+        .withIndex("by_userId", (q) => q.eq("userId", owner))
+        .unique()
+      for (const id of prefs?.recent ?? []) {
+        if (ranked.length >= MENTION_LIMIT) break
+        const key =
+          ctx.db.normalizeId("notes", id) ?? ctx.db.normalizeId("chats", id)
+        if (!key) continue
+        const item = await ctx.db.get(key)
+        if (item) push(item)
+      }
+      return withFolders(ctx, owner, ranked)
+    }
+    const ranked = (await keywordCandidates(ctx, owner, term))
+      .filter((item) => item.hit.id !== excludeNoteId)
+      .sort((a, b) => {
+        const aHere = folder && a.scopeId === folder ? 0 : 1
+        const bHere = folder && b.scopeId === folder ? 0 : 1
+        return (
+          aHere - bHere || a.tier - b.tier || a.rank - b.rank || b.updated - a.updated
+        )
+      })
+      .slice(0, MENTION_LIMIT)
+    return withFolders(ctx, owner, ranked)
   },
 })
 
@@ -237,6 +367,41 @@ export const hydrate = internalQuery({
   },
 })
 
+export const loadEmbedding = internalQuery({
+  args: { noteId: v.id("notes") },
+  returns: v.union(
+    v.null(),
+    v.object({
+      userId: v.id("users"),
+      embeddingId: v.id("noteEmbeddings"),
+      embedding: v.array(v.float64()),
+    }),
+  ),
+  handler: async (ctx, { noteId }) => {
+    const user = await getCurrentUserIfExists(ctx)
+    if (!user) return null
+    const note = await ctx.db.get(noteId)
+    if (note?.userId !== user._id) return null
+    const row = await ctx.db
+      .query("noteEmbeddings")
+      .withIndex("by_noteId", (q) => q.eq("noteId", noteId))
+      .unique()
+    if (
+      row?.userId !== user._id ||
+      row.status !== "ready" ||
+      row.model !== MODEL ||
+      row.version !== VERSION ||
+      !row.embedding
+    )
+      return null
+    return {
+      userId: user._id,
+      embeddingId: row._id,
+      embedding: row.embedding,
+    }
+  },
+})
+
 export const semantic = action({
   args: { text: v.string() },
   returns: v.union(v.array(result), v.null()),
@@ -292,5 +457,34 @@ export const semantic = action({
         totalMs: Date.now() - start,
       })
     }
+  },
+})
+
+export const related = action({
+  args: { noteId: v.id("notes") },
+  returns: v.array(result),
+  handler: async (ctx, { noteId }): Promise<Hit[]> => {
+    if (!(await ctx.auth.getUserIdentity())) return []
+    const loaded: {
+      userId: Id<"users">
+      embeddingId: Id<"noteEmbeddings">
+      embedding: number[]
+    } | null = await ctx.runQuery(internal.search.loadEmbedding, { noteId })
+    if (!loaded) return []
+    const matches = await ctx.vectorSearch("noteEmbeddings", "by_embedding", {
+      vector: loaded.embedding,
+      limit: 8,
+      filter: (q) => q.eq("userId", loaded.userId),
+    })
+    const ids = matches
+      .filter(
+        (match) =>
+          match._id !== loaded.embeddingId && match._score >= MIN_SIMILARITY,
+      )
+      .map((match) => match._id)
+      .slice(0, 5)
+    if (!ids.length) return []
+    const hits: Hit[] = await ctx.runQuery(internal.search.hydrate, { ids })
+    return hits.filter((hit) => hit.id !== noteId)
   },
 })

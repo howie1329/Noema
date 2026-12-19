@@ -23,6 +23,7 @@ import {
 } from "./workspace-header"
 import { AppSidebar } from "@/components/shell/app-sidebar"
 import { NoteDetails } from "./note-details"
+import type { MentionTarget } from "@/lib/open-mention"
 import { ChatPanel } from "@/components/shell/chat-panel"
 import { MainArea } from "@/components/shell/main-area"
 import {
@@ -1297,6 +1298,13 @@ function WorkspaceShellBody({
     if (hit.kind === "chat") chatsData.include(hit.id as Id<"chats">)
     setTarget(hit)
   }
+  function openMention(mention: MentionTarget) {
+    openItem({
+      id: mention.id as SearchHit["id"],
+      kind: mention.kind,
+      title: mention.title || "Untitled",
+    })
+  }
 
   const searchTrigger = (
     <SearchTrigger
@@ -1488,6 +1496,12 @@ function WorkspaceShellBody({
               focusedProject={focusedProject}
               noteTitleById={displayNoteTitleById}
               focusedDraftId={focusedDraftId}
+              draftProjectId={
+                focusedDraftId
+                  ? draftNotes[focusedDraftId]?.projectId
+                  : undefined
+              }
+              onOpenMention={openMention}
               registerTabController={registerTabController}
               onPromoteDraft={({ draftId, title, body }) =>
                 promoteDraft(draftId, title, body)
@@ -1592,6 +1606,7 @@ function WorkspaceShellBody({
                       setPendingNoteFocusId(id)
                       selectNote(id)
                     }}
+                    onOpenItem={openMention}
                   />
                 ) : (
                   <h2 className="text-[13px] font-medium break-words">

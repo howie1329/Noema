@@ -2,6 +2,7 @@ import { invalidateSearch } from "./search_revision"
 import type { Doc, Id } from "../_generated/dataModel"
 import type { MutationCtx } from "../_generated/server"
 import { removeEmbedding, scheduleEmbedding } from "./embedding_jobs"
+import { removeOutgoingLinks, syncNoteLinks } from "./note_links"
 import { buildNoteFields, type NoteFieldPatch } from "./note_properties"
 
 type NoteContent = Pick<Doc<"notes">, "title" | "body">
@@ -20,6 +21,7 @@ export async function insertNote(
     patch,
   )
   const id = await ctx.db.insert("notes", fields)
+  await syncNoteLinks(ctx, { noteId: id, userId, body: fields.body })
   await scheduleEmbedding(ctx, id, fields)
   await invalidateSearch(ctx, userId)
   return id
@@ -39,10 +41,18 @@ export async function updateNote(
     await removeEmbedding(ctx, note._id)
     await scheduleEmbedding(ctx, note._id, fields)
   }
+  if (note.body !== fields.body) {
+    await syncNoteLinks(ctx, {
+      noteId: note._id,
+      userId: note.userId,
+      body: fields.body,
+    })
+  }
   return fields
 }
 
 export async function deleteNote(ctx: MutationCtx, note: Doc<"notes">) {
+  await removeOutgoingLinks(ctx, note._id)
   await removeEmbedding(ctx, note._id)
   await ctx.db.delete("notes", note._id)
   await invalidateSearch(ctx, note.userId)

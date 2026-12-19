@@ -67,7 +67,7 @@ A request addressed to `@Noema` in a note. Today it requests an edit. As more to
 
 ## Context and discovery
 
-**Mention** — A reference selected with `@` that follows a note, chat, folder or file across renames and moves. Only addressing Noema invokes the assistant in a note.
+**Mention** — A reference selected with `@` that follows a note, chat, folder or file across renames and moves. In a note it is stored as a Markdown link whose URL carries the item id. Only addressing Noema invokes the assistant in a note.
 
 **Workspace context** — Material selected by a person or retrieved for an answer. A citation links back to a source.
 
