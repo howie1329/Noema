@@ -23,7 +23,7 @@ const languages = {
   yaml: () => import("shiki/langs/yaml.mjs"),
 }
 
-const aliases: Record<string, keyof typeof languages> = {
+const aliases: Partial<Record<string, keyof typeof languages>> = {
   js: "javascript",
   md: "markdown",
   py: "python",
@@ -118,7 +118,7 @@ export async function loadHighlighter(language: string) {
 
 // Returns one React node per line, or null for a language that is not listed.
 export async function highlightCode(code: string, language: string) {
-  const highlighter = await loadHighlighter(language)
+  const loaded = await loadHighlighter(language)
 
-  return highlighter ? highlighter.highlight(code).lines : null
+  return loaded ? loaded.highlight(code).lines : null
 }

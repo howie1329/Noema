@@ -87,7 +87,7 @@ export function NotePage({
     <div
       className={cn(
         "note-editor-scroll flex min-h-0 min-w-0 flex-1 flex-col",
-        className,
+        className
       )}
     >
       <ScrollArea className="min-h-0 flex-1">
@@ -102,7 +102,7 @@ export function NotePage({
         </span>
         <span aria-hidden>·</span>
         {status === "error" ? (
-          <span role="alert" className="text-destructive">
+          <span data-save-error="" role="alert" className="text-destructive">
             Couldn&apos;t save this note.{" "}
             <button type="button" className="underline" onClick={onRetry}>
               Retry

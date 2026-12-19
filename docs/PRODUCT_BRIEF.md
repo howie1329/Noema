@@ -12,11 +12,17 @@ The first priority after a dependable web workspace is helping people use their 
 
 ## Foundation
 
+### Personal workspaces
+
+One account owns one library. A workspace is a view of that library with its own navigation, pins, recent items and open work. The first workspace starts with existing content. Additional workspaces start empty. No folder setup is required.
+
+Creating or opening an item adds it to the current workspace. Open a single note to see it with its original location, or open its folder to include the entire folder. Editing and filing affect the shared original. Removing a shortcut, removing an item from a workspace or deleting an extra workspace preserves the original. Search, AI context and the Vault are account-wide. See [the workspace decision](adr/0005-shared-library-workspaces.md).
+
 ### Sidebar
 
-The sidebar has three collapsible sections. Pinned keeps shortcuts to notes, chats, and folders in the order added. Recent shows up to five unpinned notes and chats the person last opened. Workspace holds the full tree, including loose notes and chats.
+The sidebar has three collapsible sections. Pinned keeps shortcuts to notes, chats, and folders in the order added. Recent shows up to five unpinned notes and chats the person last opened. Workspace shows the active view’s folders, notes and chats. Select its heading to browse This workspace or All items. The chevron collapses the tree.
 
-Pins and recent activity follow the account across devices. Opening an item or saving a new draft updates history. Filing, edits, and background work leave history alone. Moving an item preserves its shortcuts. Archived and deleted work stays out of both shortcut lists. Global search shares Recent.
+Pins and recent activity follow each workspace across devices. Opening an item or saving a new draft updates history. Filing, edits, and background work leave history alone. Moving an item preserves its shortcuts. Archived and deleted work stays out of both shortcut lists. Global search shares Recent.
 
 Inbox, Vault, and Agents appear as disabled previews until their features ship.
 
@@ -126,7 +132,7 @@ See the [roadmap](ROADMAP.md) for detailed progress.
 
 - Clerk sign-in. Convex notes, chats, and projects. A Hono agent server for model calls.
 - A requested edit from note-scoped chat or an `@noema` line is written with `editNote`. Undo restores the previous body while the note still matches what was written.
-- Workspace is one file tree beneath Pinned and Recent. A project is a folder. Notes and chats are sibling rows. A chat opened from a note stays in that note’s folder until filing exists.
+- Each workspace has a file tree between Pinned and Recent. A project is a folder. Notes and chats are sibling rows. A chat opened from a note stays in that note’s folder until filing exists.
 - The backend schedules note embeddings. Hybrid search includes semantic note matches. Related notes, the vault, inbox, filing, and automations remain planned.
 
 ## References

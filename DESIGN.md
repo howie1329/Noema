@@ -55,6 +55,9 @@ The workspace at `/home` is a continuous surface. Separate the left navigation, 
 
 - [Navigation](apps/web/src/components/shell/workspace-sidebar.css) defaults to 288px and resizes from 220–400px. Use 28px desktop rows with 13px labels, 16px icons and a neutral selection fill. Keep label weight stable on selection.
 - Place collapse and navigation history at the top. Group New chat, Search and New note above Pinned, Workspace and Recent. Anchor the account control at the bottom. Recent defaults to five items before Show more. Users can choose 10, 15 or Hide.
+- Place the editable workspace title at the top of the scrolling body. The title edits inline. Enter or blur commits a nonempty name and Escape cancels. The default uses the first name or Personal. The plus adds Untitled workspace and selects the title immediately.
+- Center neutral dots and a trailing plus above the fixed footer. Fill the active dot and expose names on hover and to assistive technology. Left and right arrows move focus. Enter or Space selects. A horizontal trackpad or touch swipe over the strip moves one workspace, stopping at the ends. Slide the body for 180ms and skip motion when reduced motion is enabled.
+- Keep the Workspace chevron independent from its heading, which opens Workspace home. Offer This workspace and All items, title search, type filters and sorting. Show more requests another 50 memberships. Window long lists while keeping keyboard and drag targets mounted.
 - Align the 48px header with the side panels. Use 30px document tabs with 13px medium labels. A single document has a plain title. Multiple tabs use neutral fill on the active tab. Keep the right-panel toggle outside the horizontally scrolling tab list.
 - Below 768px use a navigation drawer with 44px rows and 15px labels. Keep navigation and search reachable when collapsed.
 

@@ -185,7 +185,7 @@ function LiveChatPanel({
   const updateChat = useMutation(api.chats.update)
   const messagesLoading = isDraft ? false : storedLoading
   const [input, setInput] = useState(draft.text)
-  const hydratedChatId = useRef<string | null>(null)
+  const hydratedRevision = useRef<string | null>(null)
   const [hydrated, setHydrated] = useState(isDraft)
   const explainSentId = useRef<number | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
@@ -237,11 +237,22 @@ function LiveChatPanel({
   useEffect(() => {
     if (isDraft) return
     if (messagesLoading) return
-    if (hydratedChatId.current === chatId) return
-    hydratedChatId.current = chatId
+    // Another workspace can finish a turn while this view is idle.
+    if (status === "streaming" || status === "submitted") return
+    const last = storedMessages.at(-1)
+    const revision = [chatId, last?._id, last?.status, last?.updatedAt].join(":")
+    if (hydratedRevision.current === revision) return
+    if (
+      hydratedRevision.current?.startsWith(chatId + ":") &&
+      last?.status === "streaming"
+    ) return
+    hydratedRevision.current = revision
     setMessages(initialMessages)
     setHydrated(true)
-  }, [chatId, initialMessages, isDraft, messagesLoading, setMessages])
+  }, [
+    chatId, initialMessages, isDraft, messagesLoading,
+    setMessages, status, storedMessages,
+  ])
 
   useEffect(() => {
     if (error) {

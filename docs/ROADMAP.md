@@ -6,7 +6,7 @@ The [product brief](PRODUCT_BRIEF.md) defines the experience. This checklist tra
 
 ## Current priorities
 
-1. Make every loose item reachable, support long notes and verify hybrid search against real workspace data.
+1. Support long notes and verify hybrid search against real workspace data.
 2. Add chat embeddings, universal mentions and AI retrieval across the workspace.
 3. Ship a read-only Model Context Protocol (MCP) server so people can use their latest Noema plans directly in Codex and Cursor.
 4. Let someone turn a conversation into a note, download it as Markdown and reuse files from the Vault.
@@ -25,7 +25,11 @@ Phases group related work and can overlap. The first end-to-end goal is to refer
 - [x] Folder home with instructions and paginated note and chat browsing
 - [x] Manual filing, drag and drop and reordering
 - [x] Synced Pinned and Recent shortcuts
-- [ ] Make every loose note and chat reachable even beyond the sidebar's 50-item limits
+- [x] Make every loose note and chat reachable with Show more and Workspace home
+- [x] Create, rename, switch and remove personal workspaces over a shared account library
+- [x] Keep workspace-specific pins, recent items, membership, ordering and working sessions
+- [x] Browse This workspace or All items with title search, sorting and type filters
+- [x] Window long lists in the sidebar and Workspace home
 
 ### Notes and conversations
 

@@ -1,3 +1,5 @@
+import { WorkspaceSessions, useSession } from "./workspace-switcher"
+import { WorkspaceHome } from "./workspace-home"
 import type { ComposerDraft } from "../chat/chat-composer"
 import { PreferencesContext, usePreferences } from "./preferences"
 import { SettingsPage } from "./settings-page"
@@ -12,7 +14,14 @@ import { useAuth as useClerkAuth } from "@clerk/tanstack-react-start"
 import { api } from "@convex/_generated/api"
 import type { Id } from "@convex/_generated/dataModel"
 import { useConvexAuth, useMutation, useQuery } from "convex/react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  Activity,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { flushSync } from "react-dom"
 
 import { sidebarSectionKey } from "./sidebar-section"
@@ -84,7 +93,7 @@ function createOpenTab(itemId: string): OpenTab {
 function isNoteId(
   itemId: string,
   noteTitleById: Record<string, string>,
-  notes: { _id: Id<"notes"> }[],
+  notes: { _id: Id<"notes"> }[]
 ): itemId is Id<"notes"> {
   return itemId in noteTitleById || notes.some((note) => note._id === itemId)
 }
@@ -92,7 +101,7 @@ function isNoteId(
 function isChatId(
   itemId: string,
   chatTitleById: Record<string, string>,
-  chats: { _id: Id<"chats"> }[],
+  chats: { _id: Id<"chats"> }[]
 ): itemId is Id<"chats"> {
   return itemId in chatTitleById || chats.some((chat) => chat._id === itemId)
 }
@@ -101,23 +110,25 @@ const CONVEX_AUTH_TOAST_KEY = "noema-toast-convex-auth"
 
 export function WorkspaceShell() {
   return (
-    <NotesQueryHost>
-      {(notesData) => (
-        <ChatsQueryHost>
-          {(chatsData) => (
-            <ProjectsQueryHost>
-              {(projectsData) => (
-                <WorkspaceShellBody
-                  notesData={notesData}
-                  chatsData={chatsData}
-                  projectsData={projectsData}
-                />
-              )}
-            </ProjectsQueryHost>
-          )}
-        </ChatsQueryHost>
-      )}
-    </NotesQueryHost>
+    <WorkspaceSessions>
+      <NotesQueryHost>
+        {(notesData) => (
+          <ChatsQueryHost>
+            {(chatsData) => (
+              <ProjectsQueryHost>
+                {(projectsData) => (
+                  <WorkspaceShellBody
+                    notesData={notesData}
+                    chatsData={chatsData}
+                    projectsData={projectsData}
+                  />
+                )}
+              </ProjectsQueryHost>
+            )}
+          </ChatsQueryHost>
+        )}
+      </NotesQueryHost>
+    </WorkspaceSessions>
   )
 }
 
@@ -132,6 +143,12 @@ function WorkspaceShellBody({
   chatsData,
   projectsData,
 }: WorkspaceShellBodyProps) {
+  const workspaceSession = useSession()
+  const workspaceId = workspaceSession?.space._id
+  const [home, setHome] = useState(false)
+  const add = useMutation(api.workspaceItems.add)
+  const removeItem = useMutation(api.workspaceItems.remove)
+  const reorder = useMutation(api.workspaceItems.reorder)
   const [target, setTarget] = useState<SearchHit | null>(null)
   const [isDraftingFolder, setIsDraftingFolder] = useState(false)
   const { notes, notesById, noteTitleById } = notesData
@@ -153,15 +170,93 @@ function WorkspaceShellBody({
   const mobile = useIsMobile()
   const [desktopOpen, setDesktopOpen] = useState(true)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  useEffect(() => {
+    if (mobile && workspaceSession?.active && workspaceSession.direction)
+      setDrawerOpen(true)
+  }, [mobile, workspaceSession?.active, workspaceSession?.direction])
   const sidebarOpen = !mobile && desktopOpen
   const setSidebarOpen = mobile ? setDrawerOpen : setDesktopOpen
   const [panelMode, setPanelMode] = useState<PanelMode | null>(null)
   const setChatOpen = useCallback(
     (open: boolean) => setPanelMode(open ? "chat" : null),
-    [],
+    []
   )
-  const [focusedId, setFocusedId] = useState<string | null>(null)
-  const [openTabs, setOpenTabs] = useState<OpenTab[]>([])
+  const tabsKey = "noema:tabs:" + workspaceId
+  const [loaded] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(tabsKey) ?? "null")
+      if (workspaceId && Array.isArray(saved?.tabs))
+        return saved as { tabs: SearchHit[]; focused: string | null }
+    } catch {
+      /* Ignore stale browser storage. */
+    }
+    return { tabs: [], focused: null }
+  })
+  const [focusedId, setFocusedId] = useState<string | null>(loaded.focused)
+  const [openTabs, setOpenTabs] = useState<OpenTab[]>(() =>
+    loaded.tabs.map((hit) => createOpenTab(hit.id))
+  )
+  useEffect(() => {
+    for (const hit of loaded.tabs) {
+      if (hit.kind === "note") notesData.include(hit.id as Id<"notes">)
+      if (hit.kind === "chat") chatsData.include(hit.id as Id<"chats">)
+    }
+  }, [loaded, notesData.include, chatsData.include])
+  useEffect(() => {
+    if (
+      !workspaceId ||
+      notesData.isLoading ||
+      chatsData.isLoading ||
+      projectsLoading
+    )
+      return
+    const tabs: SearchHit[] = []
+    for (const { itemId: id } of openTabs) {
+      if (isDraftNoteId(id) || isDraftChatId(id)) continue
+      const kind =
+        id in notesById
+          ? "note"
+          : id in workspaceChats
+            ? "chat"
+            : id in projectsById
+              ? "folder"
+              : null
+      if (kind) tabs.push({ id: id as SearchHit["id"], kind, title: "" })
+      else if (loaded.tabs.some((t) => t.id === id)) {
+        if (
+          notesData.extra[id] === undefined &&
+          chatsData.extra[id] === undefined &&
+          loaded.tabs.find((t) => t.id === id)?.kind !== "folder"
+        )
+          return
+        setOpenTabs((old) => old.filter((t) => t.itemId !== id))
+        if (focusedId === id) setFocusedId(null)
+      }
+    }
+    try {
+      localStorage.setItem(
+        tabsKey,
+        JSON.stringify({
+          tabs,
+          focused: tabs.some((t) => t.id === focusedId) ? focusedId : null,
+        })
+      )
+    } catch {
+      /* Storage unavailable. */
+    }
+  }, [
+    workspaceId,
+    tabsKey,
+    loaded,
+    openTabs,
+    focusedId,
+    notesData,
+    chatsData,
+    projectsLoading,
+    notesById,
+    workspaceChats,
+    projectsById,
+  ])
 
   const { userId, isSignedIn, isLoaded: clerkLoaded, getToken } = useClerkAuth()
   const { isAuthenticated, isLoading: convexAuthLoading } = useConvexAuth()
@@ -171,17 +266,17 @@ function WorkspaceShellBody({
   autoTitle.current = preferences.autoTitle
   const shortcuts = useQuery(
     api.sidebar.getShortcuts,
-    isAuthenticated ? { allRecent: true } : "skip",
+    isAuthenticated ? { allRecent: true, workspaceId } : "skip"
   )
   const recordOpen = useMutation(api.sidebar.recordOpen)
   const setPinned = useMutation(api.sidebar.setPinned)
   const remember = useCallback(
     (id: Id<"notes" | "chats">) => {
-      void recordOpen({ id }).catch(() => {
-        /* History must never block navigation. */
-      })
+      void recordOpen({ id, workspaceId }).catch((e) =>
+        toastConvexError("Couldn’t add item to workspace", e)
+      )
     },
-    [recordOpen],
+    [recordOpen, workspaceId]
   )
   const createNoteMutation = useMutation(api.notes.create)
   const updateNoteMutation = useMutation(api.notes.update)
@@ -213,7 +308,7 @@ function WorkspaceShellBody({
   } | null>(null)
   const explainSeq = useRef(0)
   const explainRef = useRef<(noteId: Id<"notes">, text: string) => void>(
-    () => undefined,
+    () => undefined
   )
   const [returnNoteId, setReturnNoteId] = useState<Id<"notes"> | null>(null)
   const [expandedChatId, setExpandedChatId] = useState<string | null>(null)
@@ -234,7 +329,7 @@ function WorkspaceShellBody({
   const draftChatPromoteRef = useRef(new Map<string, Promise<string>>())
   const tabControllersRef = useRef(new Map<string, DraftTabController>())
   const noteTitleMetaRef = useRef(
-    new Map<string, { userEditedTitle: boolean; aiTitleAttempted: boolean }>(),
+    new Map<string, { userEditedTitle: boolean; aiTitleAttempted: boolean }>()
   )
 
   const registerTabController = useCallback(
@@ -245,7 +340,7 @@ function WorkspaceShellBody({
         tabControllersRef.current.delete(tabId)
       }
     },
-    [],
+    []
   )
 
   const displayNoteTitleById = useMemo(() => {
@@ -316,7 +411,7 @@ function WorkspaceShellBody({
     api.noteVersions.listByNote,
     focusedNoteId && historyNote === focusedNoteId
       ? { noteId: focusedNoteId }
-      : "skip",
+      : "skip"
   )
   const preview =
     panelMode === "history" && snapshot?.noteId === focusedNoteId
@@ -327,12 +422,12 @@ function WorkspaceShellBody({
     (body: string) => {
       if (focusedNoteId) setLive({ id: focusedNoteId, body })
     },
-    [focusedNoteId],
+    [focusedNoteId]
   )
 
   const allProjects = useMemo(
     () => [...projects, ...archivedProjects],
-    [archivedProjects, projects],
+    [archivedProjects, projects]
   )
 
   const focusedProjectId = useMemo((): Id<"projects"> | null => {
@@ -364,7 +459,7 @@ function WorkspaceShellBody({
   }, [chatTitleById, chats, focusedId, pendingChatFocusId])
 
   const { chats: noteChats, isLoading: loadingNoteChats } = useNoteChats(
-    chatOpen ? focusedNoteId : null,
+    chatOpen ? focusedNoteId : null
   )
   const chatsById = useMemo(() => {
     if (!noteChats.length) return workspaceChats
@@ -380,14 +475,14 @@ function WorkspaceShellBody({
         chatsById,
         draftChats,
       }),
-    [chatsById, draftChats, focusedNoteId, panelChatId],
+    [chatsById, draftChats, focusedNoteId, panelChatId]
   )
 
   const expanded = !!expandedChatId && expandedChatId === focusedId
   const composerId = expanded ? expandedChatId : effectivePanelChatId
   const composerDraft = useMemo<ComposerDraft>(
     () => ({ text: "", files: [] }),
-    [composerId],
+    [composerId]
   )
   if (
     passage &&
@@ -406,9 +501,9 @@ function WorkspaceShellBody({
     () =>
       sidebarActiveChatId(
         chatOpen ? effectivePanelChatId : null,
-        focusedChatId,
+        focusedChatId
       ),
-    [chatOpen, effectivePanelChatId, focusedChatId],
+    [chatOpen, effectivePanelChatId, focusedChatId]
   )
 
   const expandPanelChat = useCallback(() => {
@@ -455,7 +550,7 @@ function WorkspaceShellBody({
   }, [chatsById, draftChats, focusedNoteId, panelChatId])
 
   const promotedDraft = useRef<{ noteId: string; resume: DraftResume } | null>(
-    null,
+    null
   )
   const takeDraft = useCallback((noteId: string) => {
     const pending = promotedDraft.current
@@ -467,6 +562,7 @@ function WorkspaceShellBody({
     async (draftId: string, title: string, body: string) => {
       const draft = draftNotes[draftId]
       const noteId = await createNoteMutation({
+        workspaceId,
         title: title.trim(),
         body,
         ...(draft?.projectId !== undefined
@@ -486,8 +582,8 @@ function WorkspaceShellBody({
       tabControllersRef.current.delete(draftId)
       setOpenTabs((tabs) =>
         tabs.map((tab) =>
-          tab.itemId === draftId ? createOpenTab(noteId) : tab,
-        ),
+          tab.itemId === draftId ? createOpenTab(noteId) : tab
+        )
       )
       if (focusedId === draftId) {
         setFocusedId(noteId)
@@ -500,13 +596,13 @@ function WorkspaceShellBody({
       })
       return noteId
     },
-    [createNoteMutation, draftNotes, focusedId, remember],
+    [workspaceId, createNoteMutation, draftNotes, focusedId, remember]
   )
 
   const finalizeNoteTitleIfNeeded = useCallback(
     async (
       noteId: Id<"notes">,
-      snap: ReturnType<DraftTabController["getSnapshot"]>,
+      snap: ReturnType<DraftTabController["getSnapshot"]>
     ) => {
       const titlesEnabled = () => autoTitle.current
       if (!titlesEnabled()) return
@@ -532,7 +628,7 @@ function WorkspaceShellBody({
       if (!resolved || !titlesEnabled()) return
       await updateNoteMutation({ noteId, title: resolved })
     },
-    [getToken, updateNoteMutation],
+    [getToken, updateNoteMutation]
   )
 
   const inheritedProjectId = useMemo(() => {
@@ -550,27 +646,59 @@ function WorkspaceShellBody({
     if (!isAuthenticated) {
       toastConvexError(
         "Couldn't create note",
-        new Error("Not signed in to Convex"),
+        new Error("Not signed in to Convex")
       )
       return
     }
-    const session = createDraftSession(inheritedProjectId)
+    setHome(false)
+    const session = createDraftSession(home ? undefined : inheritedProjectId)
     setDraftNotes((prev) => ({ ...prev, [session.draftId]: session }))
     setFocusedId(session.draftId)
-  }, [inheritedProjectId, isAuthenticated])
+  }, [home, inheritedProjectId, isAuthenticated])
 
   const moveInSidebar = useCallback(
     async (patch: SidebarMovePatch) => {
       if (!isAuthenticated) {
         throw new Error("Not signed in to Convex")
       }
+      if (workspaceId && !patch.projectId && patch.siblingOrders.length) {
+        const id = (
+          patch.item.kind === "note" ? patch.item.noteId : patch.item.chatId
+        ) as Id<"notes" | "chats">
+        const peers = patch.siblingOrders.map((s) =>
+          s.kind === "note"
+            ? s.noteId
+            : s.kind === "chat"
+              ? s.chatId
+              : s.projectId
+        )
+        const after = peers[peers.indexOf(id) - 1] as
+          SearchHit["id"] | undefined
+        if (patch.fromFolder) {
+          await moveInSidebarMutation({
+            workspaceId,
+            projectId: null,
+            siblingOrders: [],
+            item:
+              patch.item.kind === "note"
+                ? { kind: "note", noteId: patch.item.noteId as Id<"notes"> }
+                : { kind: "chat", chatId: patch.item.chatId as Id<"chats"> },
+          })
+        }
+        await reorder({ workspaceId, id, after: after ?? null })
+        return
+      }
       await moveInSidebarMutation({
+        workspaceId,
         item:
           patch.item.kind === "note"
             ? { kind: "note", noteId: patch.item.noteId as Id<"notes"> }
             : { kind: "chat", chatId: patch.item.chatId as Id<"chats"> },
         projectId: patch.projectId as Id<"projects"> | null,
-        siblingOrders: patch.siblingOrders.map((sibling) => {
+        siblingOrders: (workspaceId && !patch.projectId
+          ? []
+          : patch.siblingOrders
+        ).map((sibling) => {
           if (sibling.kind === "note") {
             return {
               kind: "note" as const,
@@ -593,7 +721,7 @@ function WorkspaceShellBody({
         }),
       })
     },
-    [isAuthenticated, moveInSidebarMutation],
+    [isAuthenticated, moveInSidebarMutation, workspaceId, reorder]
   )
 
   const commitDraftChatPromotion = useCallback(
@@ -611,8 +739,8 @@ function WorkspaceShellBody({
       })
       setOpenTabs((tabs) =>
         tabs.map((tab) =>
-          tab.itemId === draftId ? createOpenTab(chatId) : tab,
-        ),
+          tab.itemId === draftId ? createOpenTab(chatId) : tab
+        )
       )
       if (focusedId === draftId) {
         setExpandedChatId((current) => (current === draftId ? chatId : current))
@@ -624,7 +752,7 @@ function WorkspaceShellBody({
       remember(chatId)
       setPendingChatFocusId(chatId)
     },
-    [focusedId, panelChatId, remember],
+    [focusedId, panelChatId, remember]
   )
 
   const ensureChatId = useCallback(
@@ -654,6 +782,7 @@ function WorkspaceShellBody({
         }
 
         const chatId = await createChatMutation({
+          workspaceId,
           title: DEFAULT_NEW_CHAT_TITLE,
           noteId: session.noteId,
           ...(projectId !== undefined ? { projectId } : {}),
@@ -677,7 +806,7 @@ function WorkspaceShellBody({
       draftChatPromoteRef.current.set(id, promise)
       return promise
     },
-    [createChatMutation, notesById],
+    [workspaceId, createChatMutation, notesById]
   )
 
   const createChat = useCallback(
@@ -685,7 +814,7 @@ function WorkspaceShellBody({
       if (!isAuthenticated) {
         toastConvexError(
           "Couldn't create chat",
-          new Error("Not signed in to Convex"),
+          new Error("Not signed in to Convex")
         )
         return
       }
@@ -695,7 +824,7 @@ function WorkspaceShellBody({
           projectId = notesById[options.noteId].projectId
       }
       if (projectId === undefined && !options?.noteId) {
-        projectId = inheritedProjectId
+        projectId = home ? undefined : inheritedProjectId
       }
       const session = createDraftChatSession({
         noteId: options?.noteId,
@@ -712,7 +841,7 @@ function WorkspaceShellBody({
       }
       return session.draftId
     },
-    [clearExpandState, inheritedProjectId, isAuthenticated, notesById],
+    [home, clearExpandState, inheritedProjectId, isAuthenticated, notesById]
   )
 
   explainRef.current = (noteId, text) => {
@@ -768,7 +897,11 @@ function WorkspaceShellBody({
       }
       setIsCreatingProject(true)
       try {
-        const projectId = await createProjectMutation({ name: trimmed })
+        const projectId = await createProjectMutation({
+          workspaceId,
+          name: trimmed,
+        })
+        setHome(false)
         setPendingProjectFocusId(projectId)
         setFocusedId(projectId)
       } catch (error) {
@@ -778,7 +911,7 @@ function WorkspaceShellBody({
         setIsCreatingProject(false)
       }
     },
-    [createProjectMutation, isAuthenticated, isCreatingProject],
+    [workspaceId, createProjectMutation, isAuthenticated, isCreatingProject]
   )
 
   const createNoteInProject = useCallback(
@@ -788,7 +921,7 @@ function WorkspaceShellBody({
       setDraftNotes((prev) => ({ ...prev, [session.draftId]: session }))
       setFocusedId(session.draftId)
     },
-    [isAuthenticated],
+    [isAuthenticated]
   )
 
   const onDraftFieldsChange = useCallback(
@@ -797,7 +930,7 @@ function WorkspaceShellBody({
       fields: Pick<
         DraftNoteSession,
         "title" | "body" | "userEditedTitle" | "aiTitleAttempted"
-      >,
+      >
     ) => {
       setDraftNotes((prev) => {
         const existing = prev[draftId]
@@ -811,14 +944,14 @@ function WorkspaceShellBody({
         }
       })
     },
-    [],
+    []
   )
 
   const createChatInProject = useCallback(
     (projectId: Id<"projects">) => {
       createChat({ projectId })
     },
-    [createChat],
+    [createChat]
   )
 
   const createNoteChat = useCallback(() => {
@@ -832,7 +965,7 @@ function WorkspaceShellBody({
       if (!isAuthenticated) {
         toastConvexError(
           "Couldn't delete note",
-          new Error("Not signed in to Convex"),
+          new Error("Not signed in to Convex")
         )
         return
       }
@@ -869,7 +1002,7 @@ function WorkspaceShellBody({
       openTabs,
       pendingNoteFocusId,
       removeNoteMutation,
-    ],
+    ]
   )
 
   const deleteChat = useCallback(
@@ -878,7 +1011,7 @@ function WorkspaceShellBody({
       if (!isAuthenticated) {
         toastConvexError(
           "Couldn't delete chat",
-          new Error("Not signed in to Convex"),
+          new Error("Not signed in to Convex")
         )
         return
       }
@@ -922,7 +1055,7 @@ function WorkspaceShellBody({
       clearExpandState,
       pendingChatFocusId,
       removeChatMutation,
-    ],
+    ]
   )
 
   const selectNote = useCallback(
@@ -930,7 +1063,7 @@ function WorkspaceShellBody({
       remember(noteId)
       setFocusedId(noteId)
     },
-    [remember],
+    [remember]
   )
 
   useEffect(() => {
@@ -944,12 +1077,16 @@ function WorkspaceShellBody({
 
   const selectProject = useCallback(
     (projectId: Id<"projects">) => {
+      if (workspaceId)
+        void add({ workspaceId, id: projectId }).catch((e) =>
+          toastConvexError("Couldn't add folder", e)
+        )
       clearExpandState()
       setFocusedId(projectId)
       setPanelChatId(null)
       setChatOpen(false)
     },
-    [clearExpandState],
+    [clearExpandState, workspaceId, add]
   )
 
   const selectChat = useCallback(
@@ -970,7 +1107,7 @@ function WorkspaceShellBody({
       setPanelChatId(null)
       setChatOpen(false)
     },
-    [chatsById, clearExpandState, noteTitleById, remember],
+    [chatsById, clearExpandState, noteTitleById, remember]
   )
 
   const selectChatInPanel = useCallback(
@@ -982,7 +1119,7 @@ function WorkspaceShellBody({
       setPanelChatId(chatId)
       setChatOpen(true)
     },
-    [remember, chatsData.include],
+    [remember, chatsData.include]
   )
 
   const startingChat = useRef<string | null>(null)
@@ -1013,7 +1150,7 @@ function WorkspaceShellBody({
   const selectTab = useCallback(
     (itemId: string) => {
       if (isDraftChatId(itemId)) {
-        if(itemId===expandedChatId)return
+        if (itemId === expandedChatId) return
         clearExpandState()
         setFocusedId(itemId)
         setPanelChatId(null)
@@ -1042,7 +1179,7 @@ function WorkspaceShellBody({
       selectNote,
       selectChat,
       selectProject,
-    ],
+    ]
   )
 
   const closeTab = useCallback(
@@ -1083,7 +1220,7 @@ function WorkspaceShellBody({
               ?.getSnapshot()
             await finalizeNoteTitleIfNeeded(
               noteId,
-              liveSnap ?? { ...snap, promotedNoteId: noteId },
+              liveSnap ?? { ...snap, promotedNoteId: noteId }
             )
           } catch (error) {
             toastConvexError("Couldn't save note", error)
@@ -1140,7 +1277,7 @@ function WorkspaceShellBody({
       draftChats,
       panelChatId,
       promoteDraft,
-    ],
+    ]
   )
 
   useEffect(() => {
@@ -1211,7 +1348,7 @@ function WorkspaceShellBody({
   ])
 
   const panelAvailable = Boolean(
-    isAuthenticated && (focusedNoteId || focusedChatId || focusedProjectId),
+    isAuthenticated && (focusedNoteId || focusedChatId || focusedProjectId)
   )
   const panelOpen = panelAvailable && panelMode !== null
   useEffect(() => {
@@ -1289,11 +1426,12 @@ function WorkspaceShellBody({
         /* Optional storage. */
       }
     }
-    void setPinned({ id, pinned }).catch((error) =>
-      toastConvexError("Couldn't update pin", error),
+    void setPinned({ id, pinned, workspaceId }).catch((error) =>
+      toastConvexError("Couldn't update pin", error)
     )
   }
   function openItem(hit: SearchHit) {
+    setHome(false)
     if (hit.kind === "note") notesData.include(hit.id as Id<"notes">)
     if (hit.kind === "chat") chatsData.include(hit.id as Id<"chats">)
     setTarget(hit)
@@ -1318,8 +1456,48 @@ function WorkspaceShellBody({
   )
   const historyControls = useWorkspaceHistory(focusedId, openTabs, (id) => {
     setDrawerOpen(false)
+    setHome(false)
     selectTab(id)
   })
+  const storageAccount =
+    workspaceSession && !workspaceSession.space.isDefault
+      ? account + ":" + workspaceId
+      : account
+  async function beforeSwitch() {
+    await Promise.all(
+      [...tabControllersRef.current.values()].map((c) => c.flush())
+    )
+  }
+  async function beforeDelete() {
+    await beforeSwitch()
+    if (
+      Object.keys(draftNotes).length ||
+      Object.keys(draftChats).length ||
+      composerDraft.text ||
+      composerDraft.files.length ||
+      document.querySelector(
+        "[data-workspace-active] [data-unsent], [data-workspace-active] [data-save-error]"
+      )
+    ) {
+      toastConvexError(
+        "Save or close your drafts before deleting this workspace",
+        new Error("Unsaved work")
+      )
+      return false
+    }
+    return true
+  }
+  const actions = {
+    pins,
+    toggle,
+    remove: workspaceId
+      ? (id: SearchHit["id"]) => {
+          void removeItem({ workspaceId, id }).catch((e) =>
+            toastConvexError("Couldn't remove item", e)
+          )
+        }
+      : undefined,
+  }
   const sidebar = (
     <aside className="h-full min-h-0">
       <AppSidebar
@@ -1329,9 +1507,19 @@ function WorkspaceShellBody({
         }}
         searchTrigger={searchTrigger}
         onToggleSidebar={toggleSidebar}
-        key={account}
-        account={account ?? ""}
-        actions={{ pins, toggle }}
+        beforeSwitch={beforeSwitch}
+        beforeDelete={beforeDelete}
+        onHome={
+          workspaceId
+            ? () => {
+                setDrawerOpen(false)
+                setHome(true)
+              }
+            : undefined
+        }
+        key={storageAccount}
+        account={storageAccount ?? ""}
+        actions={actions}
         recent={recent}
         onOpenItem={(item) => {
           setDrawerOpen(false)
@@ -1344,31 +1532,35 @@ function WorkspaceShellBody({
         focusedNoteId={focusedNoteId}
         onSelectNote={(item) => {
           setDrawerOpen(false)
-          selectNote(item)
+          openItem({ kind: "note", id: item, title: "" })
         }}
         onCreateNote={() => {
           setDrawerOpen(false)
+          setHome(false)
           createNote()
         }}
         createNotePending={false}
         focusedChatId={activeChatId}
         onSelectChat={(item) => {
           setDrawerOpen(false)
-          selectChat(item)
+          openItem({ kind: "chat", id: item, title: "" })
         }}
         onCreateChat={() => {
           setDrawerOpen(false)
+          setHome(false)
           createChat()
         }}
         createChatPending={false}
         historyControls={historyControls}
         projects={projects}
-        archivedProjects={archivedProjects}
+        archivedProjects={
+          workspaceSession?.space.isDefault ? archivedProjects : []
+        }
         projectsLoading={projectsLoading}
         focusedProjectId={focusedProjectId}
         onSelectProject={(item) => {
           setDrawerOpen(false)
-          selectProject(item)
+          openItem({ kind: "folder", id: item, title: "" })
         }}
         onCreateProject={createProject}
         createProjectPending={isCreatingProject}
@@ -1378,6 +1570,7 @@ function WorkspaceShellBody({
   )
   const workspace = (
     <div
+      data-workspace-active={workspaceSession?.active ? "" : undefined}
       data-width={preferences.width}
       data-size={preferences.size}
       className="shell-unified-window flex h-dvh w-full min-w-0 flex-col"
@@ -1408,7 +1601,7 @@ function WorkspaceShellBody({
           setTheme(
             document.documentElement.classList.contains("dark")
               ? "light"
-              : "dark",
+              : "dark"
           )
         }
         noteActions={
@@ -1423,6 +1616,7 @@ function WorkspaceShellBody({
         onCreateNamedNote={async (title) => {
           try {
             const id = await createNoteMutation({
+              workspaceId,
               title,
               body: "",
               projectId: inheritedProjectId,
@@ -1440,11 +1634,15 @@ function WorkspaceShellBody({
           }
         }}
         onAskQuery={(text) => {
+          setHome(false)
           const id = createChat()
           if (id) setSearchQuestion({ id, text })
         }}
         onNewNote={createNote}
-        onNewChat={() => createChat()}
+        onNewChat={() => {
+          setHome(false)
+          createChat()
+        }}
         onNewFolder={() => {
           setSidebarOpen(true)
           setIsDraftingFolder(true)
@@ -1478,87 +1676,108 @@ function WorkspaceShellBody({
           className="relative flex min-h-0 min-w-0 @container/workspace"
         >
           <section className="shell-pane-inset flex min-h-0 min-w-0 flex-1 flex-col">
-            <MainArea
-              preview={preview}
-              onBackToCurrent={() => setSnapshot(null)}
-              onLiveBody={panelMode === "properties" ? reportBody : undefined}
-              historyControls={historyControls}
-              collapsedSearch={
-                sidebarOpen || (mobile && drawerOpen) ? null : searchTrigger
-              }
-              onToggleSidebar={toggleSidebar}
-              openTabs={openTabs}
-              focusedId={focusedId}
-              isAuthenticated={isAuthenticated}
-              focusedNoteId={focusedNoteId}
-              focusedChatId={focusedChatId}
-              focusedProjectId={focusedProjectId}
-              focusedProject={focusedProject}
-              noteTitleById={displayNoteTitleById}
-              focusedDraftId={focusedDraftId}
-              draftProjectId={
-                focusedDraftId
-                  ? draftNotes[focusedDraftId]?.projectId
-                  : undefined
-              }
-              onOpenMention={openMention}
-              registerTabController={registerTabController}
-              onPromoteDraft={({ draftId, title, body }) =>
-                promoteDraft(draftId, title, body)
-              }
-              onDraftFieldsChange={onDraftFieldsChange}
-              takeDraft={takeDraft}
-              noteTitleMetaRef={noteTitleMetaRef}
-              chatTitleById={chatTitleById}
-              projectNameById={projectNameById}
-              activeProjects={projects}
-              chatsById={chatsById}
-              onSelectTab={selectTab}
-              onCloseTab={closeTab}
-              onCreateNote={createNote}
-              createNotePending={false}
-              onAskSelection={(text) => {
-                if (!focusedNoteId || !isAuthenticated) return
-                const chatId =
-                  effectivePanelChatId ?? createChat({ noteId: focusedNoteId })
-                if (!chatId) return
-                setChatOpen(true)
-                setPassage({ noteId: focusedNoteId, chatId, text })
-              }}
-              panelOpen={panelOpen}
-              onTogglePanel={togglePanel}
-              panelDisabled={!panelAvailable}
-              showBackToNote={Boolean(
-                returnNoteId && expandedChatId && focusedId === expandedChatId,
-              )}
-              onBackToNote={collapseExpandedChat}
-              onOpenItem={openItem}
-              onCreateNoteInProject={createNoteInProject}
-              onCreateChatInProject={createChatInProject}
-              expandedNote={
-                expanded && returnNoteId
-                  ? {
-                      source: {
-                        id: returnNoteId,
-                        title: displayNoteTitleById[returnNoteId] || "Untitled",
-                      },
-                      draft: composerDraft,
-                      passage: passage?.chatId === focusedId ? passage : null,
-                      remove: (sent) =>
-                        setPassage((current) =>
-                          current === sent ? null : current,
-                        ),
-                    }
-                  : undefined
-              }
-              initialQuestion={searchQuestion?.text}
-              focusedDraftChatId={focusedDraftChatId}
-              ensureChatId={ensureChatId}
-              onCommitDraftChat={commitDraftChatPromotion}
-              createChatPending={false}
-            />
+            {home && workspaceSession && (
+              <WorkspaceHome
+                space={workspaceSession.space}
+                actions={actions}
+                open={openItem}
+                close={() => setHome(false)}
+                newNote={() => {
+                  setHome(false)
+                  createNote()
+                }}
+                newChat={() => {
+                  setHome(false)
+                  createChat()
+                }}
+                toggleSidebar={toggleSidebar}
+              />
+            )}
+            <Activity mode={home ? "hidden" : "visible"}>
+              <MainArea
+                preview={preview}
+                onBackToCurrent={() => setSnapshot(null)}
+                onLiveBody={panelMode === "properties" ? reportBody : undefined}
+                historyControls={historyControls}
+                collapsedSearch={
+                  sidebarOpen || (mobile && drawerOpen) ? null : searchTrigger
+                }
+                onToggleSidebar={toggleSidebar}
+                openTabs={openTabs}
+                focusedId={focusedId}
+                isAuthenticated={isAuthenticated}
+                focusedNoteId={focusedNoteId}
+                focusedChatId={focusedChatId}
+                focusedProjectId={focusedProjectId}
+                focusedProject={focusedProject}
+                noteTitleById={displayNoteTitleById}
+                focusedDraftId={focusedDraftId}
+                draftProjectId={
+                  focusedDraftId
+                    ? draftNotes[focusedDraftId]?.projectId
+                    : undefined
+                }
+                onOpenMention={openMention}
+                registerTabController={registerTabController}
+                onPromoteDraft={({ draftId, title, body }) =>
+                  promoteDraft(draftId, title, body)
+                }
+                onDraftFieldsChange={onDraftFieldsChange}
+                takeDraft={takeDraft}
+                noteTitleMetaRef={noteTitleMetaRef}
+                chatTitleById={chatTitleById}
+                projectNameById={projectNameById}
+                activeProjects={projects}
+                chatsById={chatsById}
+                onSelectTab={selectTab}
+                onCloseTab={closeTab}
+                onCreateNote={createNote}
+                createNotePending={false}
+                onAskSelection={(text) => {
+                  if (!focusedNoteId || !isAuthenticated) return
+                  const chatId =
+                    effectivePanelChatId ??
+                    createChat({ noteId: focusedNoteId })
+                  if (!chatId) return
+                  setChatOpen(true)
+                  setPassage({ noteId: focusedNoteId, chatId, text })
+                }}
+                panelOpen={panelOpen}
+                onTogglePanel={togglePanel}
+                panelDisabled={!panelAvailable}
+                showBackToNote={Boolean(
+                  returnNoteId && expandedChatId && focusedId === expandedChatId
+                )}
+                onBackToNote={collapseExpandedChat}
+                onOpenItem={openItem}
+                onCreateNoteInProject={createNoteInProject}
+                onCreateChatInProject={createChatInProject}
+                expandedNote={
+                  expanded && returnNoteId
+                    ? {
+                        source: {
+                          id: returnNoteId,
+                          title:
+                            displayNoteTitleById[returnNoteId] || "Untitled",
+                        },
+                        draft: composerDraft,
+                        passage: passage?.chatId === focusedId ? passage : null,
+                        remove: (sent) =>
+                          setPassage((current) =>
+                            current === sent ? null : current
+                          ),
+                      }
+                    : undefined
+                }
+                initialQuestion={searchQuestion?.text}
+                focusedDraftChatId={focusedDraftChatId}
+                ensureChatId={ensureChatId}
+                onCommitDraftChat={commitDraftChatPromotion}
+                createChatPending={false}
+              />
+            </Activity>
           </section>
-          {panelOpen && (
+          {panelOpen && !home && (
             <WorkspaceInspector
               key={focusedId}
               previewing={!!preview}

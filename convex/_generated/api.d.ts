@@ -28,6 +28,7 @@ import type * as lib_project_assign from "../lib/project_assign.js";
 import type * as lib_search_revision from "../lib/search_revision.js";
 import type * as lib_sidebar_order from "../lib/sidebar_order.js";
 import type * as lib_sync_note_project_chats from "../lib/sync_note_project_chats.js";
+import type * as lib_workspace from "../lib/workspace.js";
 import type * as messages from "../messages.js";
 import type * as noteEditProposals from "../noteEditProposals.js";
 import type * as noteLinks from "../noteLinks.js";
@@ -37,6 +38,8 @@ import type * as projects from "../projects.js";
 import type * as search from "../search.js";
 import type * as sidebar from "../sidebar.js";
 import type * as users from "../users.js";
+import type * as workspaceItems from "../workspaceItems.js";
+import type * as workspaces from "../workspaces.js";
 
 import type {
   ApiFromModules,
@@ -65,6 +68,7 @@ declare const fullApi: ApiFromModules<{
   "lib/search_revision": typeof lib_search_revision;
   "lib/sidebar_order": typeof lib_sidebar_order;
   "lib/sync_note_project_chats": typeof lib_sync_note_project_chats;
+  "lib/workspace": typeof lib_workspace;
   messages: typeof messages;
   noteEditProposals: typeof noteEditProposals;
   noteLinks: typeof noteLinks;
@@ -74,6 +78,8 @@ declare const fullApi: ApiFromModules<{
   search: typeof search;
   sidebar: typeof sidebar;
   users: typeof users;
+  workspaceItems: typeof workspaceItems;
+  workspaces: typeof workspaces;
 }>;
 
 /**

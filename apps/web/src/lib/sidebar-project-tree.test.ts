@@ -382,11 +382,18 @@ describe("commitTreeMove", () => {
         { kind: "note", noteId: "a", sidebarOrder: 2 },
       ],
     })
-    assert.deepEqual(committed?.rows, [
+    assert.deepEqual(committed.rows, [
       { key: projectKey("p1"), depth: 0 },
       { key: projectKey("p2"), depth: 0 },
       { key: noteKey("a"), depth: 0 },
       { key: anchoredChatKey("a", "c"), depth: 0 },
     ])
   })
+})
+
+it("keeps an independently opened note chat reachable before its note loads",()=>{
+ const input={projects:[],looseChats:[{_id:"chat",noteId:"note",updatedAt:3}],chatsByProject:{},notesByProject:{},counts:{}}
+ const chat={key:anchoredChatKey("note","chat"),depth:0}
+ assert.deepEqual(buildFileTree({...input,looseNotes:[]}),[chat])
+ assert.deepEqual(buildFileTree({...input,looseNotes:[{_id:"note",updatedAt:1}]}),[{key:noteKey("note"),depth:0},chat])
 })

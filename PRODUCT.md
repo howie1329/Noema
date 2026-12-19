@@ -4,7 +4,7 @@
 
 ## Platform
 
-Web first. Native desktop and mobile follow once the web experience is dependable.
+Web first. Personal workspaces share one account library. Opening an item adds it to the active view. Folders are optional. Native desktop and mobile follow once the web experience is dependable.
 
 ## Users
 

@@ -16,6 +16,7 @@ import {
 } from "./shell-dropdown-menu"
 
 export type PinActions = {
+  remove?: (id: SearchHit["id"]) => void
   pins: SearchHit[]
   toggle: (id: SearchHit["id"]) => void
 }
@@ -55,6 +56,11 @@ export function ItemMenu({
           {pinned ? "Unpin" : "Pin"}
         </ShellDropdownMenuItem>
         {children}
+        {actions.remove && (
+          <ShellDropdownMenuItem onClick={() => actions.remove?.(id)}>
+            Remove from workspace
+          </ShellDropdownMenuItem>
+        )}
       </ShellDropdownMenuContent>
     </DropdownMenu>
   )
