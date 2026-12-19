@@ -29,6 +29,7 @@ import type * as lib_search_revision from "../lib/search_revision.js";
 import type * as lib_sidebar_order from "../lib/sidebar_order.js";
 import type * as lib_sync_note_project_chats from "../lib/sync_note_project_chats.js";
 import type * as lib_workspace from "../lib/workspace.js";
+import type * as memory from "../memory.js";
 import type * as messages from "../messages.js";
 import type * as noteEditProposals from "../noteEditProposals.js";
 import type * as noteLinks from "../noteLinks.js";
@@ -69,6 +70,7 @@ declare const fullApi: ApiFromModules<{
   "lib/sidebar_order": typeof lib_sidebar_order;
   "lib/sync_note_project_chats": typeof lib_sync_note_project_chats;
   "lib/workspace": typeof lib_workspace;
+  memory: typeof memory;
   messages: typeof messages;
   noteEditProposals: typeof noteEditProposals;
   noteLinks: typeof noteLinks;

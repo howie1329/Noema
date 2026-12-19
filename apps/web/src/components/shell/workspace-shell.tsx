@@ -1,3 +1,4 @@
+import { MemoryContext } from "./memory"
 import { WorkspaceSessions, useSession } from "./workspace-switcher"
 import { WorkspaceHome } from "./workspace-home"
 import type { ComposerDraft } from "../chat/chat-composer"
@@ -146,6 +147,7 @@ function WorkspaceShellBody({
 }: WorkspaceShellBodyProps) {
   const workspaceSession = useSession()
   const workspaceId = workspaceSession?.space._id
+  const [dirtyMemory] = useState(() => new Set<string>())
   const [home, setHome] = useState(false)
   const add = useMutation(api.workspaceItems.add)
   const removeItem = useMutation(api.workspaceItems.remove)
@@ -1156,7 +1158,7 @@ function WorkspaceShellBody({
 
   const selectTab = useCallback(
     (itemId: string) => {
-      if (isDraftChatId(itemId)) {
+      if (itemId.startsWith("memory:") || isDraftChatId(itemId)) {
         if (itemId === expandedChatId) return
         clearExpandState()
         setFocusedId(itemId)
@@ -1195,6 +1197,10 @@ function WorkspaceShellBody({
         clearExpandState()
       }
 
+      if (dirtyMemory.has(itemId)) {
+        setFocusedId(itemId)
+        return
+      }
       let tabCloseId = itemId
       const controller = tabControllersRef.current.get(itemId)
 
@@ -1281,7 +1287,7 @@ function WorkspaceShellBody({
       noteTitleById,
       notes,
       commitDraftChatPromotion,
-      draftChats,
+      dirtyMemory,
       panelChatId,
       promoteDraft,
     ]
@@ -1478,6 +1484,7 @@ function WorkspaceShellBody({
   async function beforeDelete() {
     await beforeSwitch()
     if (
+      dirtyMemory.size ||
       Object.keys(draftNotes).length ||
       Object.keys(draftChats).length ||
       composerDraft.text ||
@@ -1710,6 +1717,7 @@ function WorkspaceShellBody({
                   sidebarOpen || (mobile && drawerOpen) ? null : searchTrigger
                 }
                 onToggleSidebar={toggleSidebar}
+                dirtyMemory={dirtyMemory}
                 openTabs={openTabs}
                 focusedId={focusedId}
                 isAuthenticated={isAuthenticated}
@@ -1874,16 +1882,24 @@ function WorkspaceShellBody({
   )
   return (
     <PreferencesContext.Provider value={preferences}>
-      {workspace}
-      {userId && (
-        <SettingsPage
-          open={settingsOpen}
-          account={userId}
-          update={update}
-          saveFailed={saveFailed}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
+      <MemoryContext.Provider
+        value={(projectId) => {
+          setDrawerOpen(false)
+          setHome(false)
+          selectTab("memory:" + (projectId ?? ""))
+        }}
+      >
+        {workspace}
+        {userId && (
+          <SettingsPage
+            open={settingsOpen}
+            account={userId}
+            update={update}
+            saveFailed={saveFailed}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
+      </MemoryContext.Provider>
     </PreferencesContext.Provider>
   )
 }

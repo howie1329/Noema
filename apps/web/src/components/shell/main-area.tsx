@@ -1,3 +1,4 @@
+import { MemoryPage, memoryTitle } from "./memory"
 import { VersionPreview } from "./note-version-history"
 import {
   FileText,
@@ -34,6 +35,7 @@ type MainAreaProps = {
   historyControls: React.ReactNode
   collapsedSearch: React.ReactNode
   onToggleSidebar: () => void
+  dirtyMemory: Set<string>
   openTabs: OpenTab[]
   focusedId: string | null
   isAuthenticated: boolean
@@ -98,6 +100,7 @@ function tabTitle(
   chatTitleById: Record<string, string>,
   projectNameById: Record<string, string>,
 ): string {
+  if (itemId.startsWith("memory:")) return memoryTitle(itemId, projectNameById)
   if (itemId in projectNameById) return projectNameById[itemId] ?? "Folder"
   if (itemId in noteTitleById) return noteTitleById[itemId] ?? "Untitled"
   if (isDraftChatId(itemId)) return draftChatTabTitle()
@@ -112,6 +115,7 @@ export function MainArea({
   historyControls,
   collapsedSearch,
   onToggleSidebar,
+  dirtyMemory,
   openTabs,
   focusedId,
   isAuthenticated,
@@ -286,7 +290,26 @@ export function MainArea({
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col bg-editor">
-        {focusedDraftId ? (
+        {openTabs.map(
+          ({ itemId }) =>
+            itemId.startsWith("memory:") && (
+              <div
+                key={itemId}
+                className={
+                  itemId === focusedId
+                    ? "flex min-h-0 flex-1 flex-col"
+                    : "hidden"
+                }
+              >
+                <MemoryPage
+                  id={itemId}
+                  title={memoryTitle(itemId, projectNameById)}
+                  dirty={dirtyMemory}
+                />
+              </div>
+            ),
+        )}
+        {focusedId?.startsWith("memory:") ? null : focusedDraftId ? (
           <DraftNoteEditor
             key={focusedDraftId}
             draftId={focusedDraftId}

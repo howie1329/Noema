@@ -27,6 +27,23 @@ const messageStatus = v.union(
 )
 
 export default defineSchema({
+  memoryDocuments: defineTable({
+    userId: v.id("users"),
+    projectId: v.optional(v.id("projects")),
+    body: v.string(),
+    revision: v.number(),
+    updatedAt: v.number(),
+  }).index("by_scope", ["userId", "projectId"]),
+  memoryChanges: defineTable({
+    documentId: v.id("memoryDocuments"),
+    revision: v.number(),
+    start: v.number(),
+    removed: v.array(v.string()),
+    added: v.array(v.string()),
+    chatId: v.optional(v.id("chats")),
+    undone: v.optional(v.boolean()),
+    undoOf: v.optional(v.id("memoryChanges")),
+  }).index("by_revision", ["documentId", "revision"]),
   searchRevisions: defineTable({
     userId: v.id("users"),
     revision: v.number(),
@@ -42,6 +59,7 @@ export default defineSchema({
     email: v.optional(v.string()),
     name: v.optional(v.string()),
     imageUrl: v.optional(v.string()),
+    useMemory: v.optional(v.boolean()),
   })
     .index("by_tokenIdentifier", ["tokenIdentifier"])
     .index("by_clerkId", ["clerkId"]),

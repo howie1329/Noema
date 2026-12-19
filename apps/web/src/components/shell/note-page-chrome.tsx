@@ -78,7 +78,7 @@ export function NotePage({
   editor: Editor
   children: ReactNode
   wordCount: number
-  status: NoteSaveStatus
+  status: NoteSaveStatus | "conflict"
   onRetry: () => void
   draft?: boolean
   className?: string
@@ -103,14 +103,20 @@ export function NotePage({
         <span aria-hidden>·</span>
         {status === "error" ? (
           <span data-save-error="" role="alert" className="text-destructive">
-            Couldn&apos;t save this note.{" "}
+            Couldn&apos;t save changes.{" "}
             <button type="button" className="underline" onClick={onRetry}>
               Retry
             </button>
           </span>
         ) : (
           <span role="status">
-            {status === "saving" ? "Saving…" : draft ? "Draft" : "Saved"}
+            {status === "conflict"
+              ? "Unsaved draft"
+              : status === "saving"
+                ? "Saving…"
+                : draft
+                  ? "Draft"
+                  : "Saved"}
           </span>
         )}
       </footer>

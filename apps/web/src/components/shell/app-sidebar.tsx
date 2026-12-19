@@ -1,5 +1,7 @@
+import { MemoryContext } from "./memory"
 import { WorkspaceDots, WorkspaceName, useSession } from "./workspace-switcher"
 import {
+  Brain,
   ChevronRight,
   FileText,
   Folder,
@@ -227,6 +229,7 @@ export function AppSidebar({
   createProjectPending,
   onMove,
 }: AppSidebarProps) {
+  const openMemory = useContext(MemoryContext)
   const session = useSession()
   const { signOut, user } = useClerk()
   const [showAll, setShowAll] = useState(false)
@@ -432,6 +435,12 @@ export function AppSidebar({
               <div className="px-2 py-1 text-xs text-muted-foreground">
                 <div className="mb-2 truncate text-foreground">{name}</div>
               </div>
+              <ShellDropdownMenuItem
+                disabled={!account}
+                onClick={() => openMemory(null)}
+              >
+                <Brain /> Personal Memory
+              </ShellDropdownMenuItem>
               <ShellDropdownMenuItem onClick={onSettings} disabled={!account}>
                 <Settings /> Settings{" "}
                 <span className="ml-auto text-muted-foreground">⌘ ,</span>

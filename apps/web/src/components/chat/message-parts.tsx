@@ -1,3 +1,5 @@
+import { MemoryReceipt } from "../shell/memory"
+import type { Id } from "@convex/_generated/dataModel"
 import type { UIMessage } from "ai"
 import { FileText, Wrench } from "lucide-react"
 import { Fragment, useEffect, useRef, useState } from "react"
@@ -364,7 +366,9 @@ function partitionToolTaskBlocks(parts: UIMessage["parts"]): PartBlock[] {
 
     if (
       isRecord(part) &&
-      (part.type === "tool-proposeNoteEdit" || part.type === "tool-editNote")
+      (part.type === "tool-memory" ||
+        part.type === "tool-proposeNoteEdit" ||
+        part.type === "tool-editNote")
     ) {
       blocks.push({ kind: "single", index, part })
       index += 1
@@ -386,6 +390,7 @@ function partitionToolTaskBlocks(parts: UIMessage["parts"]): PartBlock[] {
         if (
           !isRecord(candidate) ||
           typeof candidate.type !== "string" ||
+          candidate.type === "tool-memory" ||
           !candidate.type.startsWith("tool-")
         ) {
           break
@@ -469,6 +474,24 @@ function renderSinglePart(
   chatBusy: boolean,
   onExplain?: (text: string) => void,
 ) {
+  if (part.type === "tool-memory") {
+    if (part.state !== "output-available" || !isRecord(part.output)) return null
+    const { changeId, projectId, action } = part.output
+    if (
+      typeof changeId !== "string" ||
+      (projectId !== null && typeof projectId !== "string") ||
+      typeof action !== "string"
+    )
+      return null
+    return (
+      <MemoryReceipt
+        key={changeId}
+        changeId={changeId as Id<"memoryChanges">}
+        projectId={projectId as Id<"projects"> | null}
+        action={action}
+      />
+    )
+  }
   const edit = renderEditPart(part, index, surface)
   if (edit) return edit
 

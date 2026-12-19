@@ -74,6 +74,12 @@ The workspace at `/home` is a continuous surface. Separate the left navigation, 
 - Confirm applied inline edits with an Undo action. Preserve newer writing and report conflicts if the note changed.
 - Anchor live word count and save status below the scrolling document. Give failed saves a retry action. Keep status and properties out of Markdown.
 
+## Memory
+
+Open Personal Memory from the account menu or Folder memory from the folder header and its options menu. Each opens a document tab with a fixed title and editable Markdown. Reuse note typography, autosave and focus behavior. Preserve drafts on conflicts and show the saved text for comparison.
+
+Personal Memory applies across workspaces. Its Use memory switch defaults on and controls automatic context for both scopes in chat and inline Ask. Manual edits and explicit commands remain available. Folder memory applies only inside that active folder. Confirm chat changes with compact View and Undo actions. Undo history expires after 30 days.
+
 ## Chat
 
 [Full chat](apps/web/src/components/chat/full-chat.css) uses a centered 760px column with 24px message gaps. Put assistant replies on the canvas. Right-align user messages in recessed bubbles with 12px corners and up to 70% width on desktop. The inspector uses 16px message gaps and 16px side padding.

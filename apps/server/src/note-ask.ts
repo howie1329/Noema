@@ -1,3 +1,4 @@
+import { loadMemory } from "./memory.js"
 import { generateText, isStepCount } from "ai"
 
 import {
@@ -90,6 +91,7 @@ export async function handleNoteAskPost(args: {
     const options = prepareNoteRequest({
       client,
       note,
+      memory: await loadMemory(client, note._id),
       proposalId,
       model,
       request: requestText,

@@ -1,9 +1,11 @@
+import { MemoryContext } from "./memory"
 import { api } from "@convex/_generated/api"
 import type { Doc, Id } from "@convex/_generated/dataModel"
 import { useMutation, usePaginatedQuery } from "convex/react"
 import {
   Archive,
   ChevronDown,
+  Brain,
   ChevronRight,
   Ellipsis,
   FileText,
@@ -14,7 +16,7 @@ import {
   Plus,
   Sparkles,
 } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useContext, useCallback, useEffect, useRef, useState } from "react"
 
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -65,6 +67,7 @@ export function ProjectHome({
   createChatPending,
   className,
 }: ProjectHomeProps) {
+  const openMemory = useContext(MemoryContext)
   const updateProject = useMutation(api.projects.update)
   const assignNote = useMutation(api.notes.update)
   const [nameDraft, setNameDraft] = useState(project.name)
@@ -204,6 +207,17 @@ export function ProjectHome({
             }}
             className="min-w-0 flex-1 rounded-md bg-transparent px-1 font-serif text-[28px] leading-[1.25] font-[550] tracking-tight outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-ring @[540px]:text-[34px]"
           />
+          {!project.archived && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Folder memory"
+              title="Folder memory"
+              onClick={() => openMemory(projectId)}
+            >
+              <Brain />
+            </Button>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger
               render={<Button size="sm" className="rounded-lg" />}
@@ -260,6 +274,12 @@ export function ProjectHome({
                 <Pencil />
                 Rename folder
               </ShellDropdownMenuItem>
+              {!project.archived && (
+                <ShellDropdownMenuItem onClick={() => openMemory(projectId)}>
+                  <Brain />
+                  Folder memory
+                </ShellDropdownMenuItem>
+              )}
               <ShellDropdownMenuItem onClick={() => void toggleArchived()}>
                 <Archive />
                 {project.archived ? "Unarchive folder" : "Archive folder"}

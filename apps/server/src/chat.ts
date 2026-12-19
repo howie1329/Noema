@@ -1,3 +1,4 @@
+import { loadMemory } from "./memory.js"
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
@@ -64,6 +65,7 @@ function isUiMessage(value: unknown): value is UIMessage {
 
 function compactParts(parts: UIMessage["parts"]) {
   return parts.map((part) => {
+    if (part.type === "tool-memory") return { ...part, input: {} }
     if (
       (part.type === "tool-read_note" || part.type === "tool-summarize_note") &&
       part.state === "output-available"
@@ -138,7 +140,10 @@ export async function handleChatPost(args: {
         ? chat.modelId
         : getDefaultModelId()
 
-  const previous = await loadMessages(client, chatId)
+  const [previous, memory] = await Promise.all([
+    loadMessages(client, chatId),
+    loadMemory(client, chatId),
+  ])
   const withoutDup = previous.filter(
     (row) => row.uiId !== incomingMessage.id && row.role !== "system",
   )
@@ -161,7 +166,9 @@ export async function handleChatPost(args: {
       ...message,
       parts: message.parts.filter(
         (part) =>
-          part.type !== "tool-read_note" && part.type !== "tool-summarize_note",
+          part.type !== "tool-memory" &&
+          part.type !== "tool-read_note" &&
+          part.type !== "tool-summarize_note",
       ),
     })),
     { ignoreIncompleteToolCalls: true },
@@ -171,6 +178,8 @@ export async function handleChatPost(args: {
     options = prepareNoteRequest({
       client,
       note,
+      memory,
+      folderId: project?.archived ? undefined : project?._id,
       chatId,
       model: modelId,
       messages,
