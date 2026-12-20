@@ -10,6 +10,7 @@ const userDoc = v.object({
   email: v.optional(v.string()),
   name: v.optional(v.string()),
   imageUrl: v.optional(v.string()),
+  useMemory: v.optional(v.boolean()),
 })
 
 export const current = query({
@@ -23,7 +24,7 @@ export const current = query({
     return await ctx.db
       .query("users")
       .withIndex("by_tokenIdentifier", (q) =>
-        q.eq("tokenIdentifier", identity.tokenIdentifier),
+        q.eq("tokenIdentifier", identity.tokenIdentifier)
       )
       .unique()
   },
@@ -49,7 +50,7 @@ export const ensureCurrent = mutation({
     const existing = await ctx.db
       .query("users")
       .withIndex("by_tokenIdentifier", (q) =>
-        q.eq("tokenIdentifier", identity.tokenIdentifier),
+        q.eq("tokenIdentifier", identity.tokenIdentifier)
       )
       .unique()
 

@@ -21,16 +21,13 @@ Listens on **http://localhost:3001**.
 
 ## Chat context
 
-For `POST /chat`, after loading the chat document the server may set model `instructions`:
+Note chat and inline `@Noema` share a request-local snapshot. The server budgets recent conversation turns, instructions, tool results and output before including the full Markdown or an outline and relevant passages. Project instructions apply without loading the folder contents.
 
-1. **Note** — if `chat.noteId` is set, load the note and prepend title + truncated body.
-2. **Project** — if `chat.projectId` is set, load the project and append name + optional project instructions.
+- `read_note` accepts a note ID, a search query or a zero-based starting passage. Inline requests can only read their source note.
+- `summarize_note` processes all sections in order and reduces the results to fit. Partial failures stop the summary.
+- `editNote` queues exact Markdown replacements against the source revision. Convex checks the revision again when applying and records snapshots for undo.
 
-Both can apply (note block first, then project). See `src/chat.ts` and `src/convex.ts` (`loadNote`, `loadProject`).
-
-The server includes up to 8,000 characters of note body in context. The `read_note` tool has the same limit. Folder instructions supply guidance without loading every item in the folder. Inline asks currently request an edit.
-
-See the [roadmap](../../docs/ROADMAP.md) for long-document support, workspace retrieval, planning and web research.
+Run the server regressions from this directory with `node --import tsx --test tests/long-note.test.ts`.
 
 ## Env
 

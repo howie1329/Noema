@@ -112,7 +112,7 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [files, setFiles] = useState<PendingAttachment[]>(
-    () => draft?.files ?? [],
+    () => draft?.files ?? []
   )
   useLayoutEffect(() => {
     if (draft) {
@@ -137,6 +137,7 @@ export function ChatComposer({
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <form
+        data-unsent={hasDraft || files.length ? "" : undefined}
         className={compact ? undefined : "chat-form"}
         ref={formRef}
         onSubmit={onSubmit}
@@ -168,7 +169,7 @@ export function ChatComposer({
             "has-[[data-slot=input-group-control]:focus-visible]:border-border",
             "has-[[data-slot=input-group-control]:focus-visible]:ring-1",
             "has-[[data-slot=input-group-control]:focus-visible]:ring-ring/20",
-            compact && "rounded-xl! bg-transparent! shadow-none! text-[13px]",
+            compact && "rounded-xl! bg-transparent! shadow-none! text-[13px]"
           )}
         >
           {context}
@@ -187,7 +188,7 @@ export function ChatComposer({
                       aria-label={`Remove ${file.name}`}
                       onClick={() =>
                         setFiles((current) =>
-                          current.filter((item) => item.id !== file.id),
+                          current.filter((item) => item.id !== file.id)
                         )
                       }
                     >
@@ -219,7 +220,7 @@ export function ChatComposer({
             disabled={busy}
             className={cn(
               compact ? "text-[13px]" : "text-sm",
-              "min-h-10 overflow-y-auto p-3",
+              "min-h-10 overflow-y-auto p-3"
             )}
             style={{
               fieldSizing: "content",

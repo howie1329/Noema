@@ -1,3 +1,4 @@
+import { join, clearMemberships } from "./lib/workspace"
 import {
   paginationOptsValidator,
   paginationResultValidator,
@@ -7,10 +8,7 @@ import { v } from "convex/values"
 import type { Doc, Id } from "./_generated/dataModel"
 import type { MutationCtx, QueryCtx } from "./_generated/server"
 import { mutation, query } from "./_generated/server"
-import {
-  getCurrentUserIfExists,
-  requireCurrentUser,
-} from "./lib/auth"
+import { getCurrentUserIfExists, requireCurrentUser } from "./lib/auth"
 import {
   ProjectAssignError,
   requireAssignableProject,
@@ -45,7 +43,7 @@ function emptyChatsPage(cursor: string | null) {
 async function requireOwnedChat(
   ctx: QueryCtx | MutationCtx,
   chatId: Doc<"chats">["_id"],
-  userId: Doc<"users">["_id"],
+  userId: Doc<"users">["_id"]
 ): Promise<Doc<"chats">> {
   const chat = await ctx.db.get("chats", chatId)
   if (!chat || chat.userId !== userId) {
@@ -57,7 +55,7 @@ async function requireOwnedChat(
 async function requireOwnedNote(
   ctx: QueryCtx | MutationCtx,
   noteId: Doc<"notes">["_id"],
-  userId: Doc<"users">["_id"],
+  userId: Doc<"users">["_id"]
 ): Promise<Doc<"notes">> {
   const note = await ctx.db.get("notes", noteId)
   if (!note || note.userId !== userId) {
@@ -69,7 +67,7 @@ async function requireOwnedNote(
 async function resolveProjectIdForWrite(
   ctx: MutationCtx,
   userId: Id<"users">,
-  projectId: Id<"projects"> | null | undefined,
+  projectId: Id<"projects"> | null | undefined
 ): Promise<Id<"projects"> | undefined> {
   if (projectId === undefined || projectId === null) {
     return undefined
@@ -87,7 +85,7 @@ async function resolveProjectIdForWrite(
 
 async function deleteMessagesForChat(
   ctx: MutationCtx,
-  chatId: Doc<"chats">["_id"],
+  chatId: Doc<"chats">["_id"]
 ) {
   for (;;) {
     const batch = await ctx.db
@@ -159,7 +157,7 @@ export const listByProject = query({
     const fetched = await ctx.db
       .query("chats")
       .withIndex("by_projectId_and_updatedAt", (q) =>
-        q.eq("projectId", args.projectId),
+        q.eq("projectId", args.projectId)
       )
       .order("desc")
       .filter((q) => q.eq(q.field("userId"), user._id))
@@ -181,10 +179,12 @@ export const listLoose = query({
     const limit = Math.min(Math.max(args.limit ?? 50, 1), 100)
     const chats = await ctx.db
       .query("chats")
-      .withIndex("by_userId_and_updatedAt", (q) => q.eq("userId", user._id))
+      .withIndex("by_loose", (q) =>
+        q.eq("userId", user._id).eq("projectId", undefined)
+      )
       .order("desc")
-      .take(limit * 3)
-    return chats.filter((chat) => chat.projectId === undefined).slice(0, limit)
+      .take(limit)
+    return chats
   },
 })
 
@@ -206,6 +206,7 @@ export const get = query({
 
 export const create = mutation({
   args: {
+    workspaceId: v.optional(v.id("workspaces")),
     title: v.optional(v.string()),
     modelId: v.optional(v.string()),
     noteId: v.optional(v.id("notes")),
@@ -238,7 +239,9 @@ export const create = mutation({
     if (projectId !== undefined) {
       doc.projectId = projectId
     }
-    return await ctx.db.insert("chats", doc)
+    const id = await ctx.db.insert("chats", doc)
+    if (args.workspaceId) await join(ctx, user._id, args.workspaceId, id)
+    return id
   },
 })
 
@@ -318,6 +321,7 @@ export const remove = mutation({
     const user = await requireCurrentUser(ctx)
     await requireOwnedChat(ctx, args.chatId, user._id)
     await deleteMessagesForChat(ctx, args.chatId)
+    await clearMemberships(ctx, args.chatId)
     await ctx.db.delete(args.chatId)
     return null
   },

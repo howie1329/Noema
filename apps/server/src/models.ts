@@ -4,6 +4,13 @@ export const MODEL_CATALOG = [
     id: "openai/gpt-4.1-mini",
     label: "GPT-4.1 Mini",
     default: true,
+    contextWindow: 1_047_576,
+    maxOutputTokens: 32_768,
+    encoding: "o200k_base",
+    requestLimit: 64_000,
+    responseReserve: 8_192,
+    toolReserve: 12_000,
+    safetyMargin: 4_096,
   },
 ] as const
 

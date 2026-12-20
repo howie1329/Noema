@@ -1,3 +1,4 @@
+import { useSpaceId } from "@/components/shell/workspace-switcher"
 import { useState } from "react"
 import { useMutation, useQuery } from "convex/react"
 import type { Id } from "@convex/_generated/dataModel"
@@ -31,21 +32,22 @@ export function SaveResponse({
     text
       .split("\n")[0]
       .replace(/^#+\s*/, "")
-      .slice(0, 64),
+      .slice(0, 64)
   )
   const [query, setQuery] = useState("")
   const [saving, setSaving] = useState(false)
+  const workspaceId = useSpaceId()
   const create = useMutation(api.notes.create)
   const append = useMutation(api.notes.appendMarkdown)
   const recent = useQuery(
     api.notes.list,
     view === "pick" && !query.trim()
       ? { paginationOpts: { cursor: null, numItems: 30 } }
-      : "skip",
+      : "skip"
   )
   const hits = useQuery(
     api.search.workspace,
-    view === "pick" && query.trim() ? { text: query.trim() } : "skip",
+    view === "pick" && query.trim() ? { text: query.trim() } : "skip"
   )
   const options = query.trim()
     ? hits
@@ -67,9 +69,14 @@ export function SaveResponse({
       if (target) {
         await flushOpenNoteEditor(target.id)
         await append({ noteId: target.id, markdown: text })
-      } else await create({ title: title.trim() || "Untitled", body: text })
+      } else
+        await create({
+          workspaceId,
+          title: title.trim() || "Untitled",
+          body: text,
+        })
       toast.success(
-        target ? "Appended to " + (target.title || "Untitled") : "Note created",
+        target ? "Appended to " + (target.title || "Untitled") : "Note created"
       )
       onClose()
     } catch (error) {

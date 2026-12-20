@@ -1,14 +1,15 @@
+import { join } from "./lib/workspace"
 import { invalidateSearch } from "./lib/search_revision"
-import { paginationOptsValidator, paginationResultValidator } from "convex/server"
+import {
+  paginationOptsValidator,
+  paginationResultValidator,
+} from "convex/server"
 import { v } from "convex/values"
 
 import type { Doc } from "./_generated/dataModel"
 import type { MutationCtx, QueryCtx } from "./_generated/server"
 import { mutation, query } from "./_generated/server"
-import {
-  getCurrentUserIfExists,
-  requireCurrentUser,
-} from "./lib/auth"
+import { getCurrentUserIfExists, requireCurrentUser } from "./lib/auth"
 import {
   normalizeProjectName,
   ProjectAssignError,
@@ -29,7 +30,7 @@ const projectDoc = v.object({
 async function requireOwnedProjectDoc(
   ctx: QueryCtx | MutationCtx,
   projectId: Doc<"projects">["_id"],
-  userId: Doc<"users">["_id"],
+  userId: Doc<"users">["_id"]
 ): Promise<Doc<"projects">> {
   try {
     return await requireOwnedProject(ctx, projectId, userId)
@@ -50,17 +51,19 @@ export const items = query({
       kind: v.union(v.literal("note"), v.literal("chat")),
       title: v.string(),
       updatedAt: v.number(),
-    }),
+    })
   ),
   handler: async (ctx, { projectId, table, paginationOpts }) => {
     const user = await getCurrentUserIfExists(ctx)
-    const project = user && await ctx.db.get("projects", projectId)
+    const project = user && (await ctx.db.get("projects", projectId))
     if (!user || project?.userId !== user._id) {
       return { page: [], isDone: true, continueCursor: "" }
     }
     const result = await ctx.db
       .query(table)
-      .withIndex("by_projectId_and_updatedAt", (q) => q.eq("projectId", projectId))
+      .withIndex("by_projectId_and_updatedAt", (q) =>
+        q.eq("projectId", projectId)
+      )
       .order("desc")
       .paginate(paginationOpts)
     const kind: "note" | "chat" = table === "notes" ? "note" : "chat"
@@ -71,7 +74,9 @@ export const items = query({
         .map((item) => ({
           id: item._id,
           kind,
-          title: item.title.trim() || (kind === "note" ? "Untitled" : "Untitled chat"),
+          title:
+            item.title.trim() ||
+            (kind === "note" ? "Untitled" : "Untitled chat"),
           updatedAt: item.updatedAt,
         })),
     }
@@ -89,7 +94,7 @@ export const list = query({
     return await ctx.db
       .query("projects")
       .withIndex("by_userId_and_archived_and_updatedAt", (q) =>
-        q.eq("userId", user._id).eq("archived", false),
+        q.eq("userId", user._id).eq("archived", false)
       )
       .order("desc")
       .collect()
@@ -107,7 +112,7 @@ export const listArchived = query({
     return await ctx.db
       .query("projects")
       .withIndex("by_userId_and_archived_and_updatedAt", (q) =>
-        q.eq("userId", user._id).eq("archived", true),
+        q.eq("userId", user._id).eq("archived", true)
       )
       .order("desc")
       .collect()
@@ -131,7 +136,7 @@ export const get = query({
 })
 
 export const create = mutation({
-  args: { name: v.string() },
+  args: { workspaceId: v.optional(v.id("workspaces")), name: v.string() },
   returns: v.id("projects"),
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
@@ -145,12 +150,14 @@ export const create = mutation({
       throw error
     }
     const now = Date.now()
-    return await ctx.db.insert("projects", {
+    const id = await ctx.db.insert("projects", {
       userId: user._id,
       name,
       archived: false,
       updatedAt: now,
     })
+    if (args.workspaceId) await join(ctx, user._id, args.workspaceId, id)
+    return id
   },
 })
 
@@ -190,7 +197,7 @@ export const update = mutation({
     if (args.archived !== undefined) {
       next.archived = args.archived
     }
-    if (next.name !== existing.name) await invalidateSearch(ctx,user._id)
+    if (next.name !== existing.name) await invalidateSearch(ctx, user._id)
     await ctx.db.replace(args.projectId, next)
     return null
   },

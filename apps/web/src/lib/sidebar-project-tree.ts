@@ -26,10 +26,10 @@ export type SidebarSiblingOrder =
   | { kind: "project"; projectId: string; sidebarOrder: number }
 
 export type SidebarMoveItem =
-  | { kind: "note"; noteId: string }
-  | { kind: "chat"; chatId: string }
+  { kind: "note"; noteId: string } | { kind: "chat"; chatId: string }
 
 export type SidebarMovePatch = {
+  fromFolder?: boolean
   item: SidebarMoveItem
   projectId: string | null
   siblingOrders: SidebarSiblingOrder[]
@@ -119,7 +119,7 @@ export function inheritProjectId({
 }
 
 function sortBySidebar<T extends { sidebarOrder?: number; updatedAt: number }>(
-  items: T[],
+  items: T[]
 ): T[] {
   return [...items].sort((a, b) => {
     const aOrdered = a.sidebarOrder !== undefined
@@ -145,7 +145,7 @@ function rowKey(item: Movable): string {
 function composeMovable(
   movable: Movable[],
   anchored: ChatSource[],
-  depth: number,
+  depth: number
 ): TreeRow[] {
   const byNote = new Map<string, ChatSource[]>()
   for (const chat of anchored) {
@@ -166,13 +166,15 @@ function composeMovable(
       rows.push({ key: anchoredChatKey(item._id, chat._id), depth })
     }
   }
+  // A shared chat can be opened independently or land on an earlier page.
+  const present = new Set(movable.map((item) => item._id))
+  for (const chat of anchored)
+    if (chat.noteId && !present.has(chat.noteId))
+      rows.push({ key: anchoredChatKey(chat.noteId, chat._id), depth })
   return rows
 }
 
-function asMovable(
-  kind: Movable["kind"],
-  item: OrderFields,
-): Movable {
+function asMovable(kind: Movable["kind"], item: OrderFields): Movable {
   return { kind, ...item }
 }
 
@@ -206,7 +208,7 @@ export function buildFileTree({
             ...freeLooseChats.map((chat) => asMovable("chat", chat)),
           ],
           anchoredLoose,
-          0,
+          0
         ),
       ]
 
@@ -226,7 +228,7 @@ export function buildFileTree({
           .map((chat) => asMovable("chat", chat)),
       ],
       chats.filter((chat) => chat.noteId !== undefined),
-      1,
+      1
     )
     const visible = childRows.slice(0, cap)
     rows.push(...visible)
@@ -265,7 +267,10 @@ function childOrderableKeys(rows: TreeRow[], projectId: string): string[] {
   return keys
 }
 
-function siblingOrder(key: string, sidebarOrder: number): SidebarSiblingOrder | null {
+function siblingOrder(
+  key: string,
+  sidebarOrder: number
+): SidebarSiblingOrder | null {
   const parsed = parseTreeKey(key)
   if (parsed?.kind === "note") {
     return { kind: "note", noteId: parsed.id, sidebarOrder }
@@ -320,7 +325,10 @@ export function placeOfRow(key: string, rows: TreeRow[]): TreeMove | null {
   return { key, parent, index: Math.max(0, peers.indexOf(key)) }
 }
 
-export function treeMoveFromRows(key: string, rows: TreeRow[]): TreeMove | null {
+export function treeMoveFromRows(
+  key: string,
+  rows: TreeRow[]
+): TreeMove | null {
   return placeOfRow(key, rows)
 }
 
@@ -332,7 +340,7 @@ function itemFor(parsed: ParsedTreeKey): SidebarMoveItem | null {
 
 export function applyTreeMove(
   move: TreeMove,
-  rows: TreeRow[],
+  rows: TreeRow[]
 ): SidebarMovePatch | null {
   const moving = parseTreeKey(move.key)
   if (!moving) return null
@@ -348,7 +356,9 @@ export function applyTreeMove(
 
   const parent = parseTreeKey(move.parent)
   if (!parent || parent.kind !== "project") return null
-  const peers = childOrderableKeys(rows, parent.id).filter((key) => key !== move.key)
+  const peers = childOrderableKeys(rows, parent.id).filter(
+    (key) => key !== move.key
+  )
   const insertAt = Math.max(0, Math.min(move.index, peers.length))
   peers.splice(insertAt, 0, move.key)
   return { item, projectId: parent.id, siblingOrders: ordersFor(peers) }
@@ -357,7 +367,7 @@ export function applyTreeMove(
 export function applyMenuAssign(
   item: SidebarMoveItem,
   projectId: string | null,
-  rows: TreeRow[],
+  rows: TreeRow[]
 ): SidebarMovePatch {
   if (projectId === null) {
     return { item, projectId: null, siblingOrders: [] }
@@ -366,7 +376,7 @@ export function applyMenuAssign(
   return (
     applyTreeMove(
       { key, parent: projectKey(projectId), index: Number.MAX_SAFE_INTEGER },
-      rows,
+      rows
     ) ?? {
       item,
       projectId,
@@ -395,14 +405,14 @@ function withAnchoredChats(rows: TreeRow[], noteKeyValue: string): TreeRow[] {
   next.splice(
     noteIndex + 1,
     0,
-    ...anchored.map((row) => ({ key: row.key, depth })),
+    ...anchored.map((row) => ({ key: row.key, depth }))
   )
   return next
 }
 
 export function commitTreeMove(
   key: string,
-  rows: TreeRow[],
+  rows: TreeRow[]
 ): { patch: SidebarMovePatch; rows: TreeRow[] } | null {
   const move = placeOfRow(key, rows)
   if (!move) return null

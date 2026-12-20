@@ -86,3 +86,24 @@ describe("note markdown round trip", () => {
     editor.destroy()
   })
 })
+
+it("keeps scoped memory bullets independently editable after a remote refresh", () => {
+  const editor = new Editor({
+    element: document.createElement("div"),
+    extensions: [StarterKit.configure({ trailingNode: false }), Markdown],
+    content: "",
+    contentType: "markdown",
+  })
+  let updates = 0
+  editor.on("update", () => {
+    updates++
+  })
+  const body = "## Preferences\n\n- **TypeScript** for scripts\n- Short replies"
+  editor.commands.setContent(body, {
+    contentType: "markdown",
+    emitUpdate: false,
+  })
+  assert.equal(editor.getMarkdown(), body)
+  assert.equal(updates, 0)
+  editor.destroy()
+})

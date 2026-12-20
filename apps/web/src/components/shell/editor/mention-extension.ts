@@ -1,6 +1,11 @@
+import { useSpaceId } from "@/components/shell/workspace-switcher"
 import { api } from "@convex/_generated/api"
 import type { Id } from "@convex/_generated/dataModel"
-import { mentionHref, mentionLabel, parseMentionHref } from "@convex/lib/mentions"
+import {
+  mentionHref,
+  mentionLabel,
+  parseMentionHref,
+} from "@convex/lib/mentions"
 import { Extension, type Editor, type Range } from "@tiptap/core"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
 import Suggestion from "@tiptap/suggestion"
@@ -32,7 +37,7 @@ function insertMention(
   range: Range,
   kind: MentionTarget["kind"],
   id: string,
-  title: string,
+  title: string
 ) {
   if (editor.isDestroyed) return
   const size = editor.state.doc.content.size
@@ -53,7 +58,11 @@ function insertMention(
     .run()
 }
 
-function hrefFromClick(view: { dom: HTMLElement; state: { doc: Editor["state"]["doc"] } }, pos: number, event: Event) {
+function hrefFromClick(
+  view: { dom: HTMLElement; state: { doc: Editor["state"]["doc"] } },
+  pos: number,
+  event: Event
+) {
   const target = event.target
   if (target instanceof Element) {
     const anchor = target.closest("a")
@@ -62,7 +71,9 @@ function hrefFromClick(view: { dom: HTMLElement; state: { doc: Editor["state"]["
       return href?.startsWith("noema://") ? href : null
     }
   }
-  const $pos = view.state.doc.resolve(Math.min(Math.max(pos, 1), view.state.doc.content.size))
+  const $pos = view.state.doc.resolve(
+    Math.min(Math.max(pos, 1), view.state.doc.content.size)
+  )
   const marks = [
     ...$pos.marks(),
     ...($pos.nodeBefore?.marks ?? []),
@@ -82,6 +93,7 @@ export function useMentionExtension(args: {
   onOpen?: (target: MentionTarget) => void
 }) {
   const convex = useConvex()
+  const workspaceId = useSpaceId()
   const createNote = useMutation(api.notes.create)
   const context = useRef<MentionContext>({
     search: async () => [],
@@ -96,6 +108,7 @@ export function useMentionExtension(args: {
     excludeNoteId,
     search: async (text) => {
       const hits = await convex.query(api.search.mentions, {
+        workspaceId,
         text,
         ...(projectId ? { projectId } : {}),
         ...(excludeNoteId ? { excludeNoteId } : {}),
@@ -110,6 +123,7 @@ export function useMentionExtension(args: {
     createNote: async (title) => {
       try {
         const id = await createNote({
+          workspaceId,
           title,
           ...(projectId ? { projectId } : {}),
         })
@@ -144,7 +158,10 @@ export function createMentionExtension(context: { current: MentionContext }) {
           decorationClass: "mention-query",
           items: async ({ query }) => {
             try {
-              return buildMentionMenu(query, await context.current.search(query))
+              return buildMentionMenu(
+                query,
+                await context.current.search(query)
+              )
             } catch {
               return buildMentionMenu(query, [])
             }
@@ -180,7 +197,8 @@ export function createMentionExtension(context: { current: MentionContext }) {
           key: mentionClickKey,
           props: {
             handleClick(view, pos, event) {
-              if (event instanceof MouseEvent && event.button !== 0) return false
+              if (event instanceof MouseEvent && event.button !== 0)
+                return false
               const href = hrefFromClick(view, pos, event)
               const target = href ? parseMentionHref(href) : null
               if (!target) return false
@@ -189,11 +207,17 @@ export function createMentionExtension(context: { current: MentionContext }) {
               return true
             },
             handleKeyDown(view, event) {
-              if (event.key !== "Enter" || event.shiftKey || event.isComposing) {
+              if (
+                event.key !== "Enter" ||
+                event.shiftKey ||
+                event.isComposing
+              ) {
                 return false
               }
               const active =
-                event.target instanceof Element ? event.target.closest("a") : null
+                event.target instanceof Element
+                  ? event.target.closest("a")
+                  : null
               const href = active?.getAttribute("href")
               if (!active || !href || !view.dom.contains(active)) return false
               const target = parseMentionHref(href)
@@ -205,12 +229,14 @@ export function createMentionExtension(context: { current: MentionContext }) {
           },
           view(editorView) {
             const prepare = (view: { dom: HTMLElement }) => {
-              view.dom.querySelectorAll('a[href^="noema://"]').forEach((node) => {
-                if (!(node instanceof HTMLElement)) return
-                if (node.tabIndex !== 0) node.tabIndex = 0
-                node.removeAttribute("target")
-                node.removeAttribute("rel")
-              })
+              view.dom
+                .querySelectorAll('a[href^="noema://"]')
+                .forEach((node) => {
+                  if (!(node instanceof HTMLElement)) return
+                  if (node.tabIndex !== 0) node.tabIndex = 0
+                  node.removeAttribute("target")
+                  node.removeAttribute("rel")
+                })
             }
             prepare(editorView)
             return { update: prepare }

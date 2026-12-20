@@ -82,3 +82,19 @@
     font-size: 14px;
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-sidebar [data-direction="1"] {
+    --slide: 36px;
+    animation: space-enter 180ms ease-out;
+  }
+  .workspace-sidebar [data-direction="-1"] {
+    --slide: -36px;
+    animation: space-enter 180ms ease-out;
+  }
+  @keyframes space-enter {
+    from {
+      transform: translateX(var(--slide));
+      opacity: 0.65;
+    }
+  }
+}

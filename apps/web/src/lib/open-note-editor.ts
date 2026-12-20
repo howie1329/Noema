@@ -2,7 +2,10 @@ import type { AiEditSpan } from "@/lib/ai-edit-splice"
 
 export type OpenNoteEditor = {
   flush: () => Promise<void>
-  applyAiEdit: (edit: { editId: string; edits: AiEditSpan[] }) => Promise<void>
+  applyAiEdit: (edit: {
+    editId: string
+    edits: AiEditSpan[]
+  }) => Promise<{ status: string }>
   showChanges: (edits: AiEditSpan[]) => void
 }
 

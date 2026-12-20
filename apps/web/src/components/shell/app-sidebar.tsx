@@ -1,4 +1,7 @@
+import { MemoryContext } from "./memory"
+import { WorkspaceDots, WorkspaceName, useSession } from "./workspace-switcher"
 import {
+  Brain,
   ChevronRight,
   FileText,
   Folder,
@@ -50,6 +53,9 @@ import type { Doc, Id } from "@convex/_generated/dataModel"
 import "./workspace-sidebar.css"
 
 type AppSidebarProps = {
+  beforeSwitch: () => Promise<void>
+  beforeDelete: () => Promise<boolean>
+  onHome?: () => void
   onSettings: () => void
   searchTrigger: React.ReactNode
   onToggleSidebar: () => void
@@ -85,7 +91,7 @@ type ListChromeState = "signed-out" | "loading" | "empty" | "ready"
 function listChromeState(
   convexAuthLoading: boolean,
   isAuthenticated: boolean,
-  listLoading: boolean,
+  listLoading: boolean
 ): ListChromeState {
   if (convexAuthLoading) return "loading"
   if (!isAuthenticated) return "signed-out"
@@ -191,6 +197,9 @@ function ProjectDraftRow({
 }
 
 export function AppSidebar({
+  beforeSwitch,
+  beforeDelete,
+  onHome,
   onSettings,
   searchTrigger,
   onToggleSidebar,
@@ -220,6 +229,8 @@ export function AppSidebar({
   createProjectPending,
   onMove,
 }: AppSidebarProps) {
+  const openMemory = useContext(MemoryContext)
+  const session = useSession()
   const { signOut, user } = useClerk()
   const [showAll, setShowAll] = useState(false)
   const { recent: limit } = useContext(PreferencesContext)
@@ -231,7 +242,7 @@ export function AppSidebar({
   const projectsState = listChromeState(
     convexAuthLoading,
     isAuthenticated,
-    projectsLoading,
+    projectsLoading
   )
 
   async function handleSignOut() {
@@ -291,7 +302,11 @@ export function AppSidebar({
           </div>
         </SidebarHeader>
 
-        <SidebarContent className="gap-6 px-2 py-6">
+        <SidebarContent
+          data-direction={session?.active ? session.direction : undefined}
+          className="gap-5 px-2 py-4"
+        >
+          <WorkspaceName beforeDelete={beforeDelete} />
           {actions.pins.length > 0 && (
             <SidebarSection account={account} label="Pinned">
               <ShortcutRows
@@ -305,6 +320,7 @@ export function AppSidebar({
           <SidebarSection
             account={account}
             label="Workspace"
+            onOpen={onHome}
             expand={isDraftingFolder}
             action={
               <Button
@@ -399,6 +415,7 @@ export function AppSidebar({
             </SidebarSection>
           )}
         </SidebarContent>
+        <WorkspaceDots beforeSwitch={beforeSwitch} />
         <SidebarFooter className="flex-row justify-end p-2">
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -418,6 +435,12 @@ export function AppSidebar({
               <div className="px-2 py-1 text-xs text-muted-foreground">
                 <div className="mb-2 truncate text-foreground">{name}</div>
               </div>
+              <ShellDropdownMenuItem
+                disabled={!account}
+                onClick={() => openMemory(null)}
+              >
+                <Brain /> Personal Memory
+              </ShellDropdownMenuItem>
               <ShellDropdownMenuItem onClick={onSettings} disabled={!account}>
                 <Settings /> Settings{" "}
                 <span className="ml-auto text-muted-foreground">⌘ ,</span>

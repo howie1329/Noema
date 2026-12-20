@@ -1,3 +1,4 @@
+import { useSpaceId } from "@/components/shell/workspace-switcher"
 import { api } from "@convex/_generated/api"
 import type { Id } from "@convex/_generated/dataModel"
 import { useConvex, useMutation, useQuery } from "convex/react"
@@ -77,11 +78,14 @@ export function NoteDetails({
   const incoming = useQuery(api.noteLinks.incoming, { noteId })
   const revision = useQuery(api.search.revision, {})
   const convex = useConvex()
+  const workspaceId = useSpaceId()
   const create = useMutation(api.notes.create)
   const [busy, setBusy] = useState(false)
-  const [related, setRelated] = useState<
-    Array<{ id: string; title: string; folder?: string }> | null
-  >(null)
+  const [related, setRelated] = useState<Array<{
+    id: string
+    title: string
+    folder?: string
+  }> | null>(null)
   useEffect(() => {
     let cancel = false
     setRelated(null)
@@ -93,13 +97,13 @@ export function NoteDetails({
               id: hit.id,
               title: hit.title,
               ...(hit.folder ? { folder: hit.folder } : {}),
-            })),
+            }))
           )
         }
       },
       () => {
         if (!cancel) setRelated([])
-      },
+      }
     )
     return () => {
       cancel = true
@@ -126,13 +130,14 @@ export function NoteDetails({
     try {
       onCopy(
         await create({
+          workspaceId,
           title: title + " copy",
           body,
           projectId,
           type,
           tags,
           status,
-        }),
+        })
       )
     } catch (error) {
       toastConvexError("Couldn't duplicate note", error)
@@ -142,7 +147,7 @@ export function NoteDetails({
   }
   function download() {
     const url = URL.createObjectURL(
-      new Blob([body], { type: "text/markdown;charset=utf-8" }),
+      new Blob([body], { type: "text/markdown;charset=utf-8" })
     )
     const link = document.createElement("a")
     link.href = url
@@ -193,7 +198,7 @@ export function NoteDetails({
                 void navigator.clipboard
                   .writeText(filename)
                   .catch((error) =>
-                    toastConvexError("Couldn't copy file name", error),
+                    toastConvexError("Couldn't copy file name", error)
                   )
               }
             >

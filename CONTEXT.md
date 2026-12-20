@@ -9,7 +9,7 @@ The public page where someone who does not yet have an account meets Noema.
 _Avoid_: Landing page, Home, splash
 
 **Home**:
-The in-app place that opens onto the whole signed-in workspace.
+The signed-in shell at `/home` that restores the active workspace.
 _Avoid_: Marketing page, dashboard
 
 **Prospective tester**:
@@ -59,7 +59,7 @@ Normalized string labels on a note (lowercase, trimmed, unique).
 _Avoid_: Hash tags in the body
 
 **Note edit**:
-One result of an in-note ask or a chat: a requested change to the note body. The running app writes it when `editNote` succeeds. Undo restores the previous body while the note still matches the written body.
+One result of an in-note ask or a chat: a requested change to the note body. `editNote` queues the edit. Convex applies it only if the body revision still matches the note Noema read. Undo restores the previous body while the note still matches the written body.
 _Avoid_: The only meaning of `@Noema`, ghost block
 
 **In-note ask**:
@@ -135,13 +135,17 @@ _Avoid_: Side panel (the rail is chrome, not the chat type)
 
 ## App shell
 
+**Workspace** — A personal view into an account’s shared library. Opening or creating an item includes it in that view. Each view has its own tree, shortcuts and working session.
+
+**Workspace home** — The browser opened from the Workspace heading. This workspace lists included items. All items browses the account library, including items in no workspace.
+
 **Sidebar**:
-Pinned and Recent shortcuts above the Workspace tree. The account menu holds appearance and sign out. Inbox, Vault, and Agents are previews.
+Pinned and Recent shortcuts around the Workspace tree, with workspace indicators above the account footer. The account menu holds appearance and sign out. Inbox, Vault, and Agents are previews.
 _Avoid_: Dashboard, Home / Chats / Library tabs
 
 
 **Pinned**:
-Account-wide shortcuts to notes, chats, and folders in the order added. Pinning leaves the original item in place.
+Workspace-specific shortcuts to notes, chats, and folders in the order added. Pinning leaves the original item in place.
 
 **Recent**:
-Up to five unpinned notes and chats opened by the person across devices. Search uses the same list. Background activity leaves it unchanged.
+Up to five unpinned notes and chats opened in the current workspace across devices. Search uses the same list. Background activity leaves it unchanged.

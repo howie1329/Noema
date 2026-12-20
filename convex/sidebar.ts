@@ -1,3 +1,4 @@
+import { join, preferences, ownedSpace } from "./lib/workspace"
 import { invalidateSearch } from "./lib/search_revision"
 import { v } from "convex/values"
 
@@ -26,18 +27,18 @@ const siblingOrder = v.union(
     kind: v.literal("project"),
     projectId: v.id("projects"),
     sidebarOrder: v.number(),
-  }),
+  })
 )
 
 const moveItem = v.union(
   v.object({ kind: v.literal("note"), noteId: v.id("notes") }),
-  v.object({ kind: v.literal("chat"), chatId: v.id("chats") }),
+  v.object({ kind: v.literal("chat"), chatId: v.id("chats") })
 )
 
 async function requireOwnedNote(
   ctx: MutationCtx,
   noteId: Id<"notes">,
-  userId: Id<"users">,
+  userId: Id<"users">
 ): Promise<Doc<"notes">> {
   const note = await ctx.db.get("notes", noteId)
   if (!note || note.userId !== userId) {
@@ -49,7 +50,7 @@ async function requireOwnedNote(
 async function requireOwnedChat(
   ctx: MutationCtx,
   chatId: Id<"chats">,
-  userId: Id<"users">,
+  userId: Id<"users">
 ): Promise<Doc<"chats">> {
   const chat = await ctx.db.get("chats", chatId)
   if (!chat || chat.userId !== userId) {
@@ -61,7 +62,7 @@ async function requireOwnedChat(
 async function destinationProjectId(
   ctx: MutationCtx,
   userId: Id<"users">,
-  projectId: Id<"projects"> | null,
+  projectId: Id<"projects"> | null
 ): Promise<Id<"projects"> | undefined> {
   if (projectId === null) return undefined
   try {
@@ -81,7 +82,7 @@ function replacePlacement<
   existing: T,
   projectId: Id<"projects"> | undefined,
   sidebarOrder: number | undefined,
-  clearOrder: boolean,
+  clearOrder: boolean
 ): T {
   const next: T = { ...existing }
   if (projectId !== undefined) {
@@ -99,6 +100,7 @@ function replacePlacement<
 
 export const move = mutation({
   args: {
+    workspaceId: v.optional(v.id("workspaces")),
     item: moveItem,
     projectId: v.union(v.id("projects"), v.null()),
     siblingOrders: v.array(siblingOrder),
@@ -106,10 +108,17 @@ export const move = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
+    if (args.workspaceId)
+      await join(
+        ctx,
+        user._id,
+        args.workspaceId,
+        args.item.kind === "note" ? args.item.noteId : args.item.chatId
+      )
     const nextProjectId = await destinationProjectId(
       ctx,
       user._id,
-      args.projectId,
+      args.projectId
     )
     const clearOrder =
       args.projectId === null && args.siblingOrders.length === 0
@@ -118,7 +127,7 @@ export const move = mutation({
       const noteId = args.item.noteId
       const existing = await requireOwnedNote(ctx, noteId, user._id)
       const selfOrder = args.siblingOrders.find(
-        (sibling) => sibling.kind === "note" && sibling.noteId === noteId,
+        (sibling) => sibling.kind === "note" && sibling.noteId === noteId
       )
       const projectChanged =
         (existing.projectId ?? null) !== (nextProjectId ?? null)
@@ -128,16 +137,16 @@ export const move = mutation({
           existing,
           nextProjectId,
           selfOrder?.kind === "note" ? selfOrder.sidebarOrder : undefined,
-          clearOrder,
-        ),
+          clearOrder
+        )
       )
       if (projectChanged) {
-        await invalidateSearch(ctx,user._id)
+        await invalidateSearch(ctx, user._id)
         await syncChatsProjectForNote(
           ctx,
           existing._id,
           user._id,
-          nextProjectId,
+          nextProjectId
         )
       }
     } else {
@@ -147,7 +156,7 @@ export const move = mutation({
         throw new Error("This chat stays with its note")
       }
       const selfOrder = args.siblingOrders.find(
-        (sibling) => sibling.kind === "chat" && sibling.chatId === chatId,
+        (sibling) => sibling.kind === "chat" && sibling.chatId === chatId
       )
       await ctx.db.replace(
         existing._id,
@@ -155,8 +164,8 @@ export const move = mutation({
           existing,
           nextProjectId,
           selfOrder?.kind === "chat" ? selfOrder.sidebarOrder : undefined,
-          clearOrder,
-        ),
+          clearOrder
+        )
       )
     }
 
@@ -205,17 +214,10 @@ const shortcut = v.object({
   folder: v.optional(v.string()),
 })
 
-function preferences(ctx: QueryCtx, userId: Id<"users">) {
-  return ctx.db
-    .query("sidebarPreferences")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .unique()
-}
-
 async function resolveShortcut(
   ctx: QueryCtx,
   userId: Id<"users">,
-  id: Id<"notes" | "chats" | "projects">,
+  id: Id<"notes" | "chats" | "projects">
 ) {
   const item = await ctx.db.get(id)
   if (!item || item.userId !== userId) return null
@@ -245,15 +247,18 @@ async function resolveShortcut(
 }
 
 export const getShortcuts = query({
-  args: { allRecent: v.optional(v.boolean()) },
+  args: {
+    workspaceId: v.optional(v.id("workspaces")),
+    allRecent: v.optional(v.boolean()),
+  },
   returns: v.object({ pins: v.array(shortcut), recent: v.array(shortcut) }),
-  handler: async (ctx, { allRecent }) => {
+  handler: async (ctx, { allRecent, workspaceId }) => {
     const user = await getCurrentUserIfExists(ctx)
-    const prefs = user && (await preferences(ctx, user._id))
+    const prefs = user && (await preferences(ctx, user._id, workspaceId))
     if (!user || !prefs) return { pins: [], recent: [] }
     const pinned = new Set(prefs.pins)
     const pins = await Promise.all(
-      prefs.pins.map((id) => resolveShortcut(ctx, user._id, id)),
+      prefs.pins.map((id) => resolveShortcut(ctx, user._id, id))
     )
     const recent = []
     for (const id of prefs.recent) {
@@ -267,36 +272,62 @@ export const getShortcuts = query({
 })
 
 export const setPinned = mutation({
-  args: { id: shortcutId, pinned: v.boolean() },
+  args: {
+    workspaceId: v.optional(v.id("workspaces")),
+    id: shortcutId,
+    pinned: v.boolean(),
+  },
   returns: v.null(),
-  handler: async (ctx, { id, pinned }) => {
+  handler: async (ctx, { workspaceId, id, pinned }) => {
     const { _id: userId } = await requireCurrentUser(ctx)
     if (!(await resolveShortcut(ctx, userId, id)))
       throw new Error("Item unavailable")
-    const prefs = await preferences(ctx, userId)
+    const key =
+      workspaceId && !(await ownedSpace(ctx, userId, workspaceId)).isDefault
+        ? workspaceId
+        : undefined
+    const prefs = await preferences(ctx, userId, workspaceId)
+    if (workspaceId && pinned) await join(ctx, userId, workspaceId, id)
     const current = prefs?.pins ?? []
     if (current.includes(id) === pinned) return null
     const pins = pinned ? [...current, id] : current.filter((key) => key !== id)
     if (prefs) await ctx.db.patch(prefs._id, { pins })
-    else await ctx.db.insert("sidebarPreferences", { userId, pins, recent: [] })
+    else
+      await ctx.db.insert("sidebarPreferences", {
+        userId,
+        workspaceId: key,
+        pins,
+        recent: [],
+      })
     return null
   },
 })
 
 export const recordOpen = mutation({
-  args: { id: contentId },
+  args: { workspaceId: v.optional(v.id("workspaces")), id: contentId },
   returns: v.null(),
-  handler: async (ctx, { id }) => {
+  handler: async (ctx, { workspaceId, id }) => {
     const { _id: userId } = await requireCurrentUser(ctx)
     if (!(await resolveShortcut(ctx, userId, id))) return null
-    const prefs = await preferences(ctx, userId)
+    const key =
+      workspaceId && !(await ownedSpace(ctx, userId, workspaceId)).isDefault
+        ? workspaceId
+        : undefined
+    const prefs = await preferences(ctx, userId, workspaceId)
+    if (workspaceId) await join(ctx, userId, workspaceId, id)
     if (prefs?.recent[0] === id) return null
     const recent = [
       id,
       ...(prefs?.recent ?? []).filter((key) => key !== id),
     ].slice(0, 25)
     if (prefs) await ctx.db.patch(prefs._id, { recent })
-    else await ctx.db.insert("sidebarPreferences", { userId, pins: [], recent })
+    else
+      await ctx.db.insert("sidebarPreferences", {
+        userId,
+        workspaceId: key,
+        pins: [],
+        recent,
+      })
     return null
   },
 })

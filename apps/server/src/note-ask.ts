@@ -1,3 +1,4 @@
+import { loadMemory } from "./memory.js"
 import { generateText, isStepCount } from "ai"
 
 import {
@@ -7,14 +8,7 @@ import {
   loadNoteEditProposal,
 } from "./convex.js"
 import { getDefaultModelId } from "./models.js"
-import { EDIT_NOTE_INSTRUCTIONS, createEditNoteTool } from "./edit-note.js"
-
-const NOTE_BODY_MAX = 8_000
-
-function truncateNoteBody(body: string): string {
-  if (body.length <= NOTE_BODY_MAX) return body
-  return `${body.slice(0, NOTE_BODY_MAX)}\n\n[…truncated]`
-}
+import { prepareNoteRequest } from "./chat-tools.js"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
@@ -56,6 +50,7 @@ function lastToolErrorFromSteps(
 }
 
 export async function handleNoteAskPost(args: {
+  signal?: AbortSignal
   body: unknown
   token: string
   convexUrl: string
@@ -70,7 +65,7 @@ export async function handleNoteAskPost(args: {
   if (!proposal || proposal.origin !== "note") {
     return Response.json({ error: "Ask not found" }, { status: 404 })
   }
-  if (proposal.status !== "pending") {
+  if (proposal.aiEditId || proposal.status !== "pending") {
     return Response.json({ ok: true })
   }
 
@@ -86,53 +81,45 @@ export async function handleNoteAskPost(args: {
     return Response.json({ ok: false, error: "Empty ask" })
   }
 
-  const tools = {
-    editNote: createEditNoteTool({
-      client,
-      noteId: proposal.noteId,
-      origin: "inline",
-      proposalId,
-    }),
+  if (proposal.baseBodyRevision !== (note.bodyRevision ?? 0)) {
+    await failNoteAsk(client, proposalId)
+    return Response.json({ ok: false, error: "The note changed. Try again." })
   }
-  const instructions = [
-    `The user asked, from inside the note: ${requestText}`,
-    "This ask must edit the note. Call editNote exactly once with the smallest exact block quote that covers the change.",
-    EDIT_NOTE_INSTRUCTIONS,
-    "",
-    "---",
-    "",
-    truncateNoteBody(note.body),
-  ].join("\n")
-
   let toolError: string | null = null
   try {
-    const result = await generateText({
-      model: getDefaultModelId(),
-      instructions,
-      prompt: requestText,
-      tools,
-      toolChoice: "required",
-      stopWhen: [
-        isStepCount(4),
-        ({ steps }) => toolHadSuccessfulEdit(steps),
-      ],
-      prepareStep: ({ steps }) => {
-        if (toolHadSuccessfulEdit(steps)) {
-          return { toolChoice: "none" as const }
-        }
-        return { toolChoice: "required" as const }
-      },
+    const model = getDefaultModelId()
+    const options = prepareNoteRequest({
+      client,
+      note,
+      memory: await loadMemory(client, note._id),
+      proposalId,
+      model,
+      request: requestText,
+      signal: args.signal,
+      messages: [{ role: "user", content: requestText }],
+      anchor: proposal.anchorSnippet ?? "",
+      instructions:
+        "This inline ask requests an edit. Read passages as needed, then call editNote once. If the target is uncertain, stop without editing and explain why.",
     })
-    toolError = lastToolErrorFromSteps(result.steps)
+    const result = await generateText({
+      ...options,
+      stopWhen: [isStepCount(6), ({ steps }) => toolHadSuccessfulEdit(steps)],
+    })
+    toolError = lastToolErrorFromSteps(result.steps) ?? result.text
   } catch (error) {
-    console.error(error)
+    console.error(
+      "Inline edit failed",
+      error instanceof Error ? error.name : "unknown",
+    )
     const attached = await loadNoteEditProposal(client, proposalId)
     if (attached?.aiEditId) {
       return Response.json({ ok: true })
     }
     await failNoteAsk(client, proposalId)
     const message =
-      error instanceof Error ? error.message : "Couldn't reach the model"
+      error instanceof Error && error.message.startsWith("Could not identify")
+        ? error.message
+        : "Couldn’t complete the edit. Try again."
     return Response.json({ ok: false, error: message })
   }
 

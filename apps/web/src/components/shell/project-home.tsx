@@ -1,9 +1,11 @@
+import { MemoryContext } from "./memory"
 import { api } from "@convex/_generated/api"
 import type { Doc, Id } from "@convex/_generated/dataModel"
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react"
+import { useMutation, usePaginatedQuery } from "convex/react"
 import {
   Archive,
   ChevronDown,
+  Brain,
   ChevronRight,
   Ellipsis,
   FileText,
@@ -14,7 +16,7 @@ import {
   Plus,
   Sparkles,
 } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useContext, useCallback, useEffect, useRef, useState } from "react"
 
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -65,11 +67,12 @@ export function ProjectHome({
   createChatPending,
   className,
 }: ProjectHomeProps) {
+  const openMemory = useContext(MemoryContext)
   const updateProject = useMutation(api.projects.update)
   const assignNote = useMutation(api.notes.update)
   const [nameDraft, setNameDraft] = useState(project.name)
   const [instructionsDraft, setInstructionsDraft] = useState(
-    project.instructions ?? "",
+    project.instructions ?? ""
   )
   const instructionsTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [addNoteOpen, setAddNoteOpen] = useState(false)
@@ -85,17 +88,20 @@ export function ProjectHome({
   const notes = usePaginatedQuery(
     api.projects.items,
     { projectId, table: "notes" },
-    { initialNumItems: pageSize },
+    { initialNumItems: pageSize }
   )
   const chats = usePaginatedQuery(
     api.projects.items,
     { projectId, table: "chats" },
-    { initialNumItems: pageSize },
+    { initialNumItems: pageSize }
   )
-  const looseNotes = useQuery(
-    api.notes.listLoose,
-    addNoteOpen ? { limit: 50 } : "skip",
+  const loose = usePaginatedQuery(
+    api.notes.loosePage,
+    addNoteOpen ? {} : "skip",
+    { initialNumItems: 50 }
   )
+  const looseNotes =
+    loose.status === "LoadingFirstPage" ? undefined : loose.results
   const pages =
     filter === "All" ? [notes, chats] : [filter === "Notes" ? notes : chats]
   const loading = pages.some((page) => page.status === "LoadingFirstPage")
@@ -103,7 +109,7 @@ export function ProjectHome({
   // Only show the range covered by both feeds, so loading more never inserts rows above the last page.
   const cutoff = Math.max(
     -Infinity,
-    ...more.map((page) => page.results.at(-1)?.updatedAt ?? Infinity),
+    ...more.map((page) => page.results.at(-1)?.updatedAt ?? Infinity)
   )
   const items = pages
     .flatMap((page) => page.results)
@@ -145,7 +151,7 @@ export function ProjectHome({
         setInstructionsDraft(current)
       }
     },
-    [project.instructions, projectId, updateProject],
+    [project.instructions, projectId, updateProject]
   )
 
   const onInstructionsChange = useCallback(
@@ -159,7 +165,7 @@ export function ProjectHome({
         void saveInstructions(value)
       }, 600)
     },
-    [saveInstructions],
+    [saveInstructions]
   )
 
   const toggleArchived = useCallback(async () => {
@@ -171,7 +177,7 @@ export function ProjectHome({
   }, [project.archived, projectId, updateProject])
 
   const addLooseNote = useCallback(
-    async (note: Doc<"notes">) => {
+    async (note: Pick<Doc<"notes">, "_id" | "title">) => {
       try {
         await assignNote({ noteId: note._id, projectId })
         setAddNoteOpen(false)
@@ -180,7 +186,7 @@ export function ProjectHome({
         toastConvexError("Couldn't assign note", error)
       }
     },
-    [assignNote, onOpenItem, projectId],
+    [assignNote, onOpenItem, projectId]
   )
 
   return (
@@ -201,6 +207,17 @@ export function ProjectHome({
             }}
             className="min-w-0 flex-1 rounded-md bg-transparent px-1 font-serif text-[28px] leading-[1.25] font-[550] tracking-tight outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-ring @[540px]:text-[34px]"
           />
+          {!project.archived && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Folder memory"
+              title="Folder memory"
+              onClick={() => openMemory(projectId)}
+            >
+              <Brain />
+            </Button>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger
               render={<Button size="sm" className="rounded-lg" />}
@@ -257,6 +274,12 @@ export function ProjectHome({
                 <Pencil />
                 Rename folder
               </ShellDropdownMenuItem>
+              {!project.archived && (
+                <ShellDropdownMenuItem onClick={() => openMemory(projectId)}>
+                  <Brain />
+                  Folder memory
+                </ShellDropdownMenuItem>
+              )}
               <ShellDropdownMenuItem onClick={() => void toggleArchived()}>
                 <Archive />
                 {project.archived ? "Unarchive folder" : "Archive folder"}
@@ -410,6 +433,11 @@ export function ProjectHome({
                       </span>
                     </button>
                   ))}
+            {loose.status === "CanLoadMore" && (
+              <Button variant="ghost" onClick={() => loose.loadMore(50)}>
+                Show more
+              </Button>
+            )}
           </div>
         </DialogContent>
       </Dialog>

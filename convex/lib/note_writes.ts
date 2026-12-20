@@ -1,3 +1,4 @@
+import { clearMemberships } from "./workspace"
 import { invalidateSearch } from "./search_revision"
 import type { Doc, Id } from "../_generated/dataModel"
 import type { MutationCtx } from "../_generated/server"
@@ -14,11 +15,11 @@ export function hasNoteContentChanged(before: NoteContent, after: NoteContent) {
 export async function insertNote(
   ctx: MutationCtx,
   userId: Id<"users">,
-  patch: NoteFieldPatch & { title: string },
+  patch: NoteFieldPatch & { title: string }
 ) {
   const fields = buildNoteFields(
     { userId, title: patch.title, body: patch.body ?? "" },
-    patch,
+    patch
   )
   const id = await ctx.db.insert("notes", fields)
   await syncNoteLinks(ctx, { noteId: id, userId, body: fields.body })
@@ -30,9 +31,13 @@ export async function insertNote(
 export async function updateNote(
   ctx: MutationCtx,
   note: Doc<"notes">,
-  patch: NoteFieldPatch,
+  patch: NoteFieldPatch
 ) {
-  const fields = buildNoteFields(note, patch)
+  const next = buildNoteFields(note, patch)
+  const fields = {
+    ...next,
+    bodyRevision: (note.bodyRevision ?? 0) + (note.body === next.body ? 0 : 1),
+  }
   await ctx.db.replace("notes", note._id, fields)
   const changed = hasNoteContentChanged(note, fields)
   if (changed || note.projectId !== fields.projectId)
@@ -54,6 +59,7 @@ export async function updateNote(
 export async function deleteNote(ctx: MutationCtx, note: Doc<"notes">) {
   await removeOutgoingLinks(ctx, note._id)
   await removeEmbedding(ctx, note._id)
+  await clearMemberships(ctx, note._id)
   await ctx.db.delete("notes", note._id)
   await invalidateSearch(ctx, note.userId)
 }

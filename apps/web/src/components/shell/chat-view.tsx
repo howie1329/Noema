@@ -71,7 +71,7 @@ export function ChatView({
     text: string
     passage?: { text: string } | null
   } | null>(null)
-  const hydratedChatId = useRef<string | null>(null)
+  const hydratedRevision = useRef<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
   useEffect(() => {
     if (initialQuestion || passage)
@@ -120,10 +120,21 @@ export function ChatView({
   useEffect(() => {
     if (isDraft) return
     if (messagesLoading) return
-    if (hydratedChatId.current === chatId) return
-    hydratedChatId.current = chatId
+    // Another workspace can finish a turn while this view is idle.
+    if (status === "streaming" || status === "submitted") return
+    const last = storedMessages.at(-1)
+    const revision = [chatId, last?._id, last?.status, last?.updatedAt].join(":")
+    if (hydratedRevision.current === revision) return
+    if (
+      hydratedRevision.current?.startsWith(chatId + ":") &&
+      last?.status === "streaming"
+    ) return
+    hydratedRevision.current = revision
     setMessages(initialMessages)
-  }, [chatId, initialMessages, isDraft, messagesLoading, setMessages])
+  }, [
+    chatId, initialMessages, isDraft, messagesLoading,
+    setMessages, status, storedMessages,
+  ])
 
   useEffect(() => {
     if (error) {

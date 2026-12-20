@@ -58,6 +58,7 @@ app.post("/note-ask", async (c) => {
     )
     const body: unknown = await c.req.json()
     return await handleNoteAskPost({
+      signal: c.req.raw.signal,
       body,
       token,
       convexUrl: chatEnv.convexUrl,
@@ -83,6 +84,7 @@ app.post("/chat", async (c) => {
     )
     const body: unknown = await c.req.json()
     return await handleChatPost({
+      signal: c.req.raw.signal,
       body,
       token,
       convexUrl: chatEnv.convexUrl,

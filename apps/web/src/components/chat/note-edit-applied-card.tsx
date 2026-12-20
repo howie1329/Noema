@@ -10,6 +10,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { editLineCounts } from "@/lib/ai-edit"
 import {
   claimAiEdit,
+  flushOpenNoteEditor,
   getOpenNoteEditor,
   queueAiEditHighlight,
 } from "@/lib/open-note-editor"
@@ -60,29 +61,43 @@ export function NoteEditAppliedFailed({
 export function useApplyPendingAiEdit(editId: Id<"aiEdits"> | null) {
   const edit = useQuery(api.aiEdits.get, editId ? { editId } : "skip")
   const applyOnServer = useMutation(api.aiEdits.applyOnServer)
+  const undo = useMutation(api.aiEdits.undo)
 
   useEffect(() => {
     if (!edit || edit.status !== "pending") return
     if (!claimAiEdit(edit._id)) return
     const open = getOpenNoteEditor(edit.noteId)
-    if (open) {
-      void open
-        .applyAiEdit({ editId: edit._id, edits: edit.edits })
-        .catch((error) => {
-          toastConvexError("Couldn't edit the note", error)
-        })
-      return
-    }
-    void applyOnServer({ editId: edit._id })
+    const apply = open
+      ? open.applyAiEdit({ editId: edit._id, edits: edit.edits })
+      : flushOpenNoteEditor(edit.noteId).then(() =>
+          applyOnServer({ editId: edit._id }),
+        )
+    void apply
       .then((result) => {
         if (result.status === "failed") {
-          toast.error("Couldn't edit the note")
+          toast.error("Couldn’t apply the edit. Check the note and try again.")
+        } else if (result.status === "applied" && edit.origin === "inline") {
+          toast.success("Edited note", {
+            action: {
+              label: "Undo",
+              onClick: async () => {
+                try {
+                  await flushOpenNoteEditor(edit.noteId)
+                  const undone = await undo({ editId: edit._id })
+                  if (undone.status === "conflict")
+                    toast.error("The note changed after this edit.")
+                } catch (error) {
+                  toastConvexError("Couldn't undo the edit", error)
+                }
+              },
+            },
+          })
         }
       })
       .catch((error) => {
         toastConvexError("Couldn't edit the note", error)
       })
-  }, [applyOnServer, edit])
+  }, [applyOnServer, edit, undo])
 
   return edit
 }
@@ -116,7 +131,14 @@ export function NoteEditAppliedCard({
     return <NoteEditAppliedPending compact={compact} />
   }
   if (edit.status === "failed") {
-    return <NoteEditAppliedFailed compact={compact} detail={edit.error} />
+    return (
+      <NoteEditAppliedFailed
+        compact={compact}
+        detail={
+          edit.error === "stale" ? "The note changed. Try again." : edit.error
+        }
+      />
+    )
   }
 
   const counts = editLineCounts(edit.edits)
@@ -137,6 +159,7 @@ export function NoteEditAppliedCard({
     if (!showActions || undoing) return
     setUndoing(true)
     try {
+      await flushOpenNoteEditor(edit.noteId)
       const result = await undoEdit({ editId: edit._id })
       setConflict(result.status === "conflict")
     } catch (error) {

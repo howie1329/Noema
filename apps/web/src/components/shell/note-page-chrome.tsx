@@ -78,7 +78,7 @@ export function NotePage({
   editor: Editor
   children: ReactNode
   wordCount: number
-  status: NoteSaveStatus
+  status: NoteSaveStatus | "conflict"
   onRetry: () => void
   draft?: boolean
   className?: string
@@ -87,7 +87,7 @@ export function NotePage({
     <div
       className={cn(
         "note-editor-scroll flex min-h-0 min-w-0 flex-1 flex-col",
-        className,
+        className
       )}
     >
       <ScrollArea className="min-h-0 flex-1">
@@ -102,15 +102,21 @@ export function NotePage({
         </span>
         <span aria-hidden>·</span>
         {status === "error" ? (
-          <span role="alert" className="text-destructive">
-            Couldn&apos;t save this note.{" "}
+          <span data-save-error="" role="alert" className="text-destructive">
+            Couldn&apos;t save changes.{" "}
             <button type="button" className="underline" onClick={onRetry}>
               Retry
             </button>
           </span>
         ) : (
           <span role="status">
-            {status === "saving" ? "Saving…" : draft ? "Draft" : "Saved"}
+            {status === "conflict"
+              ? "Unsaved draft"
+              : status === "saving"
+                ? "Saving…"
+                : draft
+                  ? "Draft"
+                  : "Saved"}
           </span>
         )}
       </footer>

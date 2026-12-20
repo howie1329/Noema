@@ -11,22 +11,39 @@ const noteEditProposalStatus = v.union(
   v.literal("rejected"),
   v.literal("stale"),
   v.literal("failed"),
-  v.literal("dismissed"),
+  v.literal("dismissed")
 )
 
 const messageRole = v.union(
   v.literal("system"),
   v.literal("user"),
-  v.literal("assistant"),
+  v.literal("assistant")
 )
 
 const messageStatus = v.union(
   v.literal("streaming"),
   v.literal("done"),
-  v.literal("error"),
+  v.literal("error")
 )
 
 export default defineSchema({
+  memoryDocuments: defineTable({
+    userId: v.id("users"),
+    projectId: v.optional(v.id("projects")),
+    body: v.string(),
+    revision: v.number(),
+    updatedAt: v.number(),
+  }).index("by_scope", ["userId", "projectId"]),
+  memoryChanges: defineTable({
+    documentId: v.id("memoryDocuments"),
+    revision: v.number(),
+    start: v.number(),
+    removed: v.array(v.string()),
+    added: v.array(v.string()),
+    chatId: v.optional(v.id("chats")),
+    undone: v.optional(v.boolean()),
+    undoOf: v.optional(v.id("memoryChanges")),
+  }).index("by_revision", ["documentId", "revision"]),
   searchRevisions: defineTable({
     userId: v.id("users"),
     revision: v.number(),
@@ -42,14 +59,40 @@ export default defineSchema({
     email: v.optional(v.string()),
     name: v.optional(v.string()),
     imageUrl: v.optional(v.string()),
+    useMemory: v.optional(v.boolean()),
   })
     .index("by_tokenIdentifier", ["tokenIdentifier"])
     .index("by_clerkId", ["clerkId"]),
+  workspaces: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    order: v.number(),
+    isDefault: v.boolean(),
+    backfill: v.optional(
+      v.object({
+        table: v.union(
+          v.literal("projects"),
+          v.literal("notes"),
+          v.literal("chats")
+        ),
+        cursor: v.union(v.string(), v.null()),
+      })
+    ),
+  }).index("by_owner", ["userId", "order"]),
+  workspaceItems: defineTable({
+    workspaceId: v.id("workspaces"),
+    itemId: v.union(v.id("notes"), v.id("chats"), v.id("projects")),
+    order: v.number(),
+    excluded: v.boolean(),
+  })
+    .index("by_order", ["workspaceId", "excluded", "order"])
+    .index("by_item", ["itemId", "workspaceId"]),
   sidebarPreferences: defineTable({
+    workspaceId: v.optional(v.id("workspaces")),
     userId: v.id("users"),
     pins: v.array(v.union(v.id("notes"), v.id("chats"), v.id("projects"))),
     recent: v.array(v.union(v.id("notes"), v.id("chats"))),
-  }).index("by_userId", ["userId"]),
+  }).index("by_userId", ["userId", "workspaceId"]),
   projects: defineTable({
     userId: v.id("users"),
     name: v.string(),
@@ -58,7 +101,12 @@ export default defineSchema({
     sidebarOrder: v.optional(v.number()),
     updatedAt: v.number(),
   })
-    .searchIndex("search_name", { searchField: "name", filterFields: ["userId"] })
+    .index("by_name", ["userId", "name"])
+    .index("by_userId_and_updatedAt", ["userId", "updatedAt"])
+    .searchIndex("search_name", {
+      searchField: "name",
+      filterFields: ["userId"],
+    })
     .index("by_userId", ["userId"])
     .index("by_userId_and_archived_and_updatedAt", [
       "userId",
@@ -72,7 +120,11 @@ export default defineSchema({
     model: v.string(),
     version: v.number(),
     contentHash: v.optional(v.string()),
-    status: v.union(v.literal("pending"), v.literal("ready"), v.literal("failed")),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("ready"),
+      v.literal("failed")
+    ),
     scheduledJobId: v.optional(v.id("_scheduled_functions")),
     attempts: v.number(),
     lastError: v.optional(v.string()),
@@ -88,6 +140,7 @@ export default defineSchema({
   notes: defineTable({
     userId: v.id("users"),
     title: v.string(),
+    bodyRevision: v.optional(v.number()),
     body: v.string(),
     type: v.optional(v.string()),
     status: v.optional(noteStatus),
@@ -96,10 +149,18 @@ export default defineSchema({
     sidebarOrder: v.optional(v.number()),
     updatedAt: v.number(),
   })
-    .searchIndex("search_title", { searchField: "title", filterFields: ["userId"] })
-    .searchIndex("search_body", { searchField: "body", filterFields: ["userId"] })
+    .searchIndex("search_title", {
+      searchField: "title",
+      filterFields: ["userId"],
+    })
+    .searchIndex("search_body", {
+      searchField: "body",
+      filterFields: ["userId"],
+    })
     .index("by_userId", ["userId"])
     .index("by_userId_and_updatedAt", ["userId", "updatedAt"])
+    .index("by_loose", ["userId", "projectId", "updatedAt"])
+    .index("by_name", ["userId", "title"])
     .index("by_projectId_and_updatedAt", ["projectId", "updatedAt"]),
   noteLinks: defineTable({
     userId: v.id("users"),
@@ -123,10 +184,15 @@ export default defineSchema({
     sidebarOrder: v.optional(v.number()),
     updatedAt: v.number(),
   })
-    .searchIndex("search_title", { searchField: "title", filterFields: ["userId"] })
+    .searchIndex("search_title", {
+      searchField: "title",
+      filterFields: ["userId"],
+    })
     .index("by_userId", ["userId"])
     .index("by_userId_and_updatedAt", ["userId", "updatedAt"])
     .index("by_noteId_and_updatedAt", ["noteId", "updatedAt"])
+    .index("by_loose", ["userId", "projectId", "updatedAt"])
+    .index("by_name", ["userId", "title"])
     .index("by_projectId_and_updatedAt", ["projectId", "updatedAt"]),
   messages: defineTable({
     chatId: v.id("chats"),
@@ -143,7 +209,10 @@ export default defineSchema({
     errorText: v.optional(v.string()),
     updatedAt: v.number(),
   })
-    .searchIndex("search_text", { searchField: "searchText", filterFields: ["userId"] })
+    .searchIndex("search_text", {
+      searchField: "searchText",
+      filterFields: ["userId"],
+    })
     .index("by_chatId", ["chatId"])
     .index("by_chatId_and_uiId", ["chatId", "uiId"]),
   noteEditProposals: defineTable({
@@ -155,6 +224,7 @@ export default defineSchema({
     origin: v.optional(v.union(v.literal("chat"), v.literal("note"))),
     requestText: v.optional(v.string()),
     anchorSnippet: v.optional(v.string()),
+    baseBodyRevision: v.optional(v.number()),
     oldText: v.optional(v.string()),
     newText: v.optional(v.string()),
     reason: v.optional(v.string()),
@@ -174,6 +244,7 @@ export default defineSchema({
     createdAt: v.number(),
   }).index("by_note", ["noteId"]),
   aiEdits: defineTable({
+    baseBodyRevision: v.optional(v.number()),
     noteId: v.id("notes"),
     userId: v.id("users"),
     chatId: v.optional(v.id("chats")),
@@ -182,14 +253,14 @@ export default defineSchema({
       v.object({
         oldMarkdown: v.string(),
         newMarkdown: v.string(),
-      }),
+      })
     ),
     reason: v.string(),
     status: v.union(
       v.literal("pending"),
       v.literal("applied"),
       v.literal("failed"),
-      v.literal("undone"),
+      v.literal("undone")
     ),
     preVersionId: v.optional(v.id("noteVersions")),
     postVersionId: v.optional(v.id("noteVersions")),
