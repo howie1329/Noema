@@ -1,5 +1,6 @@
 "use node"
 
+import { job, sections, version } from "./lib/memory_sections"
 import { createHash } from "node:crypto"
 import { EmbeddingError, request } from "./lib/embedding_provider"
 import { v } from "convex/values"
@@ -144,6 +145,78 @@ export const exchange = internalAction({
       })
     }
     await ctx.runMutation(internal.embeddings.finishExchange, { id, embedding })
+    return null
+  },
+})
+
+export const indexMemory = internalAction({
+  args: { ...job, attempt: v.optional(v.number()) },
+  returns: v.null(),
+  handler: async (ctx, { attempt = 0, ...args }): Promise<null> => {
+    const doc = await ctx.runQuery(internal.memoryIndex.load, args)
+    if (!doc) return null
+    const known = new Set(doc.hashes)
+    const parts = sections(doc.body).map((part) => {
+      const input =
+        part.heading + "\n" + doc.body.slice(part.start, part.end).trim()
+      const hash = createHash("sha256")
+        .update(version + "\n" + input)
+        .digest("hex")
+      return { ...part, input, hash }
+    })
+    const missing = parts.filter((p) => !known.has(p.hash))
+    const vectors = new Map<string, number[]>()
+    try {
+      for (let i = 0; i < missing.length; i += 8) {
+        if (!(await ctx.runQuery(internal.memoryIndex.pending, args)))
+          return null
+        const batch = missing.slice(i, i + 8)
+        const result = await request(batch.map((p) => p.input))
+        batch.forEach((p, j) => vectors.set(p.hash, result[j]!))
+      }
+    } catch (error) {
+      if (error instanceof EmbeddingError && error.transient && attempt < 2)
+        await ctx.scheduler.runAfter(
+          Math.min(120000, Math.max(error.retryAfter, 5000 * 2 ** attempt)),
+          internal.generateEmbedding.indexMemory,
+          { ...args, attempt: attempt + 1 }
+        )
+      console.warn("Memory embedding failed", { attempt })
+      return null
+    }
+    await ctx.runMutation(internal.memoryIndex.publish, {
+      ...args,
+      parts: parts.map(({ start, end, heading, hash }) => ({
+        start,
+        end,
+        heading,
+        hash,
+        embedding: vectors.get(hash),
+      })),
+    })
+    console.info("Memory indexed", {
+      sections: parts.length,
+      embedded: missing.length,
+    })
+    return null
+  },
+})
+
+// Check provider access and ranking before scheduling any existing memory.
+export const migrateMemory = internalAction({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx): Promise<null> => {
+    const [query, related, unrelated] = await request([
+      "Which database stores project records?",
+      "We persist application data in Convex.",
+      "The preferred shirt color is blue.",
+    ])
+    const score = (vector: number[]) =>
+      vector.reduce((sum, n, i) => sum + n * query![i]!, 0)
+    if (score(related!) <= score(unrelated!))
+      throw new Error("Memory ranking check failed")
+    await ctx.runMutation(internal.memoryIndex.rebuild, {})
     return null
   },
 })

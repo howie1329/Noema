@@ -49,10 +49,14 @@ Every account and folder has a permanent place to open Memory. Convex creates a 
 
 ### 3. Retrieval from current documents
 
-- [ ] Start with the latest personal and applicable folder Markdown when they fit the available context budget. Keep ordinary chat working if memory is unavailable. Confirm scope and settings on each turn. Label each source so the model can distinguish current memory from historical evidence.
-- [ ] Add a derived `memoryEntries` index for granular retrieval as documents grow. Split Markdown by headings and meaningful blocks, preserving heading paths and source ranges. Store owner, scope, document ID, revision, content hash and embedding. Use the existing OpenRouter embedding model and shared validation. Reuse unchanged vectors only within the authorized document.
-- [ ] Invalidate the previous revision at save time. Publish only entries matching the current document revision. Enforce ownership and exact scope in candidate selection and again before returning text. If indexing is behind, use current Markdown within budget or omit it. Never fall back to obsolete entries.
-- [ ] Rebuild the index entirely from Markdown. Allow retries without rewriting the document or creating history. Preserve provenance only when the source mapping remains reliable after edits.
+- [x] Start with the latest personal and applicable folder Markdown when they fit the available context budget. Keep ordinary chat working if memory is unavailable. Confirm scope and settings on each turn. Label each source so the model can distinguish current memory from historical evidence.
+- [x] Add a derived `memoryEntries` index for granular retrieval as documents grow. Split Markdown by headings and meaningful blocks, preserving heading paths and source ranges. Store owner, scope, document ID, revision, content hash and embedding. Use the existing OpenRouter embedding model and shared validation. Reuse unchanged vectors only within the authorized document.
+- [x] Invalidate the previous revision at save time. Publish only entries matching the current document revision. Enforce ownership and exact scope in candidate selection and again before returning text. If indexing is behind, use current Markdown within budget or omit it. Never fall back to obsolete entries.
+- [x] Rebuild the index entirely from Markdown. Allow retries without rewriting the document or creating history. Preserve provenance only when the source mapping remains reliable after edits.
+
+Chat and note Ask include full documents within the smaller of 2,000 tokens and the available input budget. On overflow, select eight candidates per document with a 0.02 folder preference. Use keyword matching against current Markdown during indexing or provider failures. The splitter targets about 1,000 characters per passage and the server counts exact prompt tokens.
+
+After 30 quiet seconds, index changed sections through OpenRouter. Disabling memory pauses work and keeps existing vectors. Re-enabling reconciles edits. Run `npx convex run generateEmbedding:migrateMemory` to verify synthetic ranking before scheduling existing enabled documents. Use `memoryIndex:rebuild` to retry incomplete documents, or pass `{"force":true}` to reconstruct all entries. Neither changes edit history.
 
 ### 4. Automatic maintenance
 

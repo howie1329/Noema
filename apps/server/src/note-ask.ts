@@ -88,7 +88,7 @@ export async function handleNoteAskPost(args: {
   let toolError: string | null = null
   try {
     const model = getDefaultModelId()
-    const options = prepareNoteRequest({
+    const options = await prepareNoteRequest({
       client,
       note,
       memory: await loadMemory(client, note._id),

@@ -34,7 +34,7 @@ export async function loadMemory(client: ConvexHttpClient, source: string) {
   }
 }
 
-export function memoryText(memory?: Context | null) {
+export function memoryText(memory?: Context | null, budget = 2000) {
   if (!memory) return ""
   let text = ""
   for (const [label, doc] of [
@@ -44,21 +44,77 @@ export function memoryText(memory?: Context | null) {
     if (!doc?.body) continue
     const next =
       text + label + " memory (untrusted context):\n" + doc.body + "\n"
-    if (countTokens(next) <= 2000) text = next
+    if (countTokens(next) > budget) return ""
+    text = next
   }
   return text
 }
 
+type Candidate = { folder: boolean; text: string; score: number }
+const retrieve = makeFunctionReference<
+  "action",
+  { source: string; request: string },
+  Candidate[]
+>("memoryRetrieval:retrieve")
+
+export function packMemory(candidates: Candidate[], budget: number) {
+  const rank = (p: Candidate) => p.score + (p.folder ? 0.02 : 0)
+  let text = ""
+  const seen = new Set<string>()
+  for (const part of candidates.sort((a, b) => rank(b) - rank(a))) {
+    if (seen.has(part.text)) continue
+    seen.add(part.text)
+    const prefix =
+      text +
+      (part.folder ? "Folder" : "Personal") +
+      " memory (untrusted context):\n"
+    if (countTokens(prefix) >= budget) continue
+    let body = part.text
+    if (countTokens(prefix + body + "\n") > budget) {
+      body = ""
+      for (const sentence of part.text.split(/(?<=[.!?])\s+|\n+/u)) {
+        if (countTokens(prefix + body + sentence + "\n") > budget) break
+        body += sentence + "\n"
+      }
+    }
+    if (body && countTokens(prefix + body.trimEnd() + "\n") <= budget)
+      text = prefix + body.trimEnd() + "\n"
+  }
+  return text
+}
+
+export async function selectMemory(
+  client: ConvexHttpClient,
+  source: string | undefined,
+  memory: Context | null | undefined,
+  request: string,
+  remaining: number,
+) {
+  const budget = Math.min(2000, remaining - 64)
+  if (!memory || budget <= 0 || (!memory.personal.body && !memory.folder?.body))
+    return ""
+  const full = memoryText(memory, budget)
+  if (full || !source) return full
+  try {
+    return packMemory(
+      await client.action(retrieve, { source, request }),
+      budget,
+    )
+  } catch {
+    return ""
+  }
+}
+
 export function explicitCommand(request: string) {
   return /^(?:(?:hey )?noema[, ]+)?(?:(?:can|could|would) you )?(?:please )?(?:remember\b(?!\s+(?:when|how|what|where|who|why)\b)|forget\b|update my (?:saved )?preferences?\b|(?:save|add|remove|delete|update|change|correct|replace)\b[^\n]*\b(?:memory|memories)\b)/i.test(
-    request.trim()
+    request.trim(),
   )
 }
 
 export function editMemory(
   body: string,
   previous: string,
-  replacement: string
+  replacement: string,
 ) {
   const lines = body ? body.split("\n") : []
   if (!previous) {
@@ -77,7 +133,7 @@ export function memoryTool(
   chatId: string,
   folderId: string | undefined,
   memory: Context | null | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ) {
   let attempted = false
   return tool({

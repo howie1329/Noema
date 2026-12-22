@@ -28,12 +28,30 @@ const messageStatus = v.union(
 
 export default defineSchema({
   memoryDocuments: defineTable({
+    indexedKey: v.optional(v.string()),
     userId: v.id("users"),
     projectId: v.optional(v.id("projects")),
     body: v.string(),
     revision: v.number(),
     updatedAt: v.number(),
   }).index("by_scope", ["userId", "projectId"]),
+  memoryEntries: defineTable({
+    documentId: v.id("memoryDocuments"),
+    userId: v.id("users"),
+    projectId: v.optional(v.id("projects")),
+    key: v.string(),
+    hash: v.string(),
+    heading: v.string(),
+    start: v.number(),
+    end: v.number(),
+    embedding: v.array(v.float64()),
+  })
+    .index("by_documentId", ["documentId"])
+    .vectorIndex("by_embedding", {
+      vectorField: "embedding",
+      dimensions: DIMENSIONS,
+      filterFields: ["key"],
+    }),
   memoryChanges: defineTable({
     documentId: v.id("memoryDocuments"),
     revision: v.number(),
@@ -59,6 +77,7 @@ export default defineSchema({
     email: v.optional(v.string()),
     name: v.optional(v.string()),
     imageUrl: v.optional(v.string()),
+    memoryGeneration: v.optional(v.number()),
     useMemory: v.optional(v.boolean()),
   })
     .index("by_tokenIdentifier", ["tokenIdentifier"])

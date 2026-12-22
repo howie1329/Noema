@@ -114,7 +114,7 @@ test("failed or cancelled sections cannot produce complete summaries", async () 
 })
 test("partial context forces a whole summary and inline tools cannot read other notes", async () => {
   const request = "Summarize the whole note"
-  const options = prepareNoteRequest({
+  const options = await prepareNoteRequest({
     client: {} as never,
     note: { ...note, body: note.body.repeat(3) },
     model,

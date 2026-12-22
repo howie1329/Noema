@@ -156,7 +156,7 @@ Markdown downloads for notes and individual responses are tracked in phase 4.
 
 ## 8. Memory, skills and agents
 
-- [ ] Keep personal and folder memory in editable Markdown with a rebuildable retrieval index. See the [memory plan](superpowers/plans/2026-12-14-memory-and-retrieval.md)
+- [x] Keep personal and folder memory in editable Markdown with a rebuildable retrieval index. See the [memory plan](superpowers/plans/2026-12-14-memory-and-retrieval.md)
 - [ ] Summarize where a project left off and suggest relevant past work
 - [ ] Detect contradictions across documents and suggest consistent updates
 - [ ] Save repeated workflows as skills with instructions, context, tools and output formats

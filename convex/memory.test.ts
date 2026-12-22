@@ -1,7 +1,8 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test"
 import { afterEach, beforeEach, vi, expect, it } from "vitest"
-import { api } from "./_generated/api"
+import { sections } from "./lib/memory_sections"
+import { api, internal } from "./_generated/api"
 import schema from "./schema"
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"])
@@ -120,4 +121,108 @@ it("expires history without touching current Markdown", async () => {
   await t.finishAllScheduledFunctions(vi.runAllTimers)
   expect(await owner.query(api.memory.changeStatus, args)).toBeNull()
   expect((await owner.query(api.memory.get, personal))?.body).toBe("Current")
+})
+
+it("bounds long passages and preserves unicode and nested headings", () => {
+  const text =
+    "# Project\n" + "a".repeat(510) + "\n\n## Database\n" + "🙂".repeat(2000)
+  const parts = sections(text)
+  expect(parts.map((p) => text.slice(p.start, p.end)).join("")).toBe(text)
+  expect(parts.at(-1)?.heading).toBe("Project / Database")
+  for (const p of parts)
+    expect(text.slice(p.start, p.end)).not.toMatch(
+      /^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/
+    )
+})
+it("invalidates old matches on edits, moves and pause cycles", async () => {
+  const { owner, t, source, projectId, other } = await setup()
+  const body = "Use Convex for storage"
+  await owner.mutation(api.memory.save, { projectId, revision: 0, body })
+  const doc = await t.run(({ db }) => db.query("memoryDocuments").first())
+  const job = { documentId: doc!._id, revision: 1, generation: 0 }
+  const part = {
+    heading: "",
+    start: 0,
+    end: body.length,
+    embedding: Array(1536).fill(0.01),
+    hash: "abc",
+  }
+  await t.mutation(internal.memoryIndex.publish, { ...job, parts: [part] })
+  const row = await t.run(({ db }) => db.query("memoryEntries").first())
+  const args = {
+    source,
+    request: "database",
+    matches: [{ id: row!._id, score: 0.8 }],
+  }
+  const read = () => owner.query(internal.memoryRetrieval.candidates, args)
+  expect((await read()).results[0].text).toBe(body)
+  expect(
+    (await other.query(internal.memoryRetrieval.candidates, args)).results
+  ).toEqual([])
+  await t.run(({ db }) => db.patch(source, { projectId: undefined }))
+  expect((await read()).results).toEqual([])
+  await t.run(({ db }) => db.patch(source, { projectId }))
+  await owner.mutation(api.memory.setEnabled, { enabled: false })
+  expect((await read()).results).toEqual([])
+  await owner.mutation(api.memory.save, {
+    projectId,
+    revision: 1,
+    body: "Use a new database",
+  })
+  await owner.mutation(api.memory.setEnabled, { enabled: true })
+  expect(
+    await t.query(internal.memoryIndex.pending, { ...job, revision: 2 })
+  ).toBe(false)
+  expect((await read()).results[0].text).toBe("Use a new database")
+  await t.mutation(internal.memoryIndex.publish, { ...job, parts: [part] })
+  expect((await read()).results[0].text).toBe("Use a new database")
+  const current = { ...job, revision: 2, generation: 2 }
+  expect((await t.query(internal.memoryIndex.load, current))?.hashes).toEqual([
+    "abc",
+  ])
+  await owner.mutation(api.memory.save, { projectId, revision: 2, body: "" })
+  expect((await read()).results).toEqual([])
+})
+
+vi.mock("./lib/embedding_provider", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("./lib/embedding_provider")>()
+  const vector = (text: string) =>
+    Array.from({ length: 1536 }, (_, i) =>
+      Number(i === (/Convex|database/.test(text) ? 0 : 1))
+    )
+  return {
+    ...actual,
+    request: vi.fn(async (texts: string[]) => texts.map(vector)),
+    queryVector: vi.fn(async (text: string) => vector(text)),
+  }
+})
+
+it("indexes changed passages only, ranks paraphrases and falls back during outages", async () => {
+  const provider = await import("./lib/embedding_provider")
+  const { t, owner, source } = await setup()
+  const save = async (revision: number, detail: string) => {
+    await owner.mutation(api.memory.save, {
+      ...personal,
+      revision,
+      body: "Tea. ".repeat(120) + "\n\n" + detail,
+    })
+    const doc = await t.run(({ db }) => db.query("memoryDocuments").first())
+    await t.action(internal.generateEmbedding.indexMemory, {
+      documentId: doc!._id,
+      revision: revision + 1,
+      generation: 0,
+    })
+  }
+  await save(0, "Store data in Convex.")
+  await save(1, "Persist data in Convex.")
+  expect(vi.mocked(provider.request).mock.calls.at(-1)?.[0]).toHaveLength(1)
+  const read = (request: string) =>
+    owner.action(api.memoryRetrieval.retrieve, { source, request })
+  expect((await read("database"))[0]?.text).toContain("Persist data")
+  vi.mocked(provider.queryVector).mockRejectedValueOnce(new Error("timeout"))
+  expect((await read("Convex")).map((p) => p.text)).toEqual([
+    "Persist data in Convex.",
+  ])
+  expect((await read("database"))[0]?.text).toContain("Persist data")
 })

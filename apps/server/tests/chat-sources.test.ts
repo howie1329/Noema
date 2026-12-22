@@ -76,7 +76,7 @@ test("a folder grants reads only for listed items, only for the current turn", a
     {},
   )
   assert.equal(visibleLabels(link), "Old name")
-  const options = prepareNoteRequest({
+  const options = await prepareNoteRequest({
     client,
     chatId: "current",
     model: getDefaultModelId(),

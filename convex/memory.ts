@@ -8,6 +8,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server"
+import { QUIET_MS } from "./lib/embedding_config"
 import { requireCurrentUser } from "./lib/auth"
 import { requireOwnedProject } from "./lib/project_assign"
 
@@ -54,7 +55,15 @@ export const setEnabled = mutation({
   returns: v.null(),
   handler: async (ctx, { enabled }) => {
     const user = await requireCurrentUser(ctx)
-    await ctx.db.patch(user._id, { useMemory: enabled })
+    if ((user.useMemory !== false) === enabled) return null
+    await ctx.db.patch(user._id, {
+      useMemory: enabled,
+      memoryGeneration: (user.memoryGeneration ?? 0) + 1,
+    })
+    if (enabled)
+      await ctx.scheduler.runAfter(0, internal.memoryIndex.rebuild, {
+        userId: user._id,
+      })
     return null
   },
 })
@@ -109,6 +118,22 @@ async function write(
     ? doc._id
     : await ctx.db.insert("memoryDocuments", { userId, projectId, ...fields })
   if (doc) await ctx.db.patch(doc._id, fields)
+  const user = await ctx.db.get(userId)
+  if (!body)
+    await ctx.scheduler.runAfter(0, internal.memoryIndex.clear, {
+      documentId,
+      revision: fields.revision,
+    })
+  else if (user && user.useMemory !== false)
+    await ctx.scheduler.runAfter(
+      QUIET_MS,
+      internal.generateEmbedding.indexMemory,
+      {
+        documentId,
+        revision: fields.revision,
+        generation: user.memoryGeneration ?? 0,
+      }
+    )
   // Store only the changed lines. Later changes can shift their position.
   const before = lines(previous.body),
     after = lines(body)

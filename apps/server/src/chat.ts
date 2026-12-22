@@ -209,7 +209,7 @@ export async function handleChatPost(args: {
   )
   let options
   try {
-    options = prepareNoteRequest({
+    options = await prepareNoteRequest({
       sources,
       client,
       note,

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
+import { countTokens } from "../src/token-budget.js"
 import test from "node:test"
 import {
+  packMemory,
+  selectMemory,
   editMemory,
   explicitCommand,
   memoryText,
@@ -78,4 +81,40 @@ test("chat writes bind the source and revision, and cannot replay or silently sw
   assert.deepEqual(writes, [
     { chatId: "chat", projectId: "folder", revision: 3, body: "- Go" },
   ])
+})
+
+test("adaptive retrieval respects framing, exact fit and zero space", async () => {
+  const memory = {
+    personal: { body: "Use Convex", revision: 1 },
+    folder: null,
+    projectId: null,
+  }
+  const full = memoryText(memory)
+  let calls = 0
+  const client = {
+    action: async () => {
+      calls++
+      return [{ folder: false, text: "Go", score: 1 }]
+    },
+  } as never
+  const read = (space: number) =>
+    selectMemory(client, "source", memory, "database", space)
+  assert.equal(await read(64 + countTokens(full)), full)
+  assert.equal(await read(64), "")
+  assert.equal(calls, 0)
+  const output = await read(63 + countTokens(full))
+  assert.ok(countTokens(output) < countTokens(full))
+  assert.equal(calls, 1)
+})
+test("folder bias only breaks near ties and duplicate passages appear once", () => {
+  const personal = { folder: false, text: "personal fact", score: 0.8 }
+  const folder = { folder: true, text: "folder fact", score: 0.79 }
+  const text = packMemory([personal, folder, personal], 2000)
+  assert.match(text, /^Folder/)
+  assert.equal(text.split("personal fact").length, 2)
+  assert.match(
+    packMemory([{ ...personal, score: 0.95 }, folder], 2000),
+    /^Personal/,
+  )
+  assert.equal(packMemory([personal], 1), "")
 })
