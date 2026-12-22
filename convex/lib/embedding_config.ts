@@ -1,6 +1,6 @@
 import { stripMentionUrls } from "./mentions"
 
-export const MODEL = "openai/text-embedding-3-small"
+export { MODEL } from "./embedding_model"
 export const VERSION = 2
 export const DIMENSIONS = 1536
 export const SECTION_TOKENS = 8000

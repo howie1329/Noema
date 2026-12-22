@@ -1,7 +1,7 @@
 // Run with node --env-file=apps/server/.env.local scripts/evaluate-search.mjs
 import { createOpenRouter } from "@openrouter/ai-sdk-provider"
 import { embedMany, cosineSimilarity } from "ai"
-import { MODEL } from "../convex/lib/embedding_config.ts"
+import { MODEL } from "../convex/lib/embedding_model.ts"
 
 const notes = {
   pricing:
@@ -47,7 +47,24 @@ const notes = {
   games: "Chess openings for beginners",
   art: "Watercolor landscape techniques",
 }
+// Include completed exchanges alongside notes when evaluating mixed search.
+const chats = {
+  luggage:
+    "What if the airline loses my suitcase?\n\nKeep medication and a change of clothes in your carry-on. File a missing bag report before leaving arrivals.",
+  backups:
+    "How can we recover after a disk failure?\n\nKeep encrypted nightly copies offsite and rehearse restoring the database every quarter.",
+  dog: "How do I stop the puppy chewing shoes?\n\nPut footwear away and redirect him to a rubber toy.",
+  plantsChat:
+    "Who can water the garden while we travel?\n\nMaya agreed to come by on Tuesdays and Fridays.",
+  dates:
+    "When are we releasing the beta?\n\nWe agreed to invite the first group on September 12.",
+}
 const cases = [
+  ["lost baggage claim", "luggage"],
+  ["disaster recovery strategy", "backups"],
+  ["protecting sneakers from my dog", "dog"],
+  ["plant care during vacation", "plantsChat"],
+  ["early access launch date", "dates"],
   ["How should I charge customers?", "pricing"],
   ["unpaid card transactions", "billing"],
   ["how to feed sourdough", "bread"],
@@ -72,10 +89,11 @@ const cases = [
 const model = createOpenRouter({
   apiKey: process.env.OPENROUTER_API_KEY,
 }).textEmbeddingModel(MODEL)
-const ids = Object.keys(notes)
+const corpus = { ...notes, ...chats }
+const ids = Object.keys(corpus)
 const { embeddings } = await embedMany({
   model,
-  values: [...Object.values(notes), ...cases.map(([q]) => q)],
+  values: [...Object.values(corpus), ...cases.map(([q]) => q)],
   maxRetries: 0,
 })
 const ranked = cases.map(([, expected], i) => ({
@@ -106,13 +124,25 @@ for (let i = 25; i <= 75; i += 5) {
   rows.push({
     threshold,
     precision: correct / (returned || 1),
-    coverage: covered / 15,
+    coverage: covered / cases.filter(([, expected]) => expected).length,
+    chatCoverage:
+      ranked.filter(
+        ({ expected, hits }) =>
+          expected in chats &&
+          hits.some((hit) => hit.id === expected && hit.score >= threshold)
+      ).length / Object.keys(chats).length,
     empty,
   })
 }
 console.table(rows)
 const best = rows
-  .filter((r) => r.precision >= 0.8 && r.coverage >= 0.8 && r.empty >= 4)
+  .filter(
+    (r) =>
+      r.precision >= 0.8 &&
+      r.coverage >= 0.8 &&
+      r.chatCoverage >= 0.8 &&
+      r.empty >= 4
+  )
   .sort((a, b) => b.coverage - a.coverage || b.precision - a.precision)[0]
 console.log(best ?? "No qualifying threshold")
 if (!best) process.exitCode = 1

@@ -1,3 +1,4 @@
+import { invalidateSearch } from "./lib/search_revision"
 import { join, clearMemberships } from "./lib/workspace"
 import {
   paginationOptsValidator,
@@ -96,6 +97,13 @@ async function deleteMessagesForChat(
       return
     }
     for (const message of batch) {
+      if (message.questionId) {
+        const row = await ctx.db
+          .query("chatEmbeddings")
+          .withIndex("by_answer", (q) => q.eq("answerId", message._id))
+          .unique()
+        if (row) await ctx.db.delete(row._id)
+      }
       await ctx.db.delete(message._id)
     }
   }
@@ -298,6 +306,8 @@ export const update = mutation({
       patch.updatedAt = now
       await ctx.db.patch(args.chatId, patch)
     }
+    if (args.title !== undefined || args.projectId !== undefined)
+      await invalidateSearch(ctx, user._id)
 
     return null
   },
@@ -323,6 +333,7 @@ export const remove = mutation({
     await deleteMessagesForChat(ctx, args.chatId)
     await clearMemberships(ctx, args.chatId)
     await ctx.db.delete(args.chatId)
+    await invalidateSearch(ctx, user._id)
     return null
   },
 })

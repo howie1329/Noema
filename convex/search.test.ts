@@ -63,16 +63,16 @@ it("ranks titles, deduplicates hits and resolves only owned recents", async () =
     excerpt: "Plan for winter",
   })
   expect(
-    await user.query(api.search.workspace, { text: "winter" }),
+    await user.query(api.search.workspace, { text: "winter" })
   ).toHaveLength(1)
   expect(
-    await user.query(api.search.workspace, { text: "archive" }),
+    await user.query(api.search.workspace, { text: "archive" })
   ).toMatchObject([{ id: projectId }])
   expect(
     await user.query(api.search.workspace, {
       text: "",
       recent: [foreign, chatId, noteId],
-    }),
+    })
   ).toMatchObject([{ id: chatId }, { id: noteId }])
   expect(await t.query(api.search.workspace, { text: "plan" })).toEqual([])
 })
@@ -101,7 +101,7 @@ it("indexes only visible text on completion and removes outdated matches", async
     status: "done",
   })
   expect(await search("winter")).toContainEqual(
-    expect.objectContaining({ id: chatId, excerpt: "winter" }),
+    expect.objectContaining({ id: chatId, excerpt: "winter" })
   )
   await user.mutation(api.messages.upsert, {
     ...args,
@@ -135,12 +135,12 @@ it("backfills existing messages idempotently without changing activity", async (
       role: "user",
       status: "done",
       updatedAt: 1,
-    }),
+    })
   )
   await t.mutation(internal.messages.backfillSearchText, {})
   await t.mutation(internal.messages.backfillSearchText, {})
   expect(
-    await user.query(api.search.workspace, { text: "historical" }),
+    await user.query(api.search.workspace, { text: "historical" })
   ).toMatchObject([{ id: chatId }])
   expect(await t.run((ctx) => ctx.db.get("messages", id))).toMatchObject({
     updatedAt: 1,
@@ -178,7 +178,7 @@ it("finds older items outside the shell pages and caps broad results", async () 
     title: "Plans",
   })
   expect(
-    await user.query(api.search.workspace, { text: "recent" }),
+    await user.query(api.search.workspace, { text: "recent" })
   ).toHaveLength(20)
 })
 
@@ -191,7 +191,7 @@ function mockEmbedding(vector = axis(0)) {
       object: "list",
       model: MODEL,
       data: [{ object: "embedding", index: 0, embedding: vector }],
-    }),
+    })
   )
   vi.stubGlobal("fetch", fetcher)
   return fetcher
@@ -267,7 +267,7 @@ it("does not embed unauthenticated, short or oversized queries", async () => {
   for (const text of ["", "  ", " a ", "ab"])
     expect(await user.action(api.search.semantic, { text })).toEqual([])
   expect(
-    await user.action(api.search.semantic, { text: "a".repeat(161) }),
+    await user.action(api.search.semantic, { text: "a".repeat(161) })
   ).toBeNull()
   expect(fetcher).not.toHaveBeenCalled()
 })
@@ -280,11 +280,11 @@ it("isolates provider errors, timeouts and malformed vectors from keyword search
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
   for (let i = 0; i < 3; i++)
     expect(
-      await user.action(api.search.semantic, { text: "winter" }),
+      await user.action(api.search.semantic, { text: "winter" })
     ).toBeNull()
   expect(fetcher).toHaveBeenCalledTimes(3)
   expect(
-    await user.query(api.search.workspace, { text: "winter" }),
+    await user.query(api.search.workspace, { text: "winter" })
   ).toHaveLength(1)
 })
 
@@ -314,14 +314,14 @@ it("ranks mention results from the current folder before the rest", async () => 
       title: "Plan",
       body: "",
       updatedAt: 5,
-    }),
+    })
   )
   await t.run((ctx) =>
     ctx.db.insert("sidebarPreferences", {
       userId,
       pins: [],
       recent: [looseId],
-    }),
+    })
   )
   const typed = await user.query(api.search.mentions, {
     text: "plan",
@@ -333,7 +333,7 @@ it("ranks mention results from the current folder before the rest", async () => 
       text: "plan",
       projectId,
       excludeNoteId: noteId,
-    }),
+    })
   ).toMatchObject([{ id: chatId }, { id: looseId }])
   const nearby = await user.query(api.search.mentions, {
     text: " ",
@@ -392,7 +392,7 @@ it("returns related notes from the current embedding and skips itself", async ()
       title: "Blank",
       body: "",
       updatedAt: 4,
-    }),
+    })
   )
   expect(await user.action(api.search.related, { noteId: blankId })).toEqual([])
   expect(await t.action(api.search.related, { noteId })).toEqual([])
@@ -424,4 +424,195 @@ it("refreshes revisions for note changes, moves, folder titles and embedding com
   expect(await revision()).toBe(5)
   await user.mutation(api.notes.remove, { noteId })
   expect(await revision()).toBe(6)
+})
+
+it("indexes completed exchanges, replaces stale work and removes deleted chat results", async () => {
+  vi.useFakeTimers()
+  const { t, user, chatId } = await setup()
+  const question = await user.mutation(api.messages.upsert, {
+    chatId,
+    uiId: "q",
+    role: "user",
+    status: "done",
+    parts: [
+      { type: "text", text: "monthly cost" },
+      { type: "reasoning", text: "hidden" },
+    ],
+  })
+  const answer = await user.mutation(api.messages.upsert, {
+    chatId,
+    uiId: "a",
+    questionUiId: "q",
+    role: "assistant",
+    status: "streaming",
+    parts: [],
+  })
+  const job = () => t.run((ctx) => ctx.db.query("chatEmbeddings").unique())
+  expect(await job()).toBeNull()
+  await user.mutation(api.messages.updateByUiId, {
+    chatId,
+    uiId: "a",
+    status: "done",
+    parts: [
+      { type: "text", text: "twelve dollars" },
+      { type: "tool-call", text: "hidden" },
+    ],
+  })
+  const id = (await job())!._id
+  expect(await t.query(internal.embeddings.loadExchange, { id })).toBe(
+    "monthly cost\n\ntwelve dollars"
+  )
+  await t.mutation(internal.embeddings.finishExchange, { id })
+  expect(await job()).toMatchObject({ status: "pending", attempt: 1 })
+  const embedding = Array(DIMENSIONS).fill(0.01)
+  await t.mutation(internal.embeddings.finishExchange, { id, embedding })
+  expect(
+    await user.query(internal.search.hydrate, {
+      ids: [id, id],
+      term: "pricing",
+    })
+  ).toMatchObject([
+    { id: chatId, messageId: answer, excerpt: "twelve dollars" },
+  ])
+  expect(
+    await user.query(api.search.workspace, { text: "monthly" })
+  ).toMatchObject([{ messageId: question }])
+  await t.run(async (ctx) => {
+    await ctx.db.insert("users", {
+      tokenIdentifier: "test|other",
+      clerkId: "other",
+    })
+  })
+  expect(
+    await t
+      .withIdentity({ tokenIdentifier: "test|other" })
+      .query(internal.search.hydrate, { ids: [id] })
+  ).toEqual([])
+  await user.mutation(api.messages.updateByUiId, {
+    chatId,
+    uiId: "q",
+    parts: [{ type: "text", text: "annual fee" }],
+  })
+  expect((await job())?._id).not.toEqual(id)
+  await t.mutation(internal.embeddings.finishExchange, { id, embedding })
+  expect(await user.query(internal.search.hydrate, { ids: [id] })).toEqual([])
+  await user.mutation(api.chats.remove, { chatId })
+  expect(await job()).toBeNull()
+})
+
+it("pages past 200 messages to a keyword match without embedding history", async () => {
+  const { t, user, userId, chatId } = await setup()
+  await t.run(async (ctx) => {
+    for (let i = 0; i <= 200; i++) {
+      const text = i === 200 ? "aubergine" : "hello"
+      await ctx.db.insert("messages", {
+        chatId,
+        userId,
+        role: "user",
+        status: "done",
+        parts: [{ type: "text", text }],
+        uiId: String(i),
+        searchText: text,
+        updatedAt: i,
+      })
+    }
+  })
+  const first = await user.query(api.messages.page, {
+    chatId,
+    paginationOpts: { numItems: 200, cursor: null },
+  })
+  const second = await user.query(api.messages.page, {
+    chatId,
+    paginationOpts: { numItems: 200, cursor: first.continueCursor },
+  })
+  expect(second.page[0].uiId).toBe("200")
+  expect(
+    await user.query(api.search.workspace, { text: "aubergine" })
+  ).toMatchObject([{ messageId: second.page[0]._id }])
+  expect(
+    await t.run((ctx) => ctx.db.query("chatEmbeddings").first())
+  ).toBeNull()
+})
+
+it("limits source reads to the owner and rechecks direct folder membership", async () => {
+  const { t, user, projectId, noteId, chatId } = await setup()
+  const folder = { kind: "folder" as const, id: projectId, read: true }
+  expect(
+    (await user.query(api.search.source, folder))?.items?.map((i) => i.id)
+  ).toEqual([noteId])
+  expect(
+    (
+      await user.query(api.search.source, { ...folder, collection: "chats" })
+    )?.items?.map((i) => i.id)
+  ).toEqual([chatId])
+  const note = { kind: "note" as const, id: noteId, parent: projectId }
+  expect((await user.query(api.search.source, note))?.body).toBeUndefined()
+  expect(
+    (await user.query(api.search.source, { ...note, read: true }))?.body
+  ).toBe("Plan for winter")
+  await t.run(async (ctx) => {
+    await ctx.db.insert("users", {
+      tokenIdentifier: "test|guest",
+      clerkId: "guest",
+    })
+    await ctx.db.patch(noteId, { projectId: undefined, title: "Renamed" })
+  })
+  expect(
+    await user.query(api.search.source, { ...note, read: true })
+  ).toBeNull()
+  expect(
+    await user.query(api.search.source, { id: noteId, kind: "note" })
+  ).toEqual({ title: "Renamed" })
+  const guest = t.withIdentity({ tokenIdentifier: "test|guest" })
+  expect(await guest.query(api.search.source, folder)).toBeNull()
+  expect(
+    await guest.query(api.search.source, {
+      id: noteId,
+      kind: "note",
+      read: true,
+    })
+  ).toBeNull()
+  expect(
+    await guest.query(api.search.source, {
+      id: chatId,
+      kind: "chat",
+      read: true,
+    })
+  ).toBeNull()
+})
+it("reads only visible finished chat text and finds older matching messages", async () => {
+  const { t, user, userId, chatId } = await setup()
+  await user.mutation(api.messages.upsert, {
+    chatId,
+    uiId: "first",
+    role: "user",
+    status: "done",
+    parts: [
+      { type: "text", text: "[Aubergine](noema://note/xyz)" },
+      { type: "reasoning", text: "secret" },
+    ],
+  })
+  await t.run(async (ctx) => {
+    for (let i = 0; i < 205; i++)
+      await ctx.db.insert("messages", {
+        userId,
+        chatId,
+        uiId: String(i),
+        status: "done",
+        role: "assistant",
+        parts: [],
+        searchText: "newer",
+        updatedAt: i,
+      })
+  })
+  const args = { kind: "chat" as const, id: chatId, read: true }
+  let page = await user.query(api.search.source, args)
+  expect(page?.next).toBeTruthy()
+  for (let i = 0; i < 2; i++)
+    page = await user.query(api.search.source, { ...args, cursor: page?.next })
+  expect(page?.messages?.[0]).toEqual({ role: "user", text: "Aubergine" })
+  expect(
+    (await user.query(api.search.source, { ...args, phrase: "aubergine" }))
+      ?.messages
+  ).toEqual([{ role: "user", text: "Aubergine" }])
 })

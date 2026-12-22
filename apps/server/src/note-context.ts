@@ -82,7 +82,7 @@ function plain(s: string) {
     .trim()
 }
 
-export function createNoteReader(note: NoteDoc) {
+export function createNoteReader(note: Pick<NoteDoc, "_id" | "title" | "body" | "bodyRevision">) {
   const passages = splitNote(note.body)
   const total = passages.reduce((n, p) => n + p.tokens, 0)
   const meta = {

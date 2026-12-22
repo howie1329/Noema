@@ -14,7 +14,8 @@ import { useWorkspaceHistory } from "./workspace-history"
 import { useAuth as useClerkAuth } from "@clerk/tanstack-react-start"
 import { api } from "@convex/_generated/api"
 import type { Id } from "@convex/_generated/dataModel"
-import { useConvexAuth, useMutation, useQuery } from "convex/react"
+import { MentionWorkspace } from "../chat/chat-mentions"
+import { useConvex, useConvexAuth, useMutation, useQuery } from "convex/react"
 import {
   Activity,
   useCallback,
@@ -42,6 +43,8 @@ import {
   ProjectsQueryHost,
 } from "@/components/shell/workspace-data-hosts"
 import {
+  MessageJumpContext,
+  type MessageJump,
   useNoteChats,
   type WorkspaceChatsValue,
 } from "@/hooks/use-workspace-chats"
@@ -152,6 +155,7 @@ function WorkspaceShellBody({
   const add = useMutation(api.workspaceItems.add)
   const removeItem = useMutation(api.workspaceItems.remove)
   const reorder = useMutation(api.workspaceItems.reorder)
+  const [jump, setJump] = useState<MessageJump | null>(null)
   const [target, setTarget] = useState<SearchHit | null>(null)
   const [isDraftingFolder, setIsDraftingFolder] = useState(false)
   const { notes, notesById, noteTitleById } = notesData
@@ -483,10 +487,17 @@ function WorkspaceShellBody({
 
   const expanded = !!expandedChatId && expandedChatId === focusedId
   const composerId = expanded ? expandedChatId : effectivePanelChatId
-  const composerDraft = useMemo<ComposerDraft>(
-    () => ({ text: "", files: [] }),
-    [composerId]
-  )
+  const convex = useConvex()
+  const drafts = useMemo(() => new Map<string, ComposerDraft>(), [userId, workspaceId])
+  function draft(id: string, initial = "") {
+    let value = drafts.get(id)
+    if (!value) {
+      value = { text: initial, files: [] }
+      drafts.set(id, value)
+    }
+    return value
+  }
+  const composerDraft = draft(composerId ?? focusedNoteId ?? "panel")
   if (
     passage &&
     !(
@@ -1098,6 +1109,11 @@ function WorkspaceShellBody({
     [clearExpandState, workspaceId, add]
   )
 
+  useEffect(() => {
+    if (jump && focusedId !== jump.chatId && effectivePanelChatId !== jump.chatId)
+      setJump(null)
+  }, [jump, focusedId, effectivePanelChatId])
+
   const selectChat = useCallback(
     (chatId: Id<"chats">) => {
       remember(chatId)
@@ -1345,8 +1361,10 @@ function WorkspaceShellBody({
         notesData.include(chat.noteId)
         return
       }
-      if (chat) selectChat(id)
-      else toastConvexError("Couldn't open chat", new Error("Chat unavailable"))
+      if (chat) {
+        selectChat(id)
+        setJump(target.messageId ? { chatId: id, messageId: target.messageId } : null)
+      } else toastConvexError("Couldn't open chat", new Error("Chat unavailable"))
     }
     setTarget(null)
   }, [
@@ -1881,25 +1899,45 @@ function WorkspaceShellBody({
     </div>
   )
   return (
-    <PreferencesContext.Provider value={preferences}>
-      <MemoryContext.Provider
-        value={(projectId) => {
-          setDrawerOpen(false)
-          setHome(false)
-          selectTab("memory:" + (projectId ?? ""))
-        }}
-      >
-        {workspace}
-        {userId && (
-          <SettingsPage
-            open={settingsOpen}
-            account={userId}
-            update={update}
-            saveFailed={saveFailed}
-            onClose={() => setSettingsOpen(false)}
-          />
-        )}
-      </MemoryContext.Provider>
-    </PreferencesContext.Provider>
+    <MessageJumpContext.Provider value={jump}>
+      <PreferencesContext.Provider value={preferences}>
+        <MemoryContext.Provider
+          value={(projectId) => {
+            setDrawerOpen(false)
+            setHome(false)
+            selectTab("memory:" + (projectId ?? ""))
+          }}
+        >
+          <MentionWorkspace.Provider
+            value={{
+              draft,
+              open: openMention,
+              search: async (text, chatId) => {
+                const projectId =
+                  (chatId && chatsById[chatId as Id<"chats">]?.projectId) ||
+                  inheritedProjectId
+                const hits = await convex.query(api.search.mentions, {
+                  workspaceId,
+                  projectId,
+                  text,
+                })
+                return hits.filter((hit) => hit.id !== chatId)
+              },
+            }}
+          >
+            {workspace}
+          </MentionWorkspace.Provider>
+          {userId && (
+            <SettingsPage
+              open={settingsOpen}
+              account={userId}
+              update={update}
+              saveFailed={saveFailed}
+              onClose={() => setSettingsOpen(false)}
+            />
+          )}
+        </MemoryContext.Provider>
+      </PreferencesContext.Provider>
+    </MessageJumpContext.Provider>
   )
 }

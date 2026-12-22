@@ -1,7 +1,9 @@
+import { useEffect, useState } from "react"
 import type { SourceNote } from "./save-response"
 import type { UIMessage } from "ai"
 
 import {
+  useMessageScroller,
   MessageScroller,
   MessageScrollerButton,
   MessageScrollerContent,
@@ -14,6 +16,7 @@ import { ChatMessage, type ChatSurface } from "@/components/chat/chat-message"
 import { Sparkles } from "lucide-react"
 
 export type ChatThreadProps = {
+  focus?: { uiId: string } | null
   messages: UIMessage[]
   busy: boolean
   loading?: boolean
@@ -30,6 +33,7 @@ export type ChatThreadProps = {
 }
 
 export function ChatThread({
+  focus,
   messages,
   busy,
   loading,
@@ -44,13 +48,32 @@ export function ChatThread({
   onRetry,
   onExplain,
 }: ChatThreadProps) {
+  const { scrollToMessage } = useMessageScroller()
+  const [highlight, setHighlight] = useState<string | null>(null)
+  const ready = focus && messages.some((m) => m.id === focus.uiId)
+  useEffect(() => {
+    if (!focus || !ready) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const frame = requestAnimationFrame(() => {
+      if (
+        scrollToMessage(focus.uiId, { align: "start", behavior: "instant" })
+      ) {
+        setHighlight(focus.uiId)
+        timer = setTimeout(() => setHighlight(null), 2400)
+      }
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+    }
+  }, [focus, ready, scrollToMessage])
   if (loading && messages.length === 0) {
     return (
       <div
         className={cn(
           "flex flex-1 items-center justify-center px-5",
           surface === "rail" && "px-2.5 py-3",
-          className,
+          className
         )}
       >
         <p className="text-xs text-muted-foreground">Loading…</p>
@@ -65,7 +88,7 @@ export function ChatThread({
         className={cn(
           "px-5 text-xs text-muted-foreground",
           surface === "rail" && "px-2.5 py-3",
-          className,
+          className
         )}
       >
         {emptyHint}
@@ -88,11 +111,13 @@ export function ChatThread({
               <MessageScrollerItem
                 key={message.id}
                 className={cn(
+                  highlight === message.id &&
+                    "rounded-lg bg-accent ring-4 ring-accent",
                   surface === "thread" &&
                     message.role === "user" &&
                     busy &&
                     index === messages.length - 1 &&
-                    "chat-new-message",
+                    "chat-new-message"
                 )}
                 messageId={message.id}
                 scrollAnchor={message.role === "user"}

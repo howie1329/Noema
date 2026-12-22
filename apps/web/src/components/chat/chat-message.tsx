@@ -1,3 +1,4 @@
+import { Sources } from "./chat-mentions"
 import type { UIMessage } from "ai"
 import type { SourceNote } from "./save-response"
 
@@ -90,6 +91,7 @@ export function ChatMessage({
             onExplain={onExplain}
           />
         </Bubble>
+        <Sources message={message} />
         <AssistantMessageActions
           source={source}
           latest={latest}

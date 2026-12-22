@@ -34,7 +34,7 @@ export function mergeSearchResults({
       if (row[source] !== Infinity) return
       row[source] = index + 1
       if (!row.hit.excerpt && hit.excerpt)
-        row.hit = { ...row.hit, excerpt: hit.excerpt }
+        row.hit = { ...row.hit, excerpt: hit.excerpt, messageId: hit.messageId }
       rows.set(key, row)
     })
   }
@@ -49,7 +49,7 @@ export function mergeSearchResults({
         (a.exact ? 0 : score(b) - score(a)) ||
         a.keyword - b.keyword ||
         a.semantic - b.semantic ||
-        a.hit.id.localeCompare(b.hit.id),
+        a.hit.id.localeCompare(b.hit.id)
     )
   const top = ranked.slice(0, 20).map((r) => r.hit)
   const pinned = selected && ranked.slice(20).find((r) => r.hit.id === selected)
@@ -76,7 +76,7 @@ export function createSearchCache() {
       if ("env" in import.meta && import.meta.env.DEV)
         console.debug(
           "semantic cache",
-          entry && entry.expiresAt > Date.now() ? "hit" : "miss",
+          entry && entry.expiresAt > Date.now() ? "hit" : "miss"
         )
       if (entry && entry.expiresAt > Date.now()) {
         entries.set(key, entry)

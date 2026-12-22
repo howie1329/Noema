@@ -25,12 +25,12 @@ test("fusion protects exact matches and boosts overlap with keyword excerpts", (
   })
   assert.deepEqual(
     results.map((h) => h.id),
-    ["ABC", "abc", "both", "next", "first"],
+    ["ABC", "abc", "both", "next", "first"]
   )
   assert.equal(results[2].excerpt, "keyword")
   assert.deepEqual(
     mergeSearchResults({ query: "", keywordResults, semanticResults: [] }),
-    keywordResults,
+    keywordResults
   )
   assert.deepEqual(
     mergeSearchResults({
@@ -38,11 +38,11 @@ test("fusion protects exact matches and boosts overlap with keyword excerpts", (
       keywordResults: [],
       semanticResults,
     }).map((h) => h.id),
-    ["next", "both"],
+    ["next", "both"]
   )
   assert.deepEqual(
     mergeSearchResults({ query: "", keywordResults: [], semanticResults: [] }),
-    [],
+    []
   )
 })
 test("ties prefer keywords and late results preserve the selected row under the cap", () => {
@@ -57,7 +57,7 @@ test("ties prefer keywords and late results preserve the selected row under the 
   assert.equal(results.length, 20)
   assert.deepEqual(
     results.slice(0, 4).map((h) => h.id),
-    ["0", "s0", "1", "s1"],
+    ["0", "s0", "1", "s1"]
   )
   assert.equal(results[19].id, "19")
 })
@@ -88,4 +88,21 @@ test("invalidating pending results prevents stale writes", async () => {
   cache.clear()
   await old
   assert.deepEqual(await cache.get("term", async () => []), [])
+})
+
+test("a title match inherits the semantic excerpt and message together", () => {
+  const chat = hit("plans", "chat")
+  const match = {
+    ...chat,
+    excerpt: "twelve dollars",
+    messageId: "answer" as SearchHit["messageId"],
+  }
+  assert.deepEqual(
+    mergeSearchResults({
+      query: "plans",
+      keywordResults: [chat],
+      semanticResults: [match],
+    }),
+    [match]
+  )
 })

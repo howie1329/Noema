@@ -194,7 +194,28 @@ export default defineSchema({
     .index("by_loose", ["userId", "projectId", "updatedAt"])
     .index("by_name", ["userId", "title"])
     .index("by_projectId_and_updatedAt", ["projectId", "updatedAt"]),
+  chatEmbeddings: defineTable({
+    userId: v.id("users"),
+    chatId: v.id("chats"),
+    answerId: v.id("messages"),
+    model: v.string(),
+    version: v.number(),
+    attempt: v.number(),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("ready"),
+      v.literal("failed")
+    ),
+    embedding: v.optional(v.array(v.float64())),
+  })
+    .index("by_answer", ["answerId"])
+    .vectorIndex("by_embedding", {
+      vectorField: "embedding",
+      dimensions: DIMENSIONS,
+      filterFields: ["userId"],
+    }),
   messages: defineTable({
+    questionId: v.optional(v.id("messages")),
     chatId: v.id("chats"),
     userId: v.id("users"),
     /** AI SDK `UIMessage.id` — stable across stream and reload. */
@@ -214,6 +235,11 @@ export default defineSchema({
       filterFields: ["userId"],
     })
     .index("by_chatId", ["chatId"])
+    .searchIndex("within_chat", {
+      searchField: "searchText",
+      filterFields: ["userId", "chatId"],
+    })
+    .index("by_question", ["questionId"])
     .index("by_chatId_and_uiId", ["chatId", "uiId"]),
   noteEditProposals: defineTable({
     userId: v.id("users"),

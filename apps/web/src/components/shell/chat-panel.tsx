@@ -1,3 +1,4 @@
+import { isSourceTool, mentionMetadata } from "../chat/chat-mentions"
 import { questionWithPassage } from "@/lib/note-passage"
 import { useAuth } from "@clerk/tanstack-react-start"
 import type { Doc, Id } from "@convex/_generated/dataModel"
@@ -176,7 +177,7 @@ function LiveChatPanel({
   const { isAuthenticated } = useConvexAuth()
   const isDraft = isDraftChatId(chatId)
   const persistedChatId = isDraft ? null : (chatId as Id<"chats">)
-  const { messages: storedMessages, isLoading: storedLoading } =
+  const { messages: storedMessages, focus, isLoading: storedLoading } =
     useChatMessages(persistedChatId)
   const chatDoc = useQuery(
     api.chats.get,
@@ -267,7 +268,7 @@ function LiveChatPanel({
     defer: !!passage,
   })
   useEffect(() => {
-    if (passage) formRef.current?.querySelector("textarea")?.focus()
+    if (passage) formRef.current?.querySelector<HTMLElement>(".chat-entry")?.focus()
   }, [passage])
 
   const busy = status === "submitted" || status === "streaming"
@@ -282,7 +283,7 @@ function LiveChatPanel({
       (part) =>
         part.type === "text" ||
         part.type === "step-start" ||
-        part.type === "reasoning",
+        part.type === "reasoning" || isSourceTool(part.type),
     ) &&
     previous?.role === "user" &&
     previous.parts.length === 1 &&
@@ -323,9 +324,9 @@ function LiveChatPanel({
     if (files && files.length > 0) {
       const list = new DataTransfer()
       for (const file of files) list.items.add(file)
-      await sendMessage({ text: message, files: list.files })
+      await sendMessage({ metadata: mentionMetadata(trimmed), text: message, files: list.files })
     } else {
-      await sendMessage({ text: message })
+      await sendMessage({ metadata: mentionMetadata(trimmed), text: message })
     }
   }
 
@@ -364,7 +365,7 @@ function LiveChatPanel({
                     className="justify-start font-normal text-[13px]"
                     onClick={() => {
                       setInput(prompt)
-                      formRef.current?.querySelector("textarea")?.focus()
+                      formRef.current?.querySelector<HTMLElement>(".chat-entry")?.focus()
                     }}
                   >
                     {prompt}
@@ -377,6 +378,7 @@ function LiveChatPanel({
             onRetry={
               retryQuestion ? () => void sendText(retryQuestion) : undefined
             }
+            focus={focus}
             messages={messages}
             busy={busy}
             loading={messagesLoading}
@@ -392,6 +394,7 @@ function LiveChatPanel({
       </MessageScrollerProvider>
       <div className="shrink-0 p-4 pt-2">
         <ChatComposer
+          chatId={chatId}
           draft={draft}
           hasPassage={!!passage}
           followUp={messages.length > 0}

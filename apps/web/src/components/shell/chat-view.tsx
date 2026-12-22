@@ -1,3 +1,4 @@
+import { MentionWorkspace, isSourceTool, mentionMetadata } from "../chat/chat-mentions"
 import { Button } from "@workspace/ui/components/button"
 import { questionWithPassage } from "@/lib/note-passage"
 import type { SourceNote } from "../chat/save-response"
@@ -7,7 +8,7 @@ import { api } from "@convex/_generated/api"
 import { useChat } from "@ai-sdk/react"
 import { Sparkles, FileText, X } from "lucide-react"
 import { useConvexAuth, useMutation, useQuery } from "convex/react"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { MessageScrollerProvider } from "@workspace/ui/components/message-scroller"
 import { cn } from "@workspace/ui/lib/utils"
@@ -54,7 +55,7 @@ export function ChatView({
   const { isAuthenticated } = useConvexAuth()
   const isDraft = isDraftChatId(chatId)
   const persistedChatId = isDraft ? null : (chatId as Id<"chats">)
-  const { messages: storedMessages, isLoading: storedLoading } =
+  const { messages: storedMessages, focus, isLoading: storedLoading } =
     useChatMessages(persistedChatId)
   const chatDoc = useQuery(
     api.chats.get,
@@ -62,8 +63,10 @@ export function ChatView({
   )
   const updateChat = useMutation(api.chats.update)
   const messagesLoading = isDraft ? false : storedLoading
+  const workspace = useContext(MentionWorkspace)
+  const draft = expandedNote?.draft ?? workspace?.draft(chatId, initialQuestion ?? "")
   const [input, setInput] = useState(
-    expandedNote?.draft.text ?? initialQuestion ?? "",
+    draft?.text ?? initialQuestion ?? "",
   )
   const passage = expandedNote?.passage
   const source = expandedNote?.source
@@ -75,7 +78,7 @@ export function ChatView({
   const formRef = useRef<HTMLFormElement>(null)
   useEffect(() => {
     if (initialQuestion || passage)
-      formRef.current?.querySelector("textarea")?.focus()
+      formRef.current?.querySelector<HTMLElement>(".chat-entry")?.focus()
   }, [initialQuestion, passage])
   const modelIdRef = useRef<ChatModelId>(resolveInitialModelId())
   const [modelId, setModelId] = useState<ChatModelId>(() => modelIdRef.current)
@@ -179,9 +182,9 @@ export function ChatView({
     if (files && files.length > 0) {
       const list = new DataTransfer()
       for (const file of files) list.items.add(file)
-      await sendMessage({ text: content, files: list.files })
+      await sendMessage({ metadata: mentionMetadata(trimmed), text: content, files: list.files })
     } else {
-      await sendMessage({ text: content })
+      await sendMessage({ metadata: mentionMetadata(trimmed), text: content })
     }
   }
 
@@ -192,7 +195,7 @@ export function ChatView({
     !passage &&
     lastMessage?.role === "assistant" &&
     lastMessage.parts.every((part) =>
-      ["text", "reasoning", "step-start"].includes(part.type),
+      ["text", "reasoning", "step-start"].includes(part.type) || isSourceTool(part.type),
     ) &&
     previous?.role === "user" &&
     previous.parts.length === 1 &&
@@ -206,9 +209,11 @@ export function ChatView({
     )
       return
     setInput(text)
-    const field = formRef.current?.querySelector("textarea")
+    const field = formRef.current?.querySelector<HTMLElement>(".chat-entry")
     field?.focus()
-    requestAnimationFrame(() => field?.select())
+    requestAnimationFrame(() => {
+      if (field) window.getSelection()?.selectAllChildren(field)
+    })
   }
   const onModelIdChange = (next: ChatModelId) => {
     modelIdRef.current = next
@@ -237,6 +242,7 @@ export function ChatView({
               source={source}
               onEdit={editQuestion}
               onRetry={retryText ? () => void sendText(retryText) : undefined}
+              focus={focus}
               messages={messages}
               busy={busy}
               surface="thread"
@@ -258,7 +264,8 @@ export function ChatView({
                   </h1>
                 )}
                 <ChatComposer
-                  draft={expandedNote?.draft}
+                  chatId={chatId}
+                  draft={draft}
                   noteScoped={!!source}
                   hasPassage={!!passage}
                   context={

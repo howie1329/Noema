@@ -57,16 +57,19 @@
   border: 1px solid var(--seam);
   box-shadow: none;
 }
+.full-chat .chat-form [data-slot="input-group"]:has([role="listbox"]) {
+  overflow: visible;
+}
 .full-chat .chat-form [data-slot="input-group"]:focus-within {
   border-color: var(--hint);
   box-shadow: none;
 }
-.full-chat .chat-form textarea {
+.full-chat .chat-form .chat-entry {
   padding: 12px 14px 6px;
   font: 400 14px/23px var(--font-sans);
   color: var(--ink);
 }
-.chat-form textarea::placeholder {
+.chat-form .chat-entry[data-empty="true"]::before {
   color: var(--hint);
 }
 .chat-form [data-align="block-end"] {
@@ -98,7 +101,7 @@
   .chat-dock {
     padding-block: 8px max(12px, env(safe-area-inset-bottom));
   }
-  .full-chat .chat-form textarea {
+  .full-chat .chat-form .chat-entry {
     font-size: 16px;
   }
   .full-chat .chat-question {
@@ -237,7 +240,8 @@
 }
 
 @media (hover: hover) {
-  .full-chat [data-slot="message-scroller-item"]:has(.chat-user):not(:last-child) {
+  .full-chat
+    [data-slot="message-scroller-item"]:has(.chat-user):not(:last-child) {
     margin-bottom: -24px;
   }
   .full-chat .chat-user [data-slot="message-content"] {
@@ -256,4 +260,48 @@
     width: 16px;
     height: 16px;
   }
+}
+
+.chat-entry {
+  min-height: 66px;
+  max-height: min(200px, 30dvh);
+  overflow-y: auto;
+  padding: 12px;
+  outline: none;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+[data-compact="true"] .chat-entry {
+  min-height: 40px;
+  max-height: 8rem;
+  font-size: 13px;
+}
+.chat-entry[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--muted-foreground);
+}
+.chat-reference {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  vertical-align: middle;
+  gap: 4px;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding-inline: 6px 2px;
+  font-size: 0.93em;
+}
+.chat-reference span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-reference button {
+  width: 20px;
+  cursor: pointer;
+  color: var(--muted-foreground);
 }
