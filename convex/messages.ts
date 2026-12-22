@@ -1,3 +1,8 @@
+import {
+  paginationOptsValidator,
+  paginationResultValidator,
+} from "convex/server"
+import { refreshExchange } from "./embeddings"
 import { v } from "convex/values"
 
 import type { Doc } from "./_generated/dataModel"
@@ -9,16 +14,17 @@ import { getCurrentUserIfExists, requireCurrentUser } from "./lib/auth"
 const messageRole = v.union(
   v.literal("system"),
   v.literal("user"),
-  v.literal("assistant"),
+  v.literal("assistant")
 )
 
 const messageStatus = v.union(
   v.literal("streaming"),
   v.literal("done"),
-  v.literal("error"),
+  v.literal("error")
 )
 
 const messageDoc = v.object({
+  questionId: v.optional(v.id("messages")),
   _id: v.id("messages"),
   _creationTime: v.number(),
   chatId: v.id("chats"),
@@ -37,7 +43,7 @@ const messageDoc = v.object({
 async function requireOwnedChat(
   ctx: QueryCtx | MutationCtx,
   chatId: Doc<"chats">["_id"],
-  userId: Doc<"users">["_id"],
+  userId: Doc<"users">["_id"]
 ): Promise<Doc<"chats">> {
   const chat = await ctx.db.get("chats", chatId)
   if (!chat || chat.userId !== userId) {
@@ -72,10 +78,25 @@ export const listByChat = query({
   },
 })
 
+export const page = query({
+  args: { chatId: v.id("chats"), paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(messageDoc),
+  handler: async (ctx, { chatId, paginationOpts }) => {
+    const user = await getCurrentUserIfExists(ctx)
+    if (!user || (await ctx.db.get(chatId))?.userId !== user._id)
+      return { page: [], isDone: true, continueCursor: "" }
+    return ctx.db
+      .query("messages")
+      .withIndex("by_chatId", (q) => q.eq("chatId", chatId))
+      .paginate({ ...paginationOpts, maximumBytesRead: 4000000 })
+  },
+})
+
 export const upsert = mutation({
   args: {
     chatId: v.id("chats"),
     uiId: v.string(),
+    questionUiId: v.optional(v.string()),
     role: messageRole,
     parts: v.array(v.any()),
     metadata: v.optional(v.any()),
@@ -92,7 +113,7 @@ export const upsert = mutation({
     const existing = await ctx.db
       .query("messages")
       .withIndex("by_chatId_and_uiId", (q) =>
-        q.eq("chatId", args.chatId).eq("uiId", args.uiId),
+        q.eq("chatId", args.chatId).eq("uiId", args.uiId)
       )
       .unique()
 
@@ -111,10 +132,24 @@ export const upsert = mutation({
         updatedAt: now,
       })
       await ctx.db.patch(args.chatId, { updatedAt: now })
+      await refreshExchange(ctx, existing._id, existing)
       return existing._id
     }
 
+    const question =
+      args.role === "assistant" && args.questionUiId
+        ? await ctx.db
+            .query("messages")
+            .withIndex("by_chatId_and_uiId", (q) =>
+              q.eq("chatId", args.chatId).eq("uiId", args.questionUiId!)
+            )
+            .unique()
+        : null
     const messageId = await ctx.db.insert("messages", {
+      questionId:
+        question?.role === "user" && question.userId === user._id
+          ? question._id
+          : undefined,
       chatId: args.chatId,
       userId: user._id,
       uiId: args.uiId,
@@ -128,6 +163,7 @@ export const upsert = mutation({
       updatedAt: now,
     })
     await ctx.db.patch(args.chatId, { updatedAt: now })
+    await refreshExchange(ctx, messageId)
     return messageId
   },
 })
@@ -150,7 +186,7 @@ export const updateByUiId = mutation({
     const existing = await ctx.db
       .query("messages")
       .withIndex("by_chatId_and_uiId", (q) =>
-        q.eq("chatId", args.chatId).eq("uiId", args.uiId),
+        q.eq("chatId", args.chatId).eq("uiId", args.uiId)
       )
       .unique()
     if (!existing || existing.userId !== user._id) {
@@ -186,13 +222,14 @@ export const updateByUiId = mutation({
       ...patch,
       searchText: visibleText({ ...existing, ...patch }),
     })
+    await refreshExchange(ctx, existing._id, existing)
     await ctx.db.patch(args.chatId, { updatedAt: now })
     return null
   },
 })
 
 function visibleText(
-  message: Pick<Doc<"messages">, "role" | "status" | "parts">,
+  message: Pick<Doc<"messages">, "role" | "status" | "parts">
 ) {
   if (message.status !== "done" || message.role === "system") return undefined
   return (

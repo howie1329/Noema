@@ -50,8 +50,8 @@ Phases group related work and can overlap. The first end-to-end goal is to refer
 - [x] [Hybrid search](adr/0004-hybrid-search.md) with exact-title priority, semantic note matches and keyword fallback
 - [x] Cache semantic results, invalidate stale entries and rate-limit requests
 - [ ] Verify provider access, backfill coverage, ranking and outage recovery on a real workspace
-- [ ] Embed chats after completed turns
-- [ ] Include semantic chat matches in search
+- [x] Embed new chats and new turns in existing chats after completion
+- [x] Include semantic chat matches in search and jump to the matching message
 - [ ] Explain external processing of notes and search phrases and provide controls before public launch
 
 ### Vault

@@ -1,7 +1,7 @@
 import { api } from "@convex/_generated/api"
 import type { Doc, Id } from "@convex/_generated/dataModel"
-import { useConvexAuth, useQuery } from "convex/react"
-import { useMemo } from "react"
+import { usePaginatedQuery, useConvexAuth, useQuery } from "convex/react"
+import { createContext, useContext, useEffect, useMemo } from "react"
 import { useSearchItems } from "./use-search-items"
 
 const CHATS_PAGE = { numItems: 50, cursor: null } as const
@@ -17,7 +17,7 @@ export function useWorkspaceChats() {
 
   const listResult = useQuery(
     api.chats.list,
-    isAuthenticated ? { paginationOpts: CHATS_PAGE } : "skip",
+    isAuthenticated ? { paginationOpts: CHATS_PAGE } : "skip"
   )
 
   const {
@@ -60,7 +60,7 @@ export function useNoteChats(noteId: Id<"notes"> | null) {
   const { isAuthenticated } = useConvexAuth()
   const chats = useQuery(
     api.chats.listByNote,
-    isAuthenticated && noteId ? { noteId, limit: 50 } : "skip",
+    isAuthenticated && noteId ? { noteId, limit: 50 } : "skip"
   )
   return {
     chats: chats ?? [],
@@ -68,14 +68,32 @@ export function useNoteChats(noteId: Id<"notes"> | null) {
   }
 }
 
+export type MessageJump = { chatId: Id<"chats">; messageId: Id<"messages"> }
+export const MessageJumpContext = createContext<MessageJump | null>(null)
+
 export function useChatMessages(chatId: Id<"chats"> | null) {
   const { isAuthenticated } = useConvexAuth()
-  const messages = useQuery(
-    api.messages.listByChat,
-    isAuthenticated && chatId ? { chatId, limit: 200 } : "skip",
+  const jump = useContext(MessageJumpContext)
+  const active = jump?.chatId === chatId ? jump : null
+  const { results, status, loadMore } = usePaginatedQuery(
+    api.messages.page,
+    isAuthenticated && chatId ? { chatId } : "skip",
+    { initialNumItems: 200 }
+  )
+  const target = active
+    ? results.find((m) => m._id === active.messageId)
+    : undefined
+  useEffect(() => {
+    if (active && !target && status === "CanLoadMore") loadMore(200)
+  }, [active, target, status, loadMore])
+  const focus = useMemo(
+    () => (target ? { uiId: target.uiId } : null),
+    [active, target?.uiId]
   )
   return {
-    messages: messages ?? [],
-    isLoading: isAuthenticated && chatId !== null && messages === undefined,
+    messages: results,
+    focus,
+    isLoading:
+      isAuthenticated && chatId !== null && status === "LoadingFirstPage",
   }
 }

@@ -1,10 +1,11 @@
 import { invalidateSearch } from "./lib/search_revision"
 import { v } from "convex/values"
 import { internal } from "./_generated/api"
-import type { Id } from "./_generated/dataModel"
+import type { Doc, Id } from "./_generated/dataModel"
 import {
   internalMutation,
   internalQuery,
+  type MutationCtx,
   type QueryCtx,
 } from "./_generated/server"
 import { MODEL, VERSION, embeddingInput } from "./lib/embedding_config"
@@ -34,7 +35,7 @@ export const load = internalQuery({
   args: { id },
   returns: v.union(
     v.null(),
-    v.object({ noteId: v.id("notes"), input: v.string(), attempt: v.number() }),
+    v.object({ noteId: v.id("notes"), input: v.string(), attempt: v.number() })
   ),
   handler: async (ctx, { id }) => {
     const job = await current(ctx, id)
@@ -57,7 +58,7 @@ export const finish = internalMutation({
         error: v.string(),
         transient: v.boolean(),
         retryAfter: v.optional(v.number()),
-      }),
+      })
     ),
   },
   returns: v.string(),
@@ -73,7 +74,7 @@ export const finish = internalMutation({
         scheduledJobId: undefined,
         lastError: undefined,
       })
-      await invalidateSearch(ctx,job.row.userId)
+      await invalidateSearch(ctx, job.row.userId)
       return "ready"
     }
     const delay = retries[attempt - 1]
@@ -82,7 +83,7 @@ export const finish = internalMutation({
         ? await ctx.scheduler.runAfter(
             Math.max(delay, result.retryAfter ?? 0),
             internal.generateEmbedding.generate,
-            { id },
+            { id }
           )
         : undefined
     const status = scheduledJobId ? "pending" : "failed"
@@ -126,13 +127,13 @@ export const backfill = internalMutation({
             row.scheduledJobId &&
             (await ctx.db.system.get(
               "_scheduled_functions",
-              row.scheduledJobId,
+              row.scheduledJobId
             ))
           if (job?.state.kind === "pending" || job?.state.kind === "inProgress")
             continue
         }
       }
-      if (row?.status === "ready") await invalidateSearch(ctx,row.userId)
+      if (row?.status === "ready") await invalidateSearch(ctx, row.userId)
       if (row) await removeEmbedding(ctx, note._id, row)
       if (!embeddingInput(note)) continue
       await scheduleEmbedding(ctx, note._id, note, count * 1000)
@@ -145,9 +146,118 @@ export const backfill = internalMutation({
         {
           cursor: batch.continueCursor,
           recoverOnly,
-        },
+        }
       )
     }
     return count
+  },
+})
+
+export async function refreshExchange(
+  ctx: MutationCtx,
+  id: Id<"messages">,
+  previous?: Doc<"messages">
+) {
+  const message = await ctx.db.get(id)
+  if (
+    !message ||
+    (previous?.searchText === message.searchText &&
+      previous?.role === message.role)
+  )
+    return
+  const answers =
+    previous?.role === "user"
+      ? await ctx.db
+          .query("messages")
+          .withIndex("by_question", (q) => q.eq("questionId", id))
+          .collect()
+      : []
+  if (message.questionId) answers.push(message)
+  for (const answer of answers) {
+    const old = await ctx.db
+      .query("chatEmbeddings")
+      .withIndex("by_answer", (q) => q.eq("answerId", answer._id))
+      .unique()
+    if (old) await ctx.db.delete(old._id)
+    if (answer.role !== "assistant" || !answer.searchText || !answer.questionId)
+      continue
+    const question = await ctx.db.get(answer.questionId)
+    if (
+      question?.role !== "user" ||
+      !question.searchText ||
+      question.chatId !== answer.chatId ||
+      question.userId !== answer.userId
+    )
+      continue
+    const job = await ctx.db.insert("chatEmbeddings", {
+      userId: answer.userId,
+      chatId: answer.chatId,
+      answerId: answer._id,
+      model: MODEL,
+      version: VERSION,
+      status: "pending",
+      attempt: 0,
+    })
+    await ctx.scheduler.runAfter(0, internal.generateEmbedding.exchange, {
+      id: job,
+    })
+  }
+  if (answers.length) await invalidateSearch(ctx, message.userId)
+}
+
+const exchangeId = v.id("chatEmbeddings")
+export const loadExchange = internalQuery({
+  args: { id: exchangeId },
+  returns: v.union(v.null(), v.string()),
+  handler: async (ctx, { id }) => {
+    const row = await ctx.db.get(id)
+    if (
+      row?.status !== "pending" ||
+      row.model !== MODEL ||
+      row.version !== VERSION
+    )
+      return null
+    const answer = await ctx.db.get(row.answerId)
+    const question = answer?.questionId
+      ? await ctx.db.get(answer.questionId)
+      : null
+    if (
+      !answer?.searchText ||
+      !question?.searchText ||
+      answer.chatId !== row.chatId ||
+      question.chatId !== row.chatId ||
+      answer.userId !== row.userId ||
+      question.userId !== row.userId
+    )
+      return null
+    return embeddingInput({
+      title: question.searchText,
+      body: answer.searchText,
+    })
+  },
+})
+export const finishExchange = internalMutation({
+  args: { id: exchangeId, embedding: v.optional(v.array(v.float64())) },
+  returns: v.null(),
+  handler: async (ctx, { id, embedding }) => {
+    const row = await ctx.db.get(id)
+    if (row?.status !== "pending") return null
+    if (embedding) {
+      await ctx.db.patch(id, { embedding, status: "ready" })
+      await invalidateSearch(ctx, row.userId)
+    } else {
+      const delay = retries[row.attempt]
+      await ctx.db.patch(id, {
+        attempt: row.attempt + 1,
+        status: delay ? "pending" : "failed",
+      })
+      if (delay)
+        await ctx.scheduler.runAfter(
+          delay,
+          internal.generateEmbedding.exchange,
+          { id }
+        )
+    }
+    return null
   },
 })

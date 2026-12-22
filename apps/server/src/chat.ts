@@ -213,6 +213,7 @@ export async function handleChatPost(args: {
   await upsertChatMessage(client, {
     chatId,
     uiId: assistantUiId,
+    questionUiId: incomingMessage.id,
     role: "assistant",
     parts: [],
     status: "streaming",

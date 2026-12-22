@@ -19,6 +19,7 @@ const result = v.object({
   title: v.string(),
   folder: v.optional(v.string()),
   excerpt: v.optional(v.string()),
+  messageId: v.optional(v.id("messages")),
 })
 type Hit = Infer<typeof result>
 type Item = Doc<"notes"> | Doc<"chats"> | Doc<"projects">
@@ -110,7 +111,11 @@ async function keywordCandidates(
     if (seen.has(message.chatId) || !message.searchText) continue
     seen.add(message.chatId)
     const chat = await ctx.db.get("chats", message.chatId)
-    if (chat) add(chat, index, message.searchText)
+    if (chat) {
+      add(chat, index, message.searchText)
+      const match = hits.get(chat._id)
+      if (match) match.hit.messageId = message._id
+    }
   }
   return Array.from(hits.values()).sort(
     (a, b) => a.tier - b.tier || a.rank - b.rank || b.updated - a.updated
@@ -329,19 +334,73 @@ export const reserve = internalMutation({
 })
 
 export const hydrate = internalQuery({
-  args: { ids: v.array(v.id("noteEmbeddings")) },
+  args: {
+    ids: v.array(v.union(v.id("noteEmbeddings"), v.id("chatEmbeddings"))),
+    term: v.optional(v.string()),
+  },
   returns: v.array(result),
-  handler: async (ctx, { ids }) => {
+  handler: async (ctx, { ids, term = "" }) => {
     const user = await getCurrentUserIfExists(ctx)
     const hits: Hit[] = []
     if (!user) return hits
-    for (const id of ids.slice(0, 20)) {
+    const seen = new Set<string>()
+    for (const key of ids.slice(0, 80)) {
+      if (hits.length === 20) break
       // Leave room for an embedding, a full note and its folder.
       if (
         (await ctx.meta.getTransactionMetrics()).bytesRead.remaining <
         3 * 1024 * 1024
       )
         break
+      const id = ctx.db.normalizeId("noteEmbeddings", key)
+      if (!id) {
+        const chatKey = ctx.db.normalizeId("chatEmbeddings", key)
+        const row = chatKey ? await ctx.db.get(chatKey) : null
+        if (
+          row?.userId !== user._id ||
+          row.status !== "ready" ||
+          !row.embedding ||
+          row.model !== MODEL ||
+          row.version !== VERSION ||
+          seen.has(row.chatId)
+        )
+          continue
+        const chat = await ctx.db.get(row.chatId)
+        if (chat?.userId !== user._id) continue
+        const answer = await ctx.db.get(row.answerId)
+        if (
+          !answer?.searchText ||
+          answer.chatId !== chat._id ||
+          answer.userId !== user._id ||
+          !answer.questionId
+        )
+          continue
+        const question = await ctx.db.get(answer.questionId)
+        if (
+          !question?.searchText ||
+          question.chatId !== chat._id ||
+          question.userId !== user._id
+        )
+          continue
+        const words = term.toLowerCase().split(/\s+/).filter(Boolean)
+        const overlap = (text: string) =>
+          words.filter((word) => text.includes(word)).length
+        const match =
+          overlap(question.searchText.toLowerCase()) >
+          overlap(answer.searchText.toLowerCase())
+            ? question
+            : answer
+        const hit = describe(chat)
+        hit.messageId = match._id
+        hit.excerpt = excerpt(match.searchText!, term.toLowerCase())
+        if (chat.projectId) {
+          const folder = await ctx.db.get(chat.projectId)
+          if (folder?.userId === user._id) hit.folder = folder.name
+        }
+        seen.add(chat._id)
+        hits.push(hit)
+        continue
+      }
       const row = await ctx.db.get("noteEmbeddings", id)
       if (
         row?.userId !== user._id ||
@@ -432,18 +491,28 @@ export const semantic = action({
       if (!vector) return null
       stats.outcome = "retrieval_failed"
       const vectorStart = Date.now()
-      const matches = await ctx.vectorSearch("noteEmbeddings", "by_embedding", {
-        vector,
-        limit: 20,
-        filter: (q) => q.eq("userId", owner),
-      })
+      const [notes, chats] = await Promise.all([
+        ctx.vectorSearch("noteEmbeddings", "by_embedding", {
+          vector,
+          limit: 20,
+          filter: (q) => q.eq("userId", owner),
+        }),
+        ctx
+          .vectorSearch("chatEmbeddings", "by_embedding", {
+            vector,
+            limit: 60,
+            filter: (q) => q.eq("userId", owner),
+          })
+          .catch(() => []),
+      ])
+      const matches = [...notes, ...chats].sort((a, b) => b._score - a._score)
       stats.vectorMs = Date.now() - vectorStart
       stats.candidates = matches.length
       const ids = matches
         .filter((m) => m._score >= MIN_SIMILARITY)
         .map((m) => m._id)
       const hits: Hit[] = ids.length
-        ? await ctx.runQuery(internal.search.hydrate, { ids })
+        ? await ctx.runQuery(internal.search.hydrate, { ids, term })
         : []
       stats.accepted = hits.length
       stats.outcome = "success"

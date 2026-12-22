@@ -43,7 +43,7 @@ export function splitInput(input: string) {
 }
 
 async function embed(
-  sections: ReturnType<typeof splitInput>,
+  sections: ReturnType<typeof splitInput>
 ): Promise<number[]> {
   const sum = new Array<number>(DIMENSIONS).fill(0)
   for (let i = 0; i < sections.length; i += 8) {
@@ -124,5 +124,26 @@ export const migrate = internalAction({
   handler: async (ctx): Promise<number> => {
     await request(["Noema embedding migration check"])
     return await ctx.runMutation(internal.embeddings.backfill, {})
+  },
+})
+
+export const exchange = internalAction({
+  args: { id: v.id("chatEmbeddings") },
+  returns: v.null(),
+  handler: async (ctx, { id }): Promise<null> => {
+    const input = await ctx.runQuery(internal.embeddings.loadExchange, { id })
+    if (!input) return null
+    let embedding: number[] | undefined
+    try {
+      embedding = await embed(splitInput(input))
+    } catch (error) {
+      console.warn({
+        event: "chat_embedding_failed",
+        id,
+        reason: error instanceof EmbeddingError ? error.name : "provider_error",
+      })
+    }
+    await ctx.runMutation(internal.embeddings.finishExchange, { id, embedding })
+    return null
   },
 })

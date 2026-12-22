@@ -176,7 +176,7 @@ function LiveChatPanel({
   const { isAuthenticated } = useConvexAuth()
   const isDraft = isDraftChatId(chatId)
   const persistedChatId = isDraft ? null : (chatId as Id<"chats">)
-  const { messages: storedMessages, isLoading: storedLoading } =
+  const { messages: storedMessages, focus, isLoading: storedLoading } =
     useChatMessages(persistedChatId)
   const chatDoc = useQuery(
     api.chats.get,
@@ -377,6 +377,7 @@ function LiveChatPanel({
             onRetry={
               retryQuestion ? () => void sendText(retryQuestion) : undefined
             }
+            focus={focus}
             messages={messages}
             busy={busy}
             loading={messagesLoading}

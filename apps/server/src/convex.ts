@@ -73,6 +73,7 @@ const upsertMessage = makeFunctionReference<
   {
     chatId: string
     uiId: string
+    questionUiId?: string
     role: "system" | "user" | "assistant"
     parts: unknown[]
     metadata?: unknown
@@ -142,6 +143,7 @@ export async function upsertChatMessage(
   args: {
     chatId: string
     uiId: string
+    questionUiId?: string
     role: "system" | "user" | "assistant"
     parts: unknown[]
     metadata?: unknown

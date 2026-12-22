@@ -54,7 +54,7 @@ export function ChatView({
   const { isAuthenticated } = useConvexAuth()
   const isDraft = isDraftChatId(chatId)
   const persistedChatId = isDraft ? null : (chatId as Id<"chats">)
-  const { messages: storedMessages, isLoading: storedLoading } =
+  const { messages: storedMessages, focus, isLoading: storedLoading } =
     useChatMessages(persistedChatId)
   const chatDoc = useQuery(
     api.chats.get,
@@ -237,6 +237,7 @@ export function ChatView({
               source={source}
               onEdit={editQuestion}
               onRetry={retryText ? () => void sendText(retryText) : undefined}
+              focus={focus}
               messages={messages}
               busy={busy}
               surface="thread"
