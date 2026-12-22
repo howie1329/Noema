@@ -533,3 +533,86 @@ it("pages past 200 messages to a keyword match without embedding history", async
     await t.run((ctx) => ctx.db.query("chatEmbeddings").first())
   ).toBeNull()
 })
+
+it("limits source reads to the owner and rechecks direct folder membership", async () => {
+  const { t, user, projectId, noteId, chatId } = await setup()
+  const folder = { kind: "folder" as const, id: projectId, read: true }
+  expect(
+    (await user.query(api.search.source, folder))?.items?.map((i) => i.id)
+  ).toEqual([noteId])
+  expect(
+    (
+      await user.query(api.search.source, { ...folder, collection: "chats" })
+    )?.items?.map((i) => i.id)
+  ).toEqual([chatId])
+  const note = { kind: "note" as const, id: noteId, parent: projectId }
+  expect((await user.query(api.search.source, note))?.body).toBeUndefined()
+  expect(
+    (await user.query(api.search.source, { ...note, read: true }))?.body
+  ).toBe("Plan for winter")
+  await t.run(async (ctx) => {
+    await ctx.db.insert("users", {
+      tokenIdentifier: "test|guest",
+      clerkId: "guest",
+    })
+    await ctx.db.patch(noteId, { projectId: undefined, title: "Renamed" })
+  })
+  expect(
+    await user.query(api.search.source, { ...note, read: true })
+  ).toBeNull()
+  expect(
+    await user.query(api.search.source, { id: noteId, kind: "note" })
+  ).toEqual({ title: "Renamed" })
+  const guest = t.withIdentity({ tokenIdentifier: "test|guest" })
+  expect(await guest.query(api.search.source, folder)).toBeNull()
+  expect(
+    await guest.query(api.search.source, {
+      id: noteId,
+      kind: "note",
+      read: true,
+    })
+  ).toBeNull()
+  expect(
+    await guest.query(api.search.source, {
+      id: chatId,
+      kind: "chat",
+      read: true,
+    })
+  ).toBeNull()
+})
+it("reads only visible finished chat text and finds older matching messages", async () => {
+  const { t, user, userId, chatId } = await setup()
+  await user.mutation(api.messages.upsert, {
+    chatId,
+    uiId: "first",
+    role: "user",
+    status: "done",
+    parts: [
+      { type: "text", text: "[Aubergine](noema://note/xyz)" },
+      { type: "reasoning", text: "secret" },
+    ],
+  })
+  await t.run(async (ctx) => {
+    for (let i = 0; i < 205; i++)
+      await ctx.db.insert("messages", {
+        userId,
+        chatId,
+        uiId: String(i),
+        status: "done",
+        role: "assistant",
+        parts: [],
+        searchText: "newer",
+        updatedAt: i,
+      })
+  })
+  const args = { kind: "chat" as const, id: chatId, read: true }
+  let page = await user.query(api.search.source, args)
+  expect(page?.next).toBeTruthy()
+  for (let i = 0; i < 2; i++)
+    page = await user.query(api.search.source, { ...args, cursor: page?.next })
+  expect(page?.messages?.[0]).toEqual({ role: "user", text: "Aubergine" })
+  expect(
+    (await user.query(api.search.source, { ...args, phrase: "aubergine" }))
+      ?.messages
+  ).toEqual([{ role: "user", text: "Aubergine" }])
+})

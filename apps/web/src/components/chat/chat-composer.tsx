@@ -1,3 +1,4 @@
+import { MentionInput } from "./mention-input"
 import { PreferencesContext } from "../shell/preferences"
 import {
   AlignLeft,
@@ -40,7 +41,6 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
-  InputGroupTextarea,
 } from "@workspace/ui/components/input-group"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -78,6 +78,7 @@ type PendingAttachment = {
 
 export type ComposerDraft = { text: string; files: PendingAttachment[] }
 export type ChatComposerProps = {
+  chatId?: string
   draft?: ComposerDraft
   context?: React.ReactNode
   followUp?: boolean
@@ -95,6 +96,7 @@ export type ChatComposerProps = {
 }
 
 export function ChatComposer({
+  chatId,
   draft,
   context,
   followUp,
@@ -199,10 +201,13 @@ export function ChatComposer({
               ))}
             </InputGroupAddon>
           ) : null}
-          <InputGroupTextarea
-            value={input}
-
-            onChange={(event) => onInputChange(event.target.value)}
+          <MentionInput
+            chatId={chatId}
+            input={input}
+            onChange={onInputChange}
+            compact={compact}
+            busy={busy}
+            sendOnEnter={sendOnEnter}
             placeholder={
               hasPassage
                 ? "Ask about this selection…"
@@ -216,28 +221,6 @@ export function ChatComposer({
                       ? "Ask Noema…"
                       : "Ask a follow-up…"
             }
-            aria-label="Message"
-            disabled={busy}
-            className={cn(
-              compact ? "text-[13px]" : "text-sm",
-              "min-h-10 overflow-y-auto p-3"
-            )}
-            style={{
-              fieldSizing: "content",
-              minHeight: compact ? "2.5rem" : "66px",
-              maxHeight: compact ? "8rem" : "200px",
-            }}
-            onKeyDown={(event) => {
-              if (
-                event.key === "Enter" &&
-                (sendOnEnter || event.metaKey || event.ctrlKey) &&
-                !event.shiftKey &&
-                !event.nativeEvent.isComposing
-              ) {
-                event.preventDefault()
-                formRef.current?.requestSubmit()
-              }
-            }}
           />
 
           <InputGroupAddon
@@ -319,7 +302,11 @@ export function ChatComposer({
               disabled={busy}
               onClick={() => {
                 onInputChange(prompt)
-                formRef.current?.querySelector("textarea")?.focus()
+                requestAnimationFrame(() =>
+                  formRef.current
+                    ?.querySelector<HTMLElement>(".chat-entry")
+                    ?.focus()
+                )
               }}
             >
               <Icon aria-hidden />

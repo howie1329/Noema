@@ -66,7 +66,7 @@ test("full-screen suggestions prefill without sending and preserve keyboard subm
       ["Explore an idea", "Help me think through "],
     ] as const) {
       root.render(<Harness key={label} surface="hero" />)
-      await delay(40)
+      await delay(100)
       assert.ok(host.querySelector('[aria-label="Attach files"]'))
       assert.ok(host.querySelector('[aria-label^="Model:"]'))
       const button = Array.from(host.querySelectorAll("button")).find(
@@ -74,10 +74,10 @@ test("full-screen suggestions prefill without sending and preserve keyboard subm
       )
       assert.ok(button)
       button.click()
-      await delay(20)
-      const field = host.querySelector("textarea")
+      await delay(45)
+      const field = host.querySelector<HTMLElement>(".chat-entry")
       assert.ok(field)
-      assert.equal(field.value, prompt)
+      assert.equal(field.textContent, prompt)
       assert.equal(document.activeElement === field, true)
       assert.equal(host.textContent.includes(label), false)
       assert.ok(host.querySelector('[aria-label="Attach files"]'))
@@ -96,7 +96,7 @@ test("full-screen suggestions prefill without sending and preserve keyboard subm
       assert.equal(sent.length, count)
       press(false)
       assert.equal(sent.length, count + 1)
-      assert.equal(sent.at(-1), prompt)
+      assert.equal(sent.at(-1)?.trim(), prompt.trim())
     }
     const { PreferencesContext, defaults } =
       await import("../shell/preferences")
@@ -105,12 +105,12 @@ test("full-screen suggestions prefill without sending and preserve keyboard subm
         <Harness surface="hero" />
       </PreferencesContext.Provider>,
     )
-    await delay(40)
+    await delay(100)
     Array.from(host.querySelectorAll("button"))
       .find((b) => b.textContent === "Draft a note")
       ?.click()
-    await delay(20)
-    const field = host.querySelector("textarea")
+    await delay(45)
+    const field = host.querySelector<HTMLElement>(".chat-entry")
     assert.ok(field)
     const before = sent.length
     for (const metaKey of [false, true]) {
@@ -131,15 +131,55 @@ test("full-screen suggestions prefill without sending and preserve keyboard subm
         Boolean(host.querySelector('[aria-label="Attach files"]')),
         true,
       )
-      host.querySelector("textarea")?.focus()
-      await delay(20)
+      host.querySelector<HTMLElement>(".chat-entry")?.focus()
+      await delay(45)
       assert.ok(host.querySelector('[aria-label="Attach files"]'))
       assert.equal(
-        host.querySelector("textarea")?.placeholder,
+        host.querySelector<HTMLElement>(".chat-entry")?.dataset.placeholder,
         surface === "thread" ? "Ask a follow-up…" : "Ask Noema…",
       )
       assert.equal(host.textContent.includes("Draft a note"), false)
     }
+    const { MentionWorkspace } = await import("./chat-mentions")
+    root.render(
+      <MentionWorkspace.Provider
+        value={{
+          draft: () => ({ text: "", files: [] }),
+          open: () => {},
+          search: async () => [{ kind: "note", title: "Roadmap", id: "plan" }],
+        }}
+      >
+        <Harness key="mention" surface="thread" />
+      </MentionWorkspace.Provider>,
+    )
+    await delay(80)
+    const composer = host.querySelector<HTMLElement>(".chat-entry")!
+    const editor = (
+      composer as HTMLElement & { editor: import("@tiptap/core").Editor }
+    ).editor
+    editor.commands.insertContent("me@example.com ")
+    await delay(20)
+    assert.equal(host.querySelector("[role=option]"), null)
+    editor.commands.insertContent("@road")
+    await delay(160)
+    assert.ok(host.querySelector("[role=option]"))
+    const key = (key: string) =>
+      composer.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      )
+    const count = sent.length
+    key("Enter")
+    await delay(45)
+    assert.equal(sent.length, count)
+    assert.equal(
+      host.querySelector(".chat-reference span")?.textContent,
+      "@Roadmap",
+    )
+    key("Enter")
+    assert.equal(
+      sent.at(-1)?.trim(),
+      "me@example.com [Roadmap](noema://note/plan)",
+    )
   } finally {
     root.unmount()
     await dom.happyDOM.close()

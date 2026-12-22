@@ -235,6 +235,10 @@ export default defineSchema({
       filterFields: ["userId"],
     })
     .index("by_chatId", ["chatId"])
+    .searchIndex("within_chat", {
+      searchField: "searchText",
+      filterFields: ["userId", "chatId"],
+    })
     .index("by_question", ["questionId"])
     .index("by_chatId_and_uiId", ["chatId", "uiId"]),
   noteEditProposals: defineTable({

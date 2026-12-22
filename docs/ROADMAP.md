@@ -64,7 +64,7 @@ Phases group related work and can overlap. The first end-to-end goal is to refer
 
 - [x] Include the current note and folder name and instructions in scoped conversations
 - [x] Add a searchable `@` menu in notes, prioritizing nearby and recent items
-- [ ] Add the same `@` menu in chat
+- [x] Mention notes, chats and folders in chat with read access for one message and clickable sources
 - [x] Reference notes, chats and folders by stable ID across renames and moves
 - [ ] Reference Vault files once available
 - [x] Make document mentions navigable without invoking AI

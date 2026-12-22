@@ -2,6 +2,7 @@ import {
   paginationOptsValidator,
   paginationResultValidator,
 } from "convex/server"
+import { stripMentionUrls } from "./lib/mentions"
 import { refreshExchange } from "./embeddings"
 import { v } from "convex/values"
 
@@ -233,11 +234,15 @@ function visibleText(
 ) {
   if (message.status !== "done" || message.role === "system") return undefined
   return (
-    message.parts
-      .filter((part) => part?.type === "text" && typeof part.text === "string")
-      .map((part) => part.text)
-      .join("\n")
-      .trim() || undefined
+    stripMentionUrls(
+      message.parts
+        .filter(
+          (part) => part?.type === "text" && typeof part.text === "string"
+        )
+        .map((part) => part.text)
+        .join("\n")
+        .trim()
+    ) || undefined
   )
 }
 

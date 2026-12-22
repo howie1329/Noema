@@ -14,7 +14,8 @@ import { useWorkspaceHistory } from "./workspace-history"
 import { useAuth as useClerkAuth } from "@clerk/tanstack-react-start"
 import { api } from "@convex/_generated/api"
 import type { Id } from "@convex/_generated/dataModel"
-import { useConvexAuth, useMutation, useQuery } from "convex/react"
+import { MentionWorkspace } from "../chat/chat-mentions"
+import { useConvex, useConvexAuth, useMutation, useQuery } from "convex/react"
 import {
   Activity,
   useCallback,
@@ -486,10 +487,17 @@ function WorkspaceShellBody({
 
   const expanded = !!expandedChatId && expandedChatId === focusedId
   const composerId = expanded ? expandedChatId : effectivePanelChatId
-  const composerDraft = useMemo<ComposerDraft>(
-    () => ({ text: "", files: [] }),
-    [composerId]
-  )
+  const convex = useConvex()
+  const drafts = useMemo(() => new Map<string, ComposerDraft>(), [userId, workspaceId])
+  function draft(id: string, initial = "") {
+    let value = drafts.get(id)
+    if (!value) {
+      value = { text: initial, files: [] }
+      drafts.set(id, value)
+    }
+    return value
+  }
+  const composerDraft = draft(composerId ?? focusedNoteId ?? "panel")
   if (
     passage &&
     !(
@@ -1900,7 +1908,25 @@ function WorkspaceShellBody({
             selectTab("memory:" + (projectId ?? ""))
           }}
         >
-          {workspace}
+          <MentionWorkspace.Provider
+            value={{
+              draft,
+              open: openMention,
+              search: async (text, chatId) => {
+                const projectId =
+                  (chatId && chatsById[chatId as Id<"chats">]?.projectId) ||
+                  inheritedProjectId
+                const hits = await convex.query(api.search.mentions, {
+                  workspaceId,
+                  projectId,
+                  text,
+                })
+                return hits.filter((hit) => hit.id !== chatId)
+              },
+            }}
+          >
+            {workspace}
+          </MentionWorkspace.Provider>
           {userId && (
             <SettingsPage
               open={settingsOpen}

@@ -1,3 +1,4 @@
+import { resolveSources, sourceTool, visibleLabels } from "./chat-sources.js"
 import { loadMemory } from "./memory.js"
 import {
   convertToModelMessages,
@@ -65,6 +66,12 @@ function isUiMessage(value: unknown): value is UIMessage {
 
 function compactParts(parts: UIMessage["parts"]) {
   return parts.map((part) => {
+    if (sourceTool(part.type) && "output" in part && isRecord(part.output))
+      return {
+        ...part,
+        input: {},
+        output: { source: part.output.source, error: part.output.error },
+      }
     if (part.type === "tool-memory") return { ...part, input: {} }
     if (
       (part.type === "tool-read_note" || part.type === "tool-summarize_note") &&
@@ -140,6 +147,22 @@ export async function handleChatPost(args: {
         ? chat.modelId
         : getDefaultModelId()
 
+  let sources
+  try {
+    sources = await resolveSources(
+      client,
+      chatId,
+      textFromMessageParts(incomingMessage.parts),
+      incomingMessage.metadata,
+    )
+  } catch (error) {
+    if (error instanceof RangeError)
+      return Response.json(
+        { error: "Use at most 12 sources per message." },
+        { status: 400 },
+      )
+    throw error
+  }
   const [previous, memory] = await Promise.all([
     loadMessages(client, chatId),
     loadMemory(client, chatId),
@@ -161,21 +184,33 @@ export async function handleChatPost(args: {
   const project = chat.projectId
     ? await loadProject(client, chat.projectId)
     : undefined
+  let insertedRequest = false
   const messages = await convertToModelMessages(
     uiMessages.map((message) => ({
       ...message,
-      parts: message.parts.filter(
-        (part) =>
-          part.type !== "tool-memory" &&
-          part.type !== "tool-read_note" &&
-          part.type !== "tool-summarize_note",
-      ),
+      parts: message.parts
+        .filter(
+          (part) =>
+            !sourceTool(part.type) &&
+            part.type !== "tool-memory" &&
+            part.type !== "tool-read_note" &&
+            part.type !== "tool-summarize_note",
+        )
+        .map((part) => {
+          if (part.type !== "text" || message.role !== "user") return part
+          if (message !== incomingMessage)
+            return { ...part, text: visibleLabels(part.text) }
+          const text = insertedRequest ? "" : sources.request
+          insertedRequest = true
+          return { ...part, text }
+        }),
     })),
     { ignoreIncompleteToolCalls: true },
   )
   let options
   try {
     options = prepareNoteRequest({
+      sources,
       client,
       note,
       memory,
@@ -184,7 +219,7 @@ export async function handleChatPost(args: {
       model: modelId,
       messages,
       signal: args.signal,
-      request: textFromMessageParts(incomingMessage.parts),
+      request: sources.request,
       instructions: [
         project && buildProjectContextInstructions(project),
         note && "Scoped note title: " + JSON.stringify(note.title),
@@ -226,7 +261,11 @@ export async function handleChatPost(args: {
       chatId,
       modelId,
       noteTitle,
-      userParts: incomingMessage.parts,
+      userParts: incomingMessage.parts.map((part) =>
+        part.type === "text"
+          ? { ...part, text: visibleLabels(part.text) }
+          : part,
+      ),
     })
   }
 

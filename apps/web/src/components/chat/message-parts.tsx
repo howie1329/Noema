@@ -1,3 +1,4 @@
+import { LinkedText, isSourceTool } from "./chat-mentions"
 import { MemoryReceipt } from "../shell/memory"
 import type { Id } from "@convex/_generated/dataModel"
 import type { UIMessage } from "ai"
@@ -77,6 +78,11 @@ function toolTraceStatus(
 }
 
 function formatToolDetail(part: Record<string, unknown>): string {
+  if (isSourceTool(String(part.type))){
+    if (!isRecord(part.output))return ""
+    if (typeof part.output.error === "string")return part.output.error
+    return isRecord(part.output.source) ? String(part.output.source.title) : ""
+  }
   if (part.output !== undefined) {
     if (typeof part.output === "string") return part.output
     try {
@@ -167,7 +173,7 @@ function AssistantTextPart({
 function UserTextPart({ text }: { text: string }) {
   return (
     <BubbleContent className="whitespace-pre-wrap text-sm">
-      {text}
+      <LinkedText text={text}/>
     </BubbleContent>
   )
 }
@@ -200,7 +206,9 @@ function toolStepTitle(
   type: string,
   phase: "running" | "error" | "done",
 ): string {
-  if (type === "tool-read_note") {
+  if(type==="tool-list_mentioned_folder")return phase==="running"?"Listing folder":phase==="error"?"Folder unavailable":"Listed folder"
+  if(type==="tool-read_mentioned_chat")return phase==="running"?"Reading chat":phase==="error"?"Chat unavailable":"Read chat"
+  if (type === "tool-read_note"||type==="tool-read_mentioned_note") {
     if (phase === "running") return "Reading the note"
     if (phase === "error") return "Failed to read the note"
     return "Read the note"

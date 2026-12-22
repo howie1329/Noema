@@ -557,3 +557,125 @@ export const related = action({
     return hits.filter((hit) => hit.id !== noteId)
   },
 })
+
+// Resolve the current title separately from content. Folder membership and
+// ownership are checked in the same transaction as each requested page.
+export const source = query({
+  args: {
+    kind: v.union(v.literal("note"), v.literal("chat"), v.literal("folder")),
+    id: v.string(),
+    parent: v.optional(v.string()),
+    read: v.optional(v.boolean()),
+    phrase: v.optional(v.string()),
+    cursor: v.optional(v.string()),
+    collection: v.optional(v.union(v.literal("notes"), v.literal("chats"))),
+  },
+  returns: v.union(
+    v.null(),
+    v.object({
+      title: v.string(),
+      body: v.optional(v.string()),
+      revision: v.optional(v.number()),
+      next: v.optional(v.string()),
+      items: v.optional(v.array(result)),
+      messages: v.optional(
+        v.array(v.object({ role: v.string(), text: v.string() }))
+      ),
+    })
+  ),
+  handler: async (ctx, args) => {
+    const owner = (await getCurrentUserIfExists(ctx))?._id
+    if (!owner) return null
+    const parent = args.parent
+      ? ctx.db.normalizeId("projects", args.parent)
+      : null
+    if (
+      args.parent &&
+      (!parent || (await ctx.db.get(parent))?.userId !== owner)
+    )
+      return null
+    const options = {
+      cursor: args.cursor ?? null,
+      numItems: 20,
+      maximumBytesRead: 3000000,
+    }
+    if (args.kind === "folder") {
+      const id = ctx.db.normalizeId("projects", args.id)
+      const folder = id ? await ctx.db.get(id) : null
+      if (!folder || folder.userId !== owner || parent) return null
+      if (!args.read) return { title: folder.name }
+      const page =
+        args.collection === "chats"
+          ? await ctx.db
+              .query("chats")
+              .withIndex("by_projectId_and_updatedAt", (q) =>
+                q.eq("projectId", folder._id)
+              )
+              .order("desc")
+              .paginate(options)
+          : await ctx.db
+              .query("notes")
+              .withIndex("by_projectId_and_updatedAt", (q) =>
+                q.eq("projectId", folder._id)
+              )
+              .order("desc")
+              .paginate(options)
+      return {
+        title: folder.name,
+        items: page.page.filter((item) => item.userId === owner).map(describe),
+        next: page.isDone ? undefined : page.continueCursor,
+      }
+    }
+    if (args.kind === "note") {
+      const id = ctx.db.normalizeId("notes", args.id)
+      const note = id ? await ctx.db.get(id) : null
+      if (
+        !note ||
+        note.userId !== owner ||
+        (parent && note.projectId !== parent)
+      )
+        return null
+      return {
+        title: describe(note).title,
+        body: args.read ? note.body : undefined,
+        revision: note.bodyRevision,
+      }
+    }
+    const id = ctx.db.normalizeId("chats", args.id)
+    const chat = id ? await ctx.db.get(id) : null
+    if (!chat || chat.userId !== owner || (parent && chat.projectId !== parent))
+      return null
+    const title = describe(chat).title
+    if (!args.read) return { title }
+    const phrase = args.phrase?.trim()
+    const page = phrase
+      ? await ctx.db
+          .query("messages")
+          .withSearchIndex("within_chat", (q) =>
+            q
+              .search("searchText", phrase)
+              .eq("userId", owner)
+              .eq("chatId", chat._id)
+          )
+          .paginate(options)
+      : await ctx.db
+          .query("messages")
+          .withIndex("by_chatId", (q) => q.eq("chatId", chat._id))
+          .order("desc")
+          .paginate({ ...options, numItems: 100 })
+    return {
+      title,
+      next: page.isDone ? undefined : page.continueCursor,
+      messages: page.page
+        .flatMap((m) =>
+          m.userId === owner &&
+          m.status === "done" &&
+          m.role !== "system" &&
+          m.searchText
+            ? [{ role: m.role, text: m.searchText }]
+            : []
+        )
+        .reverse(),
+    }
+  },
+})
