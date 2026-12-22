@@ -18,6 +18,7 @@ import type * as lib_apply_note_span from "../lib/apply_note_span.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_embedding_config from "../lib/embedding_config.js";
 import type * as lib_embedding_jobs from "../lib/embedding_jobs.js";
+import type * as lib_embedding_model from "../lib/embedding_model.js";
 import type * as lib_embedding_provider from "../lib/embedding_provider.js";
 import type * as lib_mentions from "../lib/mentions.js";
 import type * as lib_note_links from "../lib/note_links.js";
@@ -59,6 +60,7 @@ declare const fullApi: ApiFromModules<{
   "lib/auth": typeof lib_auth;
   "lib/embedding_config": typeof lib_embedding_config;
   "lib/embedding_jobs": typeof lib_embedding_jobs;
+  "lib/embedding_model": typeof lib_embedding_model;
   "lib/embedding_provider": typeof lib_embedding_provider;
   "lib/mentions": typeof lib_mentions;
   "lib/note_links": typeof lib_note_links;

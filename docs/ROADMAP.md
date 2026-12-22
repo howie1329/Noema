@@ -1,15 +1,15 @@
 # Noema roadmap
 
-Last reviewed December 14, 2026 against `6879851` on `master`.
+Reviewed phases 1–7 and 9 on December 22, 2026 against `177c997`. Phase 8 is under separate review.
 
 The [product brief](PRODUCT_BRIEF.md) defines the experience. This checklist tracks implementation. A checked box means the feature exists in the repository. Deployment and live provider access require separate verification. Open boxes describe remaining work, including the missing parts of features already in use.
 
 ## Current priorities
 
-1. Support long notes and verify hybrid search against real workspace data.
-2. Add chat embeddings, universal mentions and AI retrieval across the workspace.
+1. Verify hybrid search on real notes and conversations, including older content and provider outages.
+2. Extend chat retrieval beyond explicit mentions so Noema can find relevant workspace sources and show which ones it used.
 3. Ship a read-only Model Context Protocol (MCP) server so people can use their latest Noema plans directly in Codex and Cursor.
-4. Let someone turn a conversation into a note, download it as Markdown and reuse files from the Vault.
+4. Turn a full conversation into an editable plan, choose its destination folder and reuse files from the Vault.
 5. Add web search, Plan mode and interactive questions, then build out sourced research.
 
 Phases group related work and can overlap. The first end-to-end goal is to reference existing work in a new chat, make decisions together and leave with an editable, portable plan.
@@ -49,7 +49,8 @@ Phases group related work and can overlap. The first end-to-end goal is to refer
 - [x] [Background note embeddings](adr/0003-note-embeddings.md) after a quiet period
 - [x] [Hybrid search](adr/0004-hybrid-search.md) with exact-title priority, semantic note matches and keyword fallback
 - [x] Cache semantic results, invalidate stale entries and rate-limit requests
-- [ ] Verify provider access, backfill coverage, ranking and outage recovery on a real workspace
+- [ ] Verify provider access and index coverage for older notes and chats in a real workspace
+- [ ] Check ranking, keyword fallback during an outage and recovery when the provider returns
 - [x] Embed new chats and new turns in existing chats after completion
 - [x] Include semantic chat matches in search and jump to the matching message
 - [ ] Explain external processing of notes and search phrases and provide controls before public launch
@@ -68,9 +69,10 @@ Phases group related work and can overlap. The first end-to-end goal is to refer
 - [x] Reference notes, chats and folders by stable ID across renames and moves
 - [ ] Reference Vault files once available
 - [x] Make document mentions navigable without invoking AI
-- [ ] Let Noema search the workspace and retrieve relevant notes and conversations across a folder or account
-- [ ] Combine multiple sources and let people inspect, add and remove context
-- [ ] Cite workspace sources with links back to the originals
+- [ ] Let Noema find relevant notes and conversations across a folder or account without explicit mentions
+- [x] Read multiple mentioned sources and browse direct notes and chats in a mentioned folder for the current turn
+- [x] Link back to sources read through mentions from the assistant’s answer
+- [ ] Let people inspect, add and remove automatically retrieved context and open its sources
 - [x] Suggest related notes from the current note's embedding
 - [ ] Suggest related conversations and connections between items
 
@@ -93,21 +95,25 @@ Phases group related work and can overlap. The first end-to-end goal is to refer
 - [ ] Challenge assumptions, compare alternatives and validate ideas
 - [ ] Track decisions and refine a structured plan over multiple turns
 - [ ] Render interactive questions with single and multiple selections
-- [ ] Add checklists, comparison tables, source cards and document previews
+- [x] Render Markdown tables in chat answers
+- [ ] Add interactive checklists, comparison tables, source cards and document previews
 - [ ] Let people revise interactive plans and save their choices as portable Markdown
 
 ## 4. Document creation and editing
 
 - [x] Apply requested edits from note chat or an inline `@Noema` request
 - [x] View AI edit snapshots and undo while the current body still matches the edit
-- [ ] Create a new note from chat and choose an appropriate destination
+- [x] Save a single response as a new Markdown note in the current workspace
+- [x] Append a response to the current note or another existing note
+- [ ] Choose a destination folder when creating a note from chat
 - [ ] Turn a conversation or multiple sources into a structured document
-- [ ] Save a single response as a note or append it to existing writing
 - [ ] Edit several notes in one request
-- [ ] Extend history to ordinary edits, compare versions and restore an earlier version
+- [ ] Record ordinary edits in note history
+- [ ] Compare versions and restore an earlier version independently of AI edit undo
 - [ ] Review documents for gaps and inconsistencies
 - [ ] Route inline requests to the appropriate action, including requests that leave the writing intact
-- [ ] Download an individual Markdown note
+- [x] Download an individual Markdown note
+- [x] Download a single assistant response as Markdown
 
 ### MCP server — authorized edits
 
@@ -136,7 +142,7 @@ Phases group related work and can overlap. The first end-to-end goal is to refer
 
 ## 7. Handoff and interoperability
 
-Single-note Markdown download is tracked in phase 4.
+Markdown downloads for notes and individual responses are tracked in phase 4.
 
 - [ ] Export formatted PDFs
 - [ ] Export selected documents, folders and project context together
