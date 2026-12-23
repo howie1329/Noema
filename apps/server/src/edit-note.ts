@@ -5,15 +5,14 @@ import { createAiEdit } from "./convex.js"
 import type { ConvexHttpClient } from "convex/browser"
 
 export const EDIT_NOTE_INSTRUCTIONS = [
-  "When the user asks for a change to this note, call editNote.",
-  "editNote already targets this note. Do not pass a note id.",
-  "Never call proposeNoteEdit for a change the user asked for. proposeNoteEdit is only for edits nobody asked for.",
+  "When the user asks for a change to this note, call edit_note.",
+  "edit_note already targets this note. Do not pass a note id.",
   "oldMarkdown must be copied verbatim from the original Markdown provided in context or read_note — same punctuation, emphasis markers, and line breaks.",
   "Prefer one whole top-level block (a paragraph, heading, or list). Do not invent wording for oldMarkdown.",
   "Use an empty oldMarkdown to append newMarkdown.",
   "Prefer a small edit over rewriting the note. Pass at most 5 edits.",
   "Only for missing or ambiguous quotes, retry once with a longer exact quote copied from the note.",
-  "After editNote succeeds, stop. The edit is pending. Let the edit card confirm application. Do not ask the user to accept it.",
+  "After edit_note succeeds, stop. The edit is pending. Let the edit card confirm application. Do not ask the user to accept it.",
 ].join(" ")
 
 const editNoteInputSchema = z.object({

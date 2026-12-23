@@ -1,3 +1,4 @@
+import { mergeSearchResults } from "./lib/merge_search"
 import { preferences } from "./lib/workspace"
 import { v, type Infer } from "convex/values"
 import type { Doc, Id } from "./_generated/dataModel"
@@ -7,6 +8,7 @@ import {
   internalQuery,
   query,
   type QueryCtx,
+  type ActionCtx,
 } from "./_generated/server"
 import { internal } from "./_generated/api"
 import { MODEL, VERSION } from "./lib/embedding_config"
@@ -20,6 +22,7 @@ const result = v.object({
   folder: v.optional(v.string()),
   excerpt: v.optional(v.string()),
   messageId: v.optional(v.id("messages")),
+  updatedAt: v.optional(v.number()),
 })
 type Hit = Infer<typeof result>
 type Item = Doc<"notes"> | Doc<"chats"> | Doc<"projects">
@@ -47,7 +50,8 @@ type Ranked = {
 async function keywordCandidates(
   ctx: QueryCtx,
   owner: Id<"users">,
-  term: string
+  term: string,
+  projectId?: Id<"projects">
 ): Promise<Ranked[]> {
   const hits = new Map<string, Ranked>()
   function add(item: Item, rank: number, body?: string) {
@@ -75,31 +79,53 @@ async function keywordCandidates(
     ctx.db
       .query("notes")
       .withSearchIndex("search_title", (q) =>
-        q.search("title", term).eq("userId", owner)
+        projectId
+          ? q
+              .search("title", term)
+              .eq("userId", owner)
+              .eq("projectId", projectId)
+          : q.search("title", term).eq("userId", owner)
       )
       .take(20),
     ctx.db
       .query("chats")
       .withSearchIndex("search_title", (q) =>
-        q.search("title", term).eq("userId", owner)
+        projectId
+          ? q
+              .search("title", term)
+              .eq("userId", owner)
+              .eq("projectId", projectId)
+          : q.search("title", term).eq("userId", owner)
       )
       .take(20),
-    ctx.db
-      .query("projects")
-      .withSearchIndex("search_name", (q) =>
-        q.search("name", term).eq("userId", owner)
-      )
-      .take(20),
+    projectId
+      ? []
+      : ctx.db
+          .query("projects")
+          .withSearchIndex("search_name", (q) =>
+            q.search("name", term).eq("userId", owner)
+          )
+          .take(20),
     ctx.db
       .query("notes")
       .withSearchIndex("search_body", (q) =>
-        q.search("body", term).eq("userId", owner)
+        projectId
+          ? q
+              .search("body", term)
+              .eq("userId", owner)
+              .eq("projectId", projectId)
+          : q.search("body", term).eq("userId", owner)
       )
       .take(20),
     ctx.db
       .query("messages")
       .withSearchIndex("search_text", (q) =>
-        q.search("searchText", term).eq("userId", owner)
+        projectId
+          ? q
+              .search("searchText", term)
+              .eq("userId", owner)
+              .eq("projectId", projectId)
+          : q.search("searchText", term).eq("userId", owner)
       )
       .take(40),
   ])
@@ -111,7 +137,7 @@ async function keywordCandidates(
     if (seen.has(message.chatId) || !message.searchText) continue
     seen.add(message.chatId)
     const chat = await ctx.db.get("chats", message.chatId)
-    if (chat) {
+    if (chat && (!projectId || chat.projectId === projectId)) {
       add(chat, index, message.searchText)
       const match = hits.get(chat._id)
       if (match) match.hit.messageId = message._id
@@ -464,70 +490,78 @@ export const loadEmbedding = internalQuery({
 export const semantic = action({
   args: { text: v.string() },
   returns: v.union(v.array(result), v.null()),
-  handler: async (ctx, { text }): Promise<Hit[] | null> => {
-    if (!(await ctx.auth.getUserIdentity()) || text.length > 160) return null
-    const term = text.trim().replace(/\s+/g, " ")
-    if (term.length < 3) return []
-    const start = Date.now()
-    const stats = {
-      embeddingMs: 0,
-      vectorMs: 0,
-      candidates: 0,
-      accepted: 0,
-      outcome: "unavailable",
-    }
-    try {
-      const owner = await ctx.runMutation(internal.search.reserve, {})
-      if (!owner) {
-        stats.outcome = "limited_or_missing_user"
-        return null
-      }
-      stats.outcome = "embedding_failed"
-      const embeddingStart = Date.now()
-      const vector = await ctx.runAction(internal.embedQuery.generate, {
-        text: term,
-      })
-      stats.embeddingMs = Date.now() - embeddingStart
-      if (!vector) return null
-      stats.outcome = "retrieval_failed"
-      const vectorStart = Date.now()
-      const [notes, chats] = await Promise.all([
-        ctx.vectorSearch("noteEmbeddings", "by_embedding", {
-          vector,
-          limit: 20,
-          filter: (q) => q.eq("userId", owner),
-        }),
-        ctx
-          .vectorSearch("chatEmbeddings", "by_embedding", {
-            vector,
-            limit: 60,
-            filter: (q) => q.eq("userId", owner),
-          })
-          .catch(() => []),
-      ])
-      const matches = [...notes, ...chats].sort((a, b) => b._score - a._score)
-      stats.vectorMs = Date.now() - vectorStart
-      stats.candidates = matches.length
-      const ids = matches
-        .filter((m) => m._score >= MIN_SIMILARITY)
-        .map((m) => m._id)
-      const hits: Hit[] = ids.length
-        ? await ctx.runQuery(internal.search.hydrate, { ids, term })
-        : []
-      stats.accepted = hits.length
-      stats.outcome = "success"
-      return hits
-    } catch {
-      return null
-    } finally {
-      console.info({
-        event: "semantic_search",
-        ...stats,
-        totalMs: Date.now() - start,
-      })
-    }
-  },
+  handler: (ctx, { text }): Promise<Hit[] | null> => semanticHits(ctx, text),
 })
+
+async function semanticHits(
+  ctx: ActionCtx,
+  text: string,
+  projectId?: Id<"projects">
+): Promise<Hit[] | null> {
+  if (!(await ctx.auth.getUserIdentity()) || text.length > 160) return null
+  const term = text.trim().replace(/\s+/g, " ")
+  if (term.length < 3) return []
+  const start = Date.now()
+  const stats = {
+    embeddingMs: 0,
+    vectorMs: 0,
+    candidates: 0,
+    accepted: 0,
+    outcome: "unavailable",
+  }
+  try {
+    const owner = await ctx.runMutation(internal.search.reserve, {})
+    if (!owner) {
+      stats.outcome = "limited_or_missing_user"
+      return null
+    }
+    stats.outcome = "embedding_failed"
+    const embeddingStart = Date.now()
+    const vector = await ctx.runAction(internal.embedQuery.generate, {
+      text: term,
+    })
+    stats.embeddingMs = Date.now() - embeddingStart
+    if (!vector) return null
+    stats.outcome = "retrieval_failed"
+    const vectorStart = Date.now()
+    const [notes, chats] = await Promise.all([
+      ctx.vectorSearch("noteEmbeddings", "by_embedding", {
+        vector,
+        limit: 20,
+        filter: (q) =>
+          projectId ? q.eq("projectId", projectId) : q.eq("userId", owner),
+      }),
+      ctx
+        .vectorSearch("chatEmbeddings", "by_embedding", {
+          vector,
+          limit: 60,
+          filter: (q) =>
+            projectId ? q.eq("projectId", projectId) : q.eq("userId", owner),
+        })
+        .catch(() => []),
+    ])
+    const matches = [...notes, ...chats].sort((a, b) => b._score - a._score)
+    stats.vectorMs = Date.now() - vectorStart
+    stats.candidates = matches.length
+    const ids = matches
+      .filter((m) => m._score >= MIN_SIMILARITY)
+      .map((m) => m._id)
+    const hits: Hit[] = ids.length
+      ? await ctx.runQuery(internal.search.hydrate, { ids, term })
+      : []
+    stats.accepted = hits.length
+    stats.outcome = "success"
+    return hits
+  } catch {
+    return null
+  } finally {
+    console.info({
+      event: "semantic_search",
+      ...stats,
+      totalMs: Date.now() - start,
+    })
+  }
+}
 
 export const related = action({
   args: { noteId: v.id("notes") },
@@ -567,6 +601,8 @@ export const source = query({
     parent: v.optional(v.string()),
     read: v.optional(v.boolean()),
     phrase: v.optional(v.string()),
+    anchor: v.optional(v.id("messages")),
+    origin: v.optional(v.id("chats")),
     cursor: v.optional(v.string()),
     collection: v.optional(v.union(v.literal("notes"), v.literal("chats"))),
   },
@@ -594,6 +630,19 @@ export const source = query({
       (!parent || (await ctx.db.get(parent))?.userId !== owner)
     )
       return null
+    if (args.origin) {
+      const scope = await chatScope(ctx, owner, args.origin)
+      if (!scope || args.id === args.origin) return null
+      const item = ctx.db.normalizeId(
+        args.kind === "folder"
+          ? "projects"
+          : args.kind === "note"
+            ? "notes"
+            : "chats",
+        args.id
+      )
+      if (!item || !(await allowed(ctx, owner, scope, item))) return null
+    }
     const options = {
       cursor: args.cursor ?? null,
       numItems: 20,
@@ -647,6 +696,32 @@ export const source = query({
       return null
     const title = describe(chat).title
     if (!args.read) return { title }
+    if (args.anchor) {
+      const match = await ctx.db.get(args.anchor)
+      if (!match || match.chatId !== chat._id || match.userId !== owner)
+        return null
+      const question = match.questionId
+        ? await ctx.db.get(match.questionId)
+        : match
+      const answer = match.questionId
+        ? match
+        : await ctx.db
+            .query("messages")
+            .withIndex("by_question", (q) => q.eq("questionId", match._id))
+            .order("desc")
+            .first()
+      const messages = [question, answer].flatMap((m) =>
+        m &&
+        m.chatId === chat._id &&
+        m.userId === owner &&
+        m.status === "done" &&
+        m.role !== "system" &&
+        m.searchText
+          ? [{ role: m.role, text: m.searchText }]
+          : []
+      )
+      return { title, messages }
+    }
     const phrase = args.phrase?.trim()
     const page = phrase
       ? await ctx.db
@@ -677,5 +752,140 @@ export const source = query({
         )
         .reverse(),
     }
+  },
+})
+
+type Scope = { projectId?: Id<"projects"> }
+
+async function chatScope(
+  ctx: QueryCtx,
+  owner: Id<"users">,
+  chatId: Id<"chats">
+): Promise<Scope | null> {
+  const chat = await ctx.db.get(chatId)
+  if (!chat || chat.userId !== owner) return null
+  if (chat.noteId) {
+    const note = await ctx.db.get(chat.noteId)
+    if (!note || note.userId !== owner || note.projectId !== chat.projectId)
+      return null
+  }
+  if (chat.projectId) {
+    const folder = await ctx.db.get(chat.projectId)
+    if (!folder || folder.userId !== owner || folder.archived) return null
+  }
+  return { projectId: chat.projectId }
+}
+
+async function allowed(
+  ctx: QueryCtx,
+  owner: Id<"users">,
+  scope: Scope,
+  id: Hit["id"]
+) {
+  const item = await ctx.db.get(id)
+  if (!item || item.userId !== owner) return null
+  const project = "name" in item ? item._id : item.projectId
+  if (scope.projectId && project !== scope.projectId) return null
+  const folder = project ? await ctx.db.get(project) : null
+  if (project && (!folder || folder.userId !== owner || folder.archived))
+    return null
+  return { updatedAt: item.updatedAt, folder: folder?.name }
+}
+
+const chatSearchArgs = { chatId: v.id("chats"), text: v.string() }
+export const searchScope = internalQuery({
+  args: { chatId: v.id("chats") },
+  returns: v.union(
+    v.null(),
+    v.object({ projectId: v.optional(v.id("projects")) })
+  ),
+  handler: async (ctx, { chatId }) => {
+    const user = await getCurrentUserIfExists(ctx)
+    return user ? chatScope(ctx, user._id, chatId) : null
+  },
+})
+
+export const rankForChat = internalQuery({
+  args: {
+    ...chatSearchArgs,
+    projectId: v.optional(v.id("projects")),
+    semantic: v.array(result),
+  },
+  returns: v.union(v.array(result), v.null()),
+  handler: async (ctx, { chatId, text, projectId, semantic }) => {
+    const owner = (await getCurrentUserIfExists(ctx))?._id
+    if (!owner) return null
+    const scope = await chatScope(ctx, owner, chatId)
+    if (!scope || scope.projectId !== projectId) return null
+    const candidates = await keywordCandidates(
+      ctx,
+      owner,
+      text.toLowerCase(),
+      projectId
+    )
+    if (projectId) {
+      const folder = await ctx.db.get(projectId)
+      if (folder?.name.toLowerCase().includes(text.toLowerCase()))
+        candidates.unshift({
+          hit: describe(folder),
+          tier: 0,
+          rank: 0,
+          updated: folder.updatedAt,
+        })
+    }
+    const hits = mergeSearchResults({
+      query: text,
+      keywordResults: candidates.map((c) => c.hit),
+      semanticResults: semantic,
+    })
+    const results: Hit[] = []
+    for (const hit of hits) {
+      if (hit.id === chatId) continue
+      const info = await allowed(ctx, owner, scope, hit.id)
+      if (!info) continue
+      const message = hit.messageId ? await ctx.db.get(hit.messageId) : null
+      if (
+        hit.messageId &&
+        (!message ||
+          message.chatId !== hit.id ||
+          message.userId !== owner ||
+          message.status !== "done")
+      )
+        continue
+      results.push({
+        ...hit,
+        ...info,
+        updatedAt: message?._creationTime ?? info.updatedAt,
+      })
+      if (results.length === 8) break
+    }
+    return results
+  },
+})
+
+export const forChat = action({
+  args: chatSearchArgs,
+  returns: v.union(
+    v.null(),
+    v.object({ hits: v.array(result), keywordOnly: v.boolean() })
+  ),
+  handler: async (
+    ctx,
+    { chatId, text }
+  ): Promise<{ hits: Hit[]; keywordOnly: boolean } | null> => {
+    const term = text.trim()
+    if (!term || term.length > 160) return null
+    const scope = await ctx.runQuery(internal.search.searchScope, { chatId })
+    if (!scope) return null
+    const semantic = await semanticHits(ctx, term, scope.projectId)
+    const hits = await ctx.runQuery(internal.search.rankForChat, {
+      chatId,
+      text: term,
+      projectId: scope.projectId,
+      semantic: semantic ?? [],
+    })
+    return hits
+      ? { hits, keywordOnly: semantic === null || term.length < 3 }
+      : null
   },
 })

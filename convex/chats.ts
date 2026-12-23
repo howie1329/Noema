@@ -1,3 +1,4 @@
+import { internal } from "./_generated/api"
 import { unlink } from "./learning"
 import { cancel } from "./lib/learning"
 import { invalidateSearch } from "./lib/search_revision"
@@ -272,8 +273,12 @@ export const update = mutation({
     if (
       args.projectId !== undefined &&
       (args.projectId ?? undefined) !== existing.projectId
-    )
+    ) {
       await cancel(ctx, existing._id)
+      await ctx.scheduler.runAfter(0, internal.embeddings.syncScope, {
+        chatId: existing._id,
+      })
+    }
     if (args.projectId !== undefined && existing.noteId !== undefined) {
       throw new Error("This chat stays with its note")
     }

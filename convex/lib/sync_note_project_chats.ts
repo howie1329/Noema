@@ -1,6 +1,8 @@
-import { cancel } from "./learning"
-import type { Doc, Id } from "../_generated/dataModel"
+import { internal } from "../_generated/api"
+import type { Id } from "../_generated/dataModel"
 import type { MutationCtx } from "../_generated/server"
+import { findEmbedding } from "./embedding_jobs"
+import { cancel } from "./learning"
 
 export async function syncChatsProjectForNote(
   ctx: MutationCtx,
@@ -8,28 +10,18 @@ export async function syncChatsProjectForNote(
   userId: Id<"users">,
   projectId: Id<"projects"> | undefined,
 ): Promise<void> {
-  for (;;) {
-    const batch = await ctx.db
-      .query("chats")
-      .withIndex("by_noteId_and_updatedAt", (q) => q.eq("noteId", noteId))
-      .take(50)
-    if (batch.length === 0) {
-      return
-    }
-    for (const chat of batch) {
-      if (chat.userId !== userId) continue
-      if (chat.projectId !== projectId) await cancel(ctx, chat._id)
-      const now = Date.now()
-      if (projectId !== undefined) {
-        await ctx.db.patch(chat._id, { projectId, updatedAt: now })
-      } else {
-        const next: Doc<"chats"> = { ...chat, updatedAt: now }
-        delete (next as { projectId?: Id<"projects"> }).projectId
-        await ctx.db.replace(chat._id, next)
-      }
-    }
-    if (batch.length < 50) {
-      return
-    }
+  const vector = await findEmbedding(ctx, noteId)
+  if (vector && vector.projectId !== projectId)
+    await ctx.db.patch(vector._id, { projectId })
+  const chats = ctx.db
+    .query("chats")
+    .withIndex("by_noteId_and_updatedAt", (q) => q.eq("noteId", noteId))
+  for await (const chat of chats) {
+    if (chat.userId !== userId || chat.projectId === projectId) continue
+    await cancel(ctx, chat._id)
+    await ctx.db.patch(chat._id, { projectId, updatedAt: Date.now() })
+    await ctx.scheduler.runAfter(0, internal.embeddings.syncScope, {
+      chatId: chat._id,
+    })
   }
 }

@@ -1,4 +1,4 @@
-import { LinkedText, isSourceTool } from "./chat-mentions"
+import { LinkedText, isSourceTool, sourceKind } from "./chat-mentions"
 import { MemoryReceipt } from "../shell/memory"
 import type { Id } from "@convex/_generated/dataModel"
 import type { UIMessage } from "ai"
@@ -36,7 +36,7 @@ import {
   NoteEditProposalFailed,
   NoteEditProposalPending,
 } from "@/components/shell/note-edit-proposal-card"
-import { readEditNotePart } from "@/lib/ai-edit"
+import { isEditNoteTool, readEditNotePart } from "@/lib/ai-edit"
 import { readProposeNoteEditPart } from "@/lib/note-edit-proposal"
 
 type ChatSurface = "hero" | "thread" | "rail"
@@ -78,9 +78,13 @@ function toolTraceStatus(
 }
 
 function formatToolDetail(part: Record<string, unknown>): string {
-  if (isSourceTool(String(part.type))){
-    if (!isRecord(part.output))return ""
-    if (typeof part.output.error === "string")return part.output.error
+  if (part.type === "tool-search_workspace") {
+    if (!isRecord(part.output)) return ""
+    return typeof part.output.error === "string" ? part.output.error : ""
+  }
+  if (isSourceTool(part)) {
+    if (!isRecord(part.output)) return ""
+    if (typeof part.output.error === "string") return part.output.error
     return isRecord(part.output.source) ? String(part.output.source.title) : ""
   }
   if (part.output !== undefined) {
@@ -206,9 +210,23 @@ function toolStepTitle(
   type: string,
   phase: "running" | "error" | "done",
 ): string {
-  if(type==="tool-list_mentioned_folder")return phase==="running"?"Listing folder":phase==="error"?"Folder unavailable":"Listed folder"
-  if(type==="tool-read_mentioned_chat")return phase==="running"?"Reading chat":phase==="error"?"Chat unavailable":"Read chat"
-  if (type === "tool-read_note"||type==="tool-read_mentioned_note") {
+  if (type === "tool-search_workspace") {
+    if (phase === "running") return "Searching workspace"
+    if (phase === "error") return "Search unavailable"
+    return "Searched workspace"
+  }
+  const kind = sourceKind(type)
+  if (kind === "folder") {
+    if (phase === "running") return "Listing folder"
+    if (phase === "error") return "Folder unavailable"
+    return "Listed folder"
+  }
+  if (kind === "chat") {
+    if (phase === "running") return "Reading chat"
+    if (phase === "error") return "Chat unavailable"
+    return "Read chat"
+  }
+  if (kind === "note") {
     if (phase === "running") return "Reading the note"
     if (phase === "error") return "Failed to read the note"
     return "Read the note"
@@ -376,7 +394,7 @@ function partitionToolTaskBlocks(parts: UIMessage["parts"]): PartBlock[] {
       isRecord(part) &&
       (part.type === "tool-memory" ||
         part.type === "tool-proposeNoteEdit" ||
-        part.type === "tool-editNote")
+        isEditNoteTool(part.type))
     ) {
       blocks.push({ kind: "single", index, part })
       index += 1
@@ -399,6 +417,8 @@ function partitionToolTaskBlocks(parts: UIMessage["parts"]): PartBlock[] {
           !isRecord(candidate) ||
           typeof candidate.type !== "string" ||
           candidate.type === "tool-memory" ||
+          isEditNoteTool(candidate.type) ||
+          candidate.type === "tool-proposeNoteEdit" ||
           !candidate.type.startsWith("tool-")
         ) {
           break

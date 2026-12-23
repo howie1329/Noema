@@ -26,6 +26,7 @@ import type * as lib_learning from "../lib/learning.js";
 import type * as lib_learning_fields from "../lib/learning_fields.js";
 import type * as lib_memory_sections from "../lib/memory_sections.js";
 import type * as lib_mentions from "../lib/mentions.js";
+import type * as lib_merge_search from "../lib/merge_search.js";
 import type * as lib_note_links from "../lib/note_links.js";
 import type * as lib_note_properties from "../lib/note_properties.js";
 import type * as lib_note_versions from "../lib/note_versions.js";
@@ -75,6 +76,7 @@ declare const fullApi: ApiFromModules<{
   "lib/learning_fields": typeof lib_learning_fields;
   "lib/memory_sections": typeof lib_memory_sections;
   "lib/mentions": typeof lib_mentions;
+  "lib/merge_search": typeof lib_merge_search;
   "lib/note_links": typeof lib_note_links;
   "lib/note_properties": typeof lib_note_properties;
   "lib/note_versions": typeof lib_note_versions;

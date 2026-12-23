@@ -190,6 +190,7 @@ export async function refreshExchange(
     )
       continue
     const job = await ctx.db.insert("chatEmbeddings", {
+      projectId: (await ctx.db.get(answer.chatId))?.projectId,
       userId: answer.userId,
       chatId: answer.chatId,
       answerId: answer._id,
@@ -258,6 +259,62 @@ export const finishExchange = internalMutation({
           { id }
         )
     }
+    return null
+  },
+})
+
+// A move only changes index metadata. Re-read the parent on every page so
+// overlapping moves and a running backfill converge on the latest placement.
+export const syncScope = internalMutation({
+  args: {
+    chatId: v.optional(v.id("chats")),
+    cursor: v.optional(v.string()),
+    notes: v.optional(v.boolean()),
+  },
+  returns: v.null(),
+  handler: async (ctx, { chatId, cursor, notes }) => {
+    const options = {
+      cursor: cursor ?? null,
+      numItems: 50,
+      maximumBytesRead: 3000000,
+    }
+    if (notes) {
+      const page = await ctx.db.query("notes").paginate(options)
+      for (const note of page.page) {
+        const row = await findEmbedding(ctx, note._id)
+        if (row && row.projectId !== note.projectId)
+          await ctx.db.patch(row._id, { projectId: note.projectId })
+      }
+      await ctx.scheduler.runAfter(
+        0,
+        internal.embeddings.syncScope,
+        page.isDone ? {} : { notes: true, cursor: page.continueCursor }
+      )
+      return null
+    }
+    const rows = ctx.db.query("messages")
+    const page = await (
+      chatId ? rows.withIndex("by_chatId", (q) => q.eq("chatId", chatId)) : rows
+    ).paginate(options)
+    for (const message of page.page) {
+      const chat = await ctx.db.get(message.chatId)
+      if (!chat) continue
+      const { projectId } = chat
+      if (message.projectId !== projectId)
+        await ctx.db.patch(message._id, { projectId })
+      if (message.role !== "assistant") continue
+      const vector = await ctx.db
+        .query("chatEmbeddings")
+        .withIndex("by_answer", (q) => q.eq("answerId", message._id))
+        .unique()
+      if (vector && vector.projectId !== projectId)
+        await ctx.db.patch(vector._id, { projectId })
+    }
+    if (!page.isDone)
+      await ctx.scheduler.runAfter(0, internal.embeddings.syncScope, {
+        chatId,
+        cursor: page.continueCursor,
+      })
     return null
   },
 })

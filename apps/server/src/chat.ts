@@ -64,9 +64,27 @@ function isUiMessage(value: unknown): value is UIMessage {
   return Array.isArray(value.parts)
 }
 
-function compactParts(parts: UIMessage["parts"]) {
+export function compactParts(parts: UIMessage["parts"]) {
   return parts.map((part) => {
-    if (sourceTool(part.type) && "output" in part && isRecord(part.output))
+    if (part.type === "tool-search_workspace") {
+      const output = isRecord(part.output) ? part.output : {}
+      return {
+        ...part,
+        input: {},
+        output: {
+          error: output.error,
+          count: Array.isArray(output.hits) ? output.hits.length : 0,
+        },
+      }
+    }
+    if (
+      "output" in part &&
+      isRecord(part.output) &&
+      (sourceTool(part.type) ||
+        (part.type === "tool-read_note" &&
+          ("source" in part.output ||
+            (isRecord(part.input) && "source" in part.input))))
+    )
       return {
         ...part,
         input: {},
@@ -96,7 +114,11 @@ function messageDocToUiMessage(doc: MessageDoc): UIMessage {
   return {
     id: doc.uiId,
     role: doc.role,
-    parts: doc.parts as UIMessage["parts"],
+    parts: (doc.parts as UIMessage["parts"]).map((part) =>
+      part.type === "tool-editNote"
+        ? { ...part, type: "tool-edit_note" }
+        : part,
+    ),
     ...(doc.metadata !== undefined ? { metadata: doc.metadata } : {}),
   }
 }
@@ -192,6 +214,7 @@ export async function handleChatPost(args: {
         .filter(
           (part) =>
             !sourceTool(part.type) &&
+            part.type !== "tool-search_workspace" &&
             part.type !== "tool-memory" &&
             part.type !== "tool-read_note" &&
             part.type !== "tool-summarize_note",

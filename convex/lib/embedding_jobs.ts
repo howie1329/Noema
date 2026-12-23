@@ -31,13 +31,14 @@ export async function removeEmbedding(
 export async function scheduleEmbedding(
   ctx: MutationCtx,
   noteId: Id<"notes">,
-  note: Pick<Doc<"notes">, "title" | "body" | "userId">,
+  note: Pick<Doc<"notes">, "title" | "body" | "userId" | "projectId">,
   delay = QUIET_MS,
 ) {
   if (!embeddingInput(note)) return
   const id = await ctx.db.insert("noteEmbeddings", {
     noteId,
     userId: note.userId,
+    projectId: note.projectId,
     model: MODEL,
     version: VERSION,
     attempts: 0,

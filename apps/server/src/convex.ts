@@ -170,14 +170,6 @@ export async function patchChatMessage(
   return await client.mutation(updateMessageByUiId, args)
 }
 
-export type CreateNoteEditProposalResult =
-  | { ok: true; proposalId: string }
-  | {
-      ok: false
-      error:
-        "missing" | "ambiguous" | "empty" | "too_long" | "no_note" | "closed"
-    }
-
 export type NoteEditProposalDoc = {
   _id: string
   noteId: string
@@ -189,35 +181,11 @@ export type NoteEditProposalDoc = {
   aiEditId?: string
 }
 
-const createNoteEditProposalRef = makeFunctionReference<
-  "mutation",
-  {
-    chatId: string
-    messageUiId: string
-    toolCallId: string
-    oldText: string
-    newText: string
-    reason: string
-  },
-  CreateNoteEditProposalResult
->("noteEditProposals:create")
-
 const getNoteEditProposalRef = makeFunctionReference<
   "query",
   { proposalId: string },
   NoteEditProposalDoc | null
 >("noteEditProposals:get")
-
-const fillNoteAskRef = makeFunctionReference<
-  "mutation",
-  {
-    proposalId: string
-    oldText: string
-    newText: string
-    reason: string
-  },
-  CreateNoteEditProposalResult
->("noteEditProposals:fill")
 
 const failNoteAskRef = makeFunctionReference<
   "mutation",
@@ -230,18 +198,6 @@ export async function loadNoteEditProposal(
   proposalId: string,
 ): Promise<NoteEditProposalDoc | null> {
   return await client.query(getNoteEditProposalRef, { proposalId })
-}
-
-export async function fillNoteAsk(
-  client: ConvexHttpClient,
-  args: {
-    proposalId: string
-    oldText: string
-    newText: string
-    reason: string
-  },
-): Promise<CreateNoteEditProposalResult> {
-  return await client.mutation(fillNoteAskRef, args)
 }
 
 export async function failNoteAsk(
@@ -291,20 +247,6 @@ export async function createAiEdit(
   },
 ): Promise<CreateAiEditResult> {
   return await client.mutation(createAiEditRef, args)
-}
-
-export async function createNoteEditProposal(
-  client: ConvexHttpClient,
-  args: {
-    chatId: string
-    messageUiId: string
-    toolCallId: string
-    oldText: string
-    newText: string
-    reason: string
-  },
-): Promise<CreateNoteEditProposalResult> {
-  return await client.mutation(createNoteEditProposalRef, args)
 }
 
 export async function patchChatTitle(

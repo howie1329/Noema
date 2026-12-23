@@ -1,4 +1,4 @@
-import { tool, type ToolSet } from "ai"
+import { tool } from "ai"
 import { z } from "zod"
 import { makeFunctionReference } from "convex/server"
 import type { ConvexHttpClient } from "convex/browser"
@@ -7,7 +7,28 @@ import { countTokens } from "./token-budget.js"
 
 type Kind = "note" | "chat" | "folder"
 type Ref = { kind: Kind; id: string }
-type Entry = Ref & { title: string; parent?: string }
+type Entry = Ref & {
+  title: string
+  parent?: string
+  origin?: string
+  anchor?: string
+}
+const searchWorkspace = makeFunctionReference<
+  "action",
+  { chatId: string; text: string },
+  {
+    keywordOnly: boolean
+    hits: Array<
+      Ref & {
+        title: string
+        folder?: string
+        excerpt?: string
+        messageId?: string
+        updatedAt: number
+      }
+    >
+  } | null
+>("search:forChat")
 type Page = {
   title: string
   body?: string
@@ -19,6 +40,8 @@ type Page = {
 const source = makeFunctionReference<
   "query",
   Ref & {
+    origin?: string
+    anchor?: string
     parent?: string
     read?: boolean
     phrase?: string
@@ -52,7 +75,11 @@ export async function resolveSources(
   const handles = new Map<string, string>()
   const cursors = new Map<string, string>()
   function add(entry: Entry) {
-    const key = entry.kind + ":" + entry.id
+    const key =
+      entry.kind +
+      ":" +
+      entry.id +
+      (entry.origin ? ":search:" + (entry.anchor ?? "") : "")
     let handle = handles.get(key)
     if (!handle) {
       handle = "S" + (entries.size + 1)
@@ -93,11 +120,8 @@ export async function resolveSources(
         ? "[source unavailable]"
         : label
   })
-  function tools(
-    remaining: () => number,
-    charge: (cost: number) => void,
-  ): ToolSet {
-    if (!entries.size) return {}
+  function tools(remaining: () => number, charge: (cost: number) => void) {
+    const searches = new Set<string>()
     async function read(
       kind: Kind,
       input: {
@@ -125,6 +149,8 @@ export async function resolveSources(
             id,
             kind,
             parent,
+            origin: entry.origin,
+            anchor: !phrase && !page ? entry.anchor : undefined,
             read: true,
             collection,
             cursor,
@@ -149,7 +175,7 @@ export async function resolveSources(
         )
         data = {
           items: items.map((item) => ({
-            source: add({ ...item, parent: id }),
+            source: add({ ...item, parent: id, origin: entry.origin }),
             kind: item.kind,
             title: item.title.slice(0, 160),
           })),
@@ -204,30 +230,81 @@ export async function resolveSources(
       startPassage: z.number().int().nonnegative().optional(),
     }
     return {
-      read_mentioned_note: tool({
-        description:
-          "Read a selected note by source key. Search with query or continue with nextPassage.",
-        inputSchema: z.object({ source: handle, ...passage }),
-        execute: (args) => read("note", args),
-      }),
-      read_mentioned_chat: tool({
-        description:
-          "Read completed messages, newest page first. Use query to find matching messages across all history. Use nextPage for older messages, nextPassage within a page.",
-        inputSchema: z.object({ ...paging, ...passage }),
-        execute: (args) => read("chat", args),
-      }),
-      list_mentioned_folder: tool({
-        description:
-          "List direct notes and chats. Follow nextPage and read relevant source keys.",
-        inputSchema: z.object(paging),
-        execute: (args) => read("folder", args),
-      }),
+      readNote: (input: {
+        source: string
+        query?: string
+        startPassage?: number
+        passageCount?: number
+      }) => read("note", input),
+      tools: {
+        search_workspace: tool({
+          description:
+            "Find relevant notes, conversations and folders for prior work. Use short keywords or a specific topic. Read the matching sources by key to verify details. Dates refer to matched messages or last item updates.",
+          inputSchema: z.object({ query: z.string().trim().min(1).max(160) }),
+          execute: async ({ query }) => {
+            const key = query.toLowerCase()
+            if (searches.has(key))
+              return { error: "Use the earlier search results." }
+            if (searches.size >= 3 || remaining() < 512)
+              return {
+                error: "Search budget exhausted. Report incomplete coverage.",
+              }
+            searches.add(key)
+            const result = await client
+              .action(searchWorkspace, { chatId, text: query })
+              .catch(() => null)
+            if (!result)
+              return {
+                error:
+                  "Search unavailable. Do not assume there are no matches.",
+              }
+            const hits = result.hits
+              .filter((hit) => hit.id !== chatId)
+              .map((hit) => ({
+                source: add({
+                  id: hit.id,
+                  kind: hit.kind,
+                  title: hit.title,
+                  anchor: hit.messageId,
+                  origin: chatId,
+                }),
+                kind: hit.kind,
+                title: hit.title.slice(0, 160),
+                folder: hit.folder?.slice(0, 160),
+                excerpt: hit.excerpt && visibleLabels(hit.excerpt),
+                date: new Date(hit.updatedAt).toISOString(),
+              }))
+            const output = { hits, keywordOnly: result.keywordOnly }
+            const cost = countTokens(JSON.stringify(output))
+            if (cost > remaining())
+              return {
+                error: "Read budget exhausted. Report incomplete coverage.",
+              }
+            charge(cost)
+            return output
+          },
+        }),
+        read_chat: tool({
+          description:
+            "Read the matched exchange for a search hit, otherwise newest completed messages first. Use query to find matching messages across all history. Use nextPage for older messages, nextPassage within a page.",
+          inputSchema: z.object({ ...paging, ...passage }),
+          execute: (args) => read("chat", args),
+        }),
+        list_folder: tool({
+          description:
+            "List direct notes and chats. Follow nextPage and read relevant source keys.",
+          inputSchema: z.object(paging),
+          execute: (args) => read("folder", args),
+        }),
+      },
     }
   }
   return { request, tools, enabled: entries.size > 0 }
 }
 export const sourceTool = (type: string) =>
   [
+    "tool-read_chat",
+    "tool-list_folder",
     "tool-read_mentioned_chat",
     "tool-read_mentioned_note",
     "tool-list_mentioned_folder",

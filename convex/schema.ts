@@ -175,6 +175,7 @@ export default defineSchema({
       "updatedAt",
     ]),
   noteEmbeddings: defineTable({
+    projectId: v.optional(v.id("projects")),
     noteId: v.id("notes"),
     userId: v.id("users"),
     embedding: v.optional(v.array(v.float64())),
@@ -196,7 +197,7 @@ export default defineSchema({
     .vectorIndex("by_embedding", {
       vectorField: "embedding",
       dimensions: DIMENSIONS,
-      filterFields: ["userId"],
+      filterFields: ["userId", "projectId"],
     }),
   notes: defineTable({
     userId: v.id("users"),
@@ -212,11 +213,11 @@ export default defineSchema({
   })
     .searchIndex("search_title", {
       searchField: "title",
-      filterFields: ["userId"],
+      filterFields: ["userId", "projectId"],
     })
     .searchIndex("search_body", {
       searchField: "body",
-      filterFields: ["userId"],
+      filterFields: ["userId", "projectId"],
     })
     .index("by_userId", ["userId"])
     .index("by_userId_and_updatedAt", ["userId", "updatedAt"])
@@ -247,7 +248,7 @@ export default defineSchema({
   })
     .searchIndex("search_title", {
       searchField: "title",
-      filterFields: ["userId"],
+      filterFields: ["userId", "projectId"],
     })
     .index("by_userId", ["userId"])
     .index("by_userId_and_updatedAt", ["userId", "updatedAt"])
@@ -256,6 +257,7 @@ export default defineSchema({
     .index("by_name", ["userId", "title"])
     .index("by_projectId_and_updatedAt", ["projectId", "updatedAt"]),
   chatEmbeddings: defineTable({
+    projectId: v.optional(v.id("projects")),
     userId: v.id("users"),
     chatId: v.id("chats"),
     answerId: v.id("messages"),
@@ -273,9 +275,10 @@ export default defineSchema({
     .vectorIndex("by_embedding", {
       vectorField: "embedding",
       dimensions: DIMENSIONS,
-      filterFields: ["userId"],
+      filterFields: ["userId", "projectId"],
     }),
   messages: defineTable({
+    projectId: v.optional(v.id("projects")),
     questionId: v.optional(v.id("messages")),
     chatId: v.id("chats"),
     userId: v.id("users"),
@@ -293,7 +296,7 @@ export default defineSchema({
   })
     .searchIndex("search_text", {
       searchField: "searchText",
-      filterFields: ["userId"],
+      filterFields: ["userId", "projectId"],
     })
     .index("by_chatId", ["chatId"])
     .searchIndex("within_chat", {

@@ -16,7 +16,7 @@ The first priority after a dependable web workspace is helping people use their 
 
 One account owns one library. A workspace is a view of that library with its own navigation, pins, recent items and open work. The first workspace starts with existing content. Additional workspaces start empty. No folder setup is required.
 
-Creating or opening an item adds it to the current workspace. Open a single note to see it with its original location, or open its folder to include the entire folder. Editing and filing affect the shared original. Removing a shortcut, removing an item from a workspace or deleting an extra workspace preserves the original. Search, AI context and the Vault are account-wide. See [the workspace decision](adr/0005-shared-library-workspaces.md).
+Creating or opening an item adds it to the current workspace. Open a single note to see it with its original location, or open its folder to include the entire folder. Editing and filing affect the shared original. Removing a shortcut, removing an item from a workspace or deleting an extra workspace preserves the original. Global search and the Vault are account-wide. Chat retrieval follows the project boundaries below. See [the workspace decision](adr/0005-shared-library-workspaces.md).
 
 ### Sidebar
 
@@ -57,7 +57,9 @@ One vault per account, linked from the sidebar. Images and PDFs come first. A fi
 
 Typing `@` in notes or chat opens a searchable menu. Suggest nearby and recent items first. A mention of a note, chat, folder or Vault file links to that item by ID, even after a rename or move. A person can link documents without asking the model to act. Addressing `@Noema` invokes the assistant.
 
-People can select sources explicitly or let Noema retrieve relevant work across their workspace. They can see what was used, adjust the selection and follow citations back to the originals. Related items help people discover connections while reading.
+Chat can search prior work when it needs evidence. Project chats and chats on filed notes search only their project. Standalone chats and chats on unfiled notes search the account library. Automatic search skips archived projects and the current conversation. Explicit mentions can authorize other sources for one turn.
+
+Search uses keywords and semantic matches. The search phrase may be sent to the embedding provider. Noema can read the matching exchange or note and link back to sources it read. Inline Ask still reads only its current note. Related items help people discover connections while reading.
 
 ## Thinking and discovery
 
@@ -76,7 +78,7 @@ A line in a note that addresses Noema is a request to the model. Today the inlin
 - A reminder becomes an upcoming inbox item, with the note attached as context. The note text stays as the person wrote it.
 - Research may stay in the note it was asked from, become a new note, or land in a folder that already exists for that kind of work. The model chooses. The person can follow up and tell it to move the writing.
 - An export request produces a Markdown file or a PDF.
-- A request to change the writing is a note edit. The running app writes that edit through `editNote`, with undo and a before/after snapshot.
+- A request to change the writing is a note edit. The running app writes that edit through `edit_note`, with undo and a before/after snapshot.
 
 Where research lands before memory exists is something we learn by trying prompts. It is not a hardcoded placement table.
 
@@ -131,7 +133,7 @@ Start on the web and refine small-screen workflows before building native deskto
 See the [roadmap](ROADMAP.md) for detailed progress.
 
 - Clerk sign-in. Convex notes, chats, and projects. A Hono agent server for model calls.
-- A requested edit from note-scoped chat or an `@noema` line is written with `editNote`. Undo restores the previous body while the note still matches what was written.
+- A requested edit from note-scoped chat or an `@noema` line is written with `edit_note`. Undo restores the previous body while the note still matches what was written.
 - Each workspace has a file tree between Pinned and Recent. A project is a folder. Notes and chats are sibling rows. A chat opened from a note stays in that note’s folder until filing exists.
 - The backend schedules note embeddings. Hybrid search includes semantic note matches. Related notes, the vault, inbox, filing, and automations remain planned.
 

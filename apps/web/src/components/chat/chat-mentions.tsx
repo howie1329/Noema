@@ -1,3 +1,4 @@
+import type { ComposerDraft } from "./chat-composer"
 import { createContext, useContext } from "react"
 import { useQuery } from "convex/react"
 import { api } from "@convex/_generated/api"
@@ -10,7 +11,7 @@ export const MentionWorkspace = createContext<{
   draft: (
     id: string,
     initial: string,
-  ) => import("./chat-composer").ComposerDraft
+  ) => ComposerDraft
   search: (text: string, chatId?: string) => Promise<MentionSearchHit[]>
   open: (target: MentionTarget) => void
 } | null>(null)
@@ -23,7 +24,7 @@ export function segments(text: string) {
     /\[([^\]\n]*)\]\(noema:\/\/(note|chat|folder)\/([\w-]+)\)/g,
   )) {
     if (m.index > last) parts.push(text.slice(last, m.index))
-    parts.push({ title: m[1]!, kind: m[2] as MentionTarget["kind"], id: m[3]! })
+    parts.push({ title: m[1], kind: m[2] as MentionTarget["kind"], id: m[3] })
     last = m.index + m[0].length
   }
   if (last < text.length) parts.push(text.slice(last))
@@ -57,8 +58,25 @@ export function LinkedText({ text }: { text: string }) {
     </>
   )
 }
-export function isSourceTool(type:string) {
- return ["tool-read_mentioned_note","tool-read_mentioned_chat","tool-list_mentioned_folder"].includes(type)
+export function sourceKind(type: string) {
+  switch (type) {
+    case "tool-read_note":
+    case "tool-read_mentioned_note":
+      return "note"
+    case "tool-read_chat":
+    case "tool-read_mentioned_chat":
+      return "chat"
+    case "tool-list_folder":
+    case "tool-list_mentioned_folder":
+      return "folder"
+  }
+}
+
+export function isSourceTool(part: { type?: unknown; input?: unknown; output?: unknown }) {
+  if (part.type !== "tool-read_note") return !!sourceKind(String(part.type))
+  return [part.input, part.output].some(
+    (value) => value !== null && typeof value === "object" && "source" in value,
+  )
 }
 
 export function mentionMetadata(text:string){
@@ -70,7 +88,7 @@ export function Sources({ message }: { message: UIMessage }) {
   const sources = new Map<string, MentionTarget>()
   for (const part of message.parts) {
     if (
-      !isSourceTool(part.type) ||
+      !isSourceTool(part) ||
       !("output" in part)
     )
       continue

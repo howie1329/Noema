@@ -195,7 +195,7 @@ export function ChatView({
     !passage &&
     lastMessage?.role === "assistant" &&
     lastMessage.parts.every((part) =>
-      ["text", "reasoning", "step-start"].includes(part.type) || isSourceTool(part.type),
+      ["text", "reasoning", "step-start"].includes(part.type) || part.type === "tool-search_workspace" || isSourceTool(part),
     ) &&
     previous?.role === "user" &&
     previous.parts.length === 1 &&

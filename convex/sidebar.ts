@@ -1,3 +1,4 @@
+import { internal } from "./_generated/api"
 import { join, preferences, ownedSpace } from "./lib/workspace"
 import { invalidateSearch } from "./lib/search_revision"
 import { v } from "convex/values"
@@ -155,6 +156,10 @@ export const move = mutation({
       if (existing.noteId !== undefined) {
         throw new Error("This chat stays with its note")
       }
+      if (existing.projectId !== nextProjectId)
+        await ctx.scheduler.runAfter(0, internal.embeddings.syncScope, {
+          chatId,
+        })
       const selfOrder = args.siblingOrders.find(
         (sibling) => sibling.kind === "chat" && sibling.chatId === chatId
       )

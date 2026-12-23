@@ -99,7 +99,7 @@ export async function handleNoteAskPost(args: {
       messages: [{ role: "user", content: requestText }],
       anchor: proposal.anchorSnippet ?? "",
       instructions:
-        "This inline ask requests an edit. Read passages as needed, then call editNote once. If the target is uncertain, stop without editing and explain why.",
+        "This inline ask requests an edit. Read passages as needed, then call edit_note once. If the target is uncertain, stop without editing and explain why.",
     })
     const result = await generateText({
       ...options,
@@ -133,7 +133,7 @@ export async function handleNoteAskPost(args: {
   return Response.json({
     ok: false,
     error: toolError
-      ? `editNote failed: ${toolError}`
+      ? `edit_note failed: ${toolError}`
       : "Noema did not edit the note",
   })
 }

@@ -109,7 +109,7 @@ export const upsert = mutation({
   returns: v.id("messages"),
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
-    await requireOwnedChat(ctx, args.chatId, user._id)
+    const chat = await requireOwnedChat(ctx, args.chatId, user._id)
     const now = Date.now()
 
     const existing = await ctx.db
@@ -149,6 +149,7 @@ export const upsert = mutation({
             .unique()
         : null
     const messageId = await ctx.db.insert("messages", {
+      projectId: chat.projectId,
       questionId:
         question?.role === "user" && question.userId === user._id
           ? question._id

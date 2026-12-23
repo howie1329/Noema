@@ -616,3 +616,183 @@ it("reads only visible finished chat text and finds older matching messages", as
       ?.messages
   ).toEqual([{ role: "user", text: "Aubergine" }])
 })
+
+it("filters before ranking, respects moves and never widens an unavailable project", async () => {
+  const { t, user, chatId, noteId, userId, projectId } = await setup()
+  expect(await user.query(internal.search.searchScope, { chatId })).toBeNull()
+  const other = await t.run(async (ctx) => {
+    await ctx.db.patch(projectId, { archived: false })
+    for (let i = 0; i < 24; i++)
+      await ctx.db.insert("notes", {
+        userId,
+        title: "winter",
+        body: "winter",
+        updatedAt: i,
+      })
+    return ctx.db.insert("notes", {
+      userId,
+      title: "Outside",
+      body: "private",
+      updatedAt: 0,
+    })
+  })
+  const search = (text: string) =>
+    user.query(internal.search.rankForChat, {
+      chatId,
+      text,
+      projectId,
+      semantic: [{ id: other, kind: "note", title: "Outside" }],
+    })
+  expect((await search("winter"))?.map((h) => h.id)).toEqual([noteId])
+  expect(await search("private")).toEqual([])
+  const read = () =>
+    user.query(api.search.source, {
+      kind: "note",
+      origin: chatId,
+      id: noteId,
+      read: true,
+    })
+  expect((await read())?.body).toContain("winter")
+  await t.run((ctx) => ctx.db.patch(noteId, { projectId: undefined }))
+  expect(await read()).toBeNull()
+  await t.run((ctx) => ctx.db.patch(chatId, { projectId: undefined, noteId }))
+  expect(await search("winter")).toBeNull()
+  const account = () =>
+    user.query(internal.search.rankForChat, {
+      chatId,
+      text: "private",
+      semantic: [],
+    })
+  expect((await account())?.map((h) => h.id)).toEqual([other])
+  await t.run((ctx) => ctx.db.patch(noteId, { projectId }))
+  expect(await account()).toBeNull()
+  await t.run((ctx) => ctx.db.patch(chatId, { projectId }))
+  expect(await search("private")).toEqual([])
+  await t.run((ctx) =>
+    ctx.db.patch(chatId, { projectId: undefined, noteId: undefined })
+  )
+  expect((await account())?.map((h) => h.id)).toEqual([other])
+  await t.run((ctx) => ctx.db.patch(projectId, { archived: true }))
+  expect(await read()).toBeNull()
+})
+
+it("backfills chat scope and reads the anchored exchange after a move", async () => {
+  const { t, user, chatId, projectId, userId } = await setup()
+  const ids = await t.run(async (ctx) => {
+    await ctx.db.patch(projectId, { archived: false })
+    const id = await ctx.db.insert("chats", {
+      userId,
+      projectId,
+      title: "History",
+      modelId: "test",
+      pinned: false,
+      updatedAt: 1,
+    })
+    const base = {
+      userId,
+      chatId: id,
+      status: "done" as const,
+      parts: [],
+      updatedAt: 1,
+    }
+    const questionId = await ctx.db.insert("messages", {
+      ...base,
+      role: "user",
+      uiId: "q",
+      searchText: "Which provider?",
+    })
+    const answerId = await ctx.db.insert("messages", {
+      ...base,
+      role: "assistant",
+      uiId: "a",
+      questionId,
+      searchText: "Clerk",
+    })
+    const vector = await ctx.db.insert("chatEmbeddings", {
+      userId,
+      chatId: id,
+      answerId,
+      model: MODEL,
+      version: VERSION,
+      attempt: 1,
+      status: "ready",
+    })
+    return { id, questionId, answerId, vector }
+  })
+  await t.mutation(internal.embeddings.syncScope, {})
+  const hits = await user.query(internal.search.rankForChat, {
+    chatId,
+    text: "Clerk",
+    projectId,
+    semantic: [],
+  })
+  expect(hits?.[0]?.messageId).toBe(ids.answerId)
+  for (const anchor of [ids.questionId, ids.answerId]) {
+    const page = await user.query(api.search.source, {
+      origin: chatId,
+      kind: "chat",
+      id: ids.id,
+      anchor,
+      read: true,
+    })
+    expect(page?.messages?.map((m) => m.text)).toEqual([
+      "Which provider?",
+      "Clerk",
+    ])
+  }
+  expect((await t.run((ctx) => ctx.db.get(ids.vector)))?.projectId).toBe(
+    projectId
+  )
+  await t.run((ctx) => ctx.db.patch(ids.id, { projectId: undefined }))
+  expect(
+    await user.query(api.search.source, {
+      origin: chatId,
+      kind: "chat",
+      id: ids.id,
+      read: true,
+    })
+  ).toBeNull()
+  await t.mutation(internal.embeddings.syncScope, { chatId: ids.id })
+  expect(
+    (await t.run((ctx) => ctx.db.get(ids.vector)))?.projectId
+  ).toBeUndefined()
+})
+
+it("filters vector candidates by project before taking the top hits and falls back on outage", async () => {
+  const { t, user, userId, projectId, chatId, noteId } = await setup()
+  const fetcher = mockEmbedding()
+  await t.run(async (ctx) => {
+    await ctx.db.patch(projectId, { archived: false })
+    const row = {
+      userId,
+      model: MODEL,
+      version: VERSION,
+      status: "ready" as const,
+      attempts: 1,
+      updatedAt: 1,
+      embedding: axis(0),
+    }
+    for (let i = 0; i < 21; i++) {
+      const outside = await ctx.db.insert("notes", {
+        userId,
+        title: "Elsewhere",
+        body: "",
+        updatedAt: 1,
+      })
+      await ctx.db.insert("noteEmbeddings", { ...row, noteId: outside })
+    }
+    await ctx.db.insert("noteEmbeddings", { ...row, noteId, projectId })
+  })
+  const semantic = await user.action(api.search.forChat, {
+    chatId,
+    text: "snowfall",
+  })
+  expect(semantic?.hits.map((h) => h.id)).toEqual([noteId])
+  fetcher.mockResolvedValueOnce(new Response(null, { status: 503 }))
+  const fallback = await user.action(api.search.forChat, {
+    chatId,
+    text: "winter",
+  })
+  expect(fallback?.keywordOnly).toBe(true)
+  expect(fallback?.hits.map((h) => h.id)).toEqual([noteId])
+})

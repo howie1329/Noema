@@ -158,3 +158,54 @@ test("retries only a rejected context, once", async () => {
   )
   assert.equal(retries, 1)
 })
+
+for (const origin of ["chat", "inline"]) {
+  test(
+    origin +
+      " edit_note retries missing quotes once and stops on success or stale revision",
+    async () => {
+      for (const error of ["missing", "stale"]) {
+        let calls = 0
+        const options = await prepareNoteRequest({
+          client: {
+            mutation: async (_: unknown, input: Record<string, unknown>) => {
+              assert.equal(input.noteId, note._id)
+              assert.equal(input.expectedBodyRevision, 3)
+              assert.equal(input.origin, origin)
+              return ++calls === 1
+                ? { ok: false, error }
+                : { ok: true, editId: "saved", edits: [], reason: "fix" }
+            },
+          } as never,
+          note: { ...note, body: "Draft", bodyRevision: 3 },
+          ...(origin === "chat" ? { chatId: "c" } : { proposalId: "p" }),
+          model,
+          request: "Fix",
+          instructions: "",
+          messages: [{ role: "user", content: "Fix" }],
+        })
+        const edit = () =>
+          options.tools.edit_note!.execute!(
+            {
+              edits: [{ oldMarkdown: "Draft", newMarkdown: "Final" }],
+              reason: "fix",
+            },
+            {} as never,
+          )
+        assert.match(JSON.stringify(await edit()), /error/)
+        const output = await edit()
+        if (error === "missing") {
+          assert.match(JSON.stringify(output), /saved/)
+          const next = await options.prepareStep({
+            stepNumber: 1,
+            responseMessages: [],
+            steps: [{ toolResults: [{ toolName: "edit_note", output }] }],
+          } as never)
+          assert.equal(next?.toolChoice, "none")
+        } else assert.match(JSON.stringify(output), /unavailable/)
+        await edit()
+        assert.equal(calls, error === "missing" ? 2 : 1)
+      }
+    },
+  )
+}

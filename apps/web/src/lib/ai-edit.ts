@@ -3,7 +3,9 @@ import type { UIMessage } from "ai"
 
 import type { AiEditSpan } from "@/lib/ai-edit-splice"
 
-export const EDIT_NOTE_TOOL = "tool-editNote"
+export function isEditNoteTool(type: unknown) {
+  return type === "tool-edit_note" || type === "tool-editNote"
+}
 
 export type EditNoteView =
   | { kind: "pending"; key: string }
@@ -33,7 +35,7 @@ export function readEditNotePart(
   index: number,
 ): EditNoteView | null {
   const toolPart = asToolLikePart(part)
-  if (toolPart.type !== EDIT_NOTE_TOOL) return null
+  if (!isEditNoteTool(toolPart.type)) return null
   const key = toolPart.toolCallId ?? `edit-${index}`
   if (
     toolPart.state === "input-streaming" ||

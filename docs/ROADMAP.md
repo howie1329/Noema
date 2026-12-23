@@ -7,7 +7,7 @@ The [product brief](PRODUCT_BRIEF.md) defines the experience. This checklist tra
 ## Current priorities
 
 1. Verify hybrid search on real notes and conversations, including older content and provider outages.
-2. Extend chat retrieval beyond explicit mentions so Noema can find relevant workspace sources and show which ones it used.
+2. Verify automatic retrieval in live chats and extend it to inline Ask.
 3. Ship a read-only Model Context Protocol (MCP) server so people can use their latest Noema plans directly in Codex and Cursor.
 4. Turn a full conversation into an editable plan, choose its destination folder and reuse files from the Vault.
 5. Add web search, Plan mode and interactive questions, then build out sourced research.
@@ -69,7 +69,7 @@ Phases group related work and can overlap. The first end-to-end goal is to refer
 - [x] Reference notes, chats and folders by stable ID across renames and moves
 - [ ] Reference Vault files once available
 - [x] Make document mentions navigable without invoking AI
-- [ ] Let Noema find relevant notes and conversations across a folder or account without explicit mentions
+- [x] Let Noema find relevant notes and conversations across a folder or account without explicit mentions
 - [x] Read multiple mentioned sources and browse direct notes and chats in a mentioned folder for the current turn
 - [x] Link back to sources read through mentions from the assistant’s answer
 - [ ] Let people inspect, add and remove automatically retrieved context and open its sources

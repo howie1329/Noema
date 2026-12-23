@@ -283,7 +283,7 @@ function LiveChatPanel({
       (part) =>
         part.type === "text" ||
         part.type === "step-start" ||
-        part.type === "reasoning" || isSourceTool(part.type),
+        part.type === "reasoning" || part.type === "tool-search_workspace" || isSourceTool(part),
     ) &&
     previous?.role === "user" &&
     previous.parts.length === 1 &&
