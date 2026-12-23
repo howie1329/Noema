@@ -1,3 +1,4 @@
+import { unlink } from "./learning"
 import { join } from "./lib/workspace"
 import {
   paginationOptsValidator,
@@ -217,6 +218,7 @@ export const create = mutation({
 
 export const update = mutation({
   args: {
+    typed: v.optional(v.string()),
     noteId: v.id("notes"),
     title: v.optional(v.string()),
     body: v.optional(v.string()),
@@ -236,15 +238,20 @@ export const update = mutation({
       await resolveProjectIdForWrite(ctx, user._id, args.projectId)
     }
 
-    const fields = await updateNote(ctx, existing, {
-      title: args.title,
-      body: args.body,
-      type: args.type,
-      status: args.status,
-      tags: args.tags,
-      projectId: projectPatch,
-      updatedAt: now,
-    })
+    const fields = await updateNote(
+      ctx,
+      existing,
+      {
+        title: args.title,
+        body: args.body,
+        type: args.type,
+        status: args.status,
+        tags: args.tags,
+        projectId: projectPatch,
+        updatedAt: now,
+      },
+      args.typed
+    )
 
     if (args.projectId !== undefined) {
       await syncChatsProjectForNote(
@@ -259,11 +266,12 @@ export const update = mutation({
 })
 
 export const remove = mutation({
-  args: { noteId: v.id("notes") },
+  args: { memoryToken: v.optional(v.string()), noteId: v.id("notes") },
   returns: v.null(),
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
     const note = await requireOwnedNote(ctx, args.noteId, user._id)
+    await unlink(ctx, user._id, args.noteId, args.memoryToken)
     await deleteNote(ctx, note)
     return null
   },

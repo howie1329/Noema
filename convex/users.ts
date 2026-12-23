@@ -10,7 +10,10 @@ const userDoc = v.object({
   email: v.optional(v.string()),
   name: v.optional(v.string()),
   imageUrl: v.optional(v.string()),
+  memoryGeneration: v.optional(v.number()),
   useMemory: v.optional(v.boolean()),
+  learnAutomatically: v.optional(v.boolean()),
+  learningGeneration: v.optional(v.number()),
 })
 
 export const current = query({

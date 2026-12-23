@@ -80,6 +80,10 @@ Open Personal Memory from the account menu or Folder memory from the folder head
 
 Personal Memory applies across workspaces. Its Use memory switch defaults on and controls automatic context for both scopes in chat and inline Ask. Manual edits and explicit commands remain available. Folder memory applies only inside that active folder. Confirm chat changes with compact View and Undo actions. Undo history expires after 30 days.
 
+Learn automatically sits beside the memory controls in Personal Memory and defaults on. Use memory pauses learning without clearing the learning preference. Explain external processing in place. Routine learning is silent. Memory activity expands above the editor, preserves drafts and shows a review count, source, changes, Accept, Dismiss and Undo. Disable writes while edits are unsaved. Let labels wrap on narrow screens.
+
+The inspector deletion dialog keeps memories by default. Offer an unchecked removal option for unedited memories supported only by the selected source. Explain how many linked memories stay because they were edited or have other support.
+
 ## Chat
 
 [Full chat](apps/web/src/components/chat/full-chat.css) uses a centered 760px column with 24px message gaps. Put assistant replies on the canvas. Right-align user messages in recessed bubbles with 12px corners and up to 70% width on desktop. The inspector uses 16px message gaps and 16px side padding.

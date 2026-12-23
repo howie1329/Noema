@@ -1,3 +1,4 @@
+import { provenance, sourceId } from "./lib/learning_fields"
 import { defineSchema, defineTable } from "convex/server"
 import { v } from "convex/values"
 
@@ -27,6 +28,45 @@ const messageStatus = v.union(
 )
 
 export default defineSchema({
+  learningJobs: defineTable({
+    ...provenance,
+    start: v.number(),
+    end: v.number(),
+    attempt: v.number(),
+  })
+    .index("by_source", ["source"])
+    .index("by_question", ["question"]),
+  learningBlocks: defineTable({
+    userId: v.id("users"),
+    projectId: v.optional(v.id("projects")),
+    through: v.number(),
+  }).index("by_scope", ["userId", "projectId"]),
+  memoryLinks: defineTable({ source: sourceId, factId: v.id("learnedFacts") })
+    .index("by_source", ["source"])
+    .index("by_fact", ["factId", "source"]),
+  learningLimits: defineTable({
+    userId: v.id("users"),
+    day: v.number(),
+    calls: v.number(),
+  }).index("by_user", ["userId"]),
+  learnedFacts: defineTable({
+    documentId: v.id("memoryDocuments"),
+    line: v.string(),
+    protected: v.boolean(),
+    retained: v.optional(v.boolean()),
+  }).index("by_document_line", ["documentId", "line"]),
+  memoryActivity: defineTable({
+    ...provenance,
+    needsFolder: v.optional(v.boolean()),
+    projectId: v.optional(v.id("projects")),
+    before: v.string(),
+    after: v.string(),
+    memoryRevision: v.number(),
+    changeId: v.optional(v.id("memoryChanges")),
+    status: v.union(v.literal("pending"), v.literal("applied")),
+  })
+    .index("by_source", ["source"])
+    .index("by_status", ["userId", "projectId", "status"]),
   memoryDocuments: defineTable({
     indexedKey: v.optional(v.string()),
     userId: v.id("users"),
@@ -79,6 +119,8 @@ export default defineSchema({
     imageUrl: v.optional(v.string()),
     memoryGeneration: v.optional(v.number()),
     useMemory: v.optional(v.boolean()),
+    learnAutomatically: v.optional(v.boolean()),
+    learningGeneration: v.optional(v.number()),
   })
     .index("by_tokenIdentifier", ["tokenIdentifier"])
     .index("by_clerkId", ["clerkId"]),

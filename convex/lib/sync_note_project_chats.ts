@@ -1,3 +1,4 @@
+import { cancel } from "./learning"
 import type { Doc, Id } from "../_generated/dataModel"
 import type { MutationCtx } from "../_generated/server"
 
@@ -17,6 +18,7 @@ export async function syncChatsProjectForNote(
     }
     for (const chat of batch) {
       if (chat.userId !== userId) continue
+      if (chat.projectId !== projectId) await cancel(ctx, chat._id)
       const now = Date.now()
       if (projectId !== undefined) {
         await ctx.db.patch(chat._id, { projectId, updatedAt: now })

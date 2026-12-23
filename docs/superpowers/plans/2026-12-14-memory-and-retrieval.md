@@ -60,6 +60,12 @@ After 30 quiet seconds, index changed sections through OpenRouter. Disabling mem
 
 ### 4. Automatic maintenance
 
+The first implementation uses a three-minute delay for notes and a completed reply for chats. Only verified single insertions starting on a fresh line qualify in notes. Consecutive typing can span multiple saves. Mixed edits, pastes, imports, AI edits and unclear origin are skipped. No historical backfill runs.
+
+Convex sends eligible new text and bounded memory excerpts to OpenRouter using GPT-4.1 Mini. The budget is 50 attempts per account per UTC day, up to three proposals per call and one retry. The synthetic check is `npx convex run learn:verify`. Set the Convex environment variable `MEMORY_LEARNING` to `off` to pause extraction. Manual memory, activity history and retrieval remain available.
+
+Source links are independent of the retrieval index. Manual corrections, Undo, Dismiss and Forget advance a scope cutoff beyond the 30-day activity window. This can discard unrelated pending evidence in that scope. Deleting a source optionally removes its unedited, solely supported memories. Automatic edits never replace user-written text without approval.
+
 - [ ] Trigger extraction independently of embeddings after a completed chat turn or a quiet period following a note edit. Start with three minutes for notes as a proposed default. Cancel superseded work and skip unchanged inputs, failed turns, system messages, tool payloads and memory documents.
 - [ ] Evaluate durable user statements and confirmed decisions. Treat assistant suggestions, quotes, pasted articles, speculation and third-party descriptions as insufficient evidence. Recheck attribution, scope, settings, source revision and document revision before committing.
 - [ ] Compare candidates with current Markdown. Skip duplicates, add unambiguous facts, update superseded AI-written details when clearly confirmed, and consolidate without erasing user wording. Defer uncertain or destructive changes. Keep extraction failures independent of saves and chat delivery.

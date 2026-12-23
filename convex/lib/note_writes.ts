@@ -1,3 +1,4 @@
+import { cancel, noteEvidence } from "./learning"
 import { clearMemberships } from "./workspace"
 import { invalidateSearch } from "./search_revision"
 import type { Doc, Id } from "../_generated/dataModel"
@@ -31,13 +32,17 @@ export async function insertNote(
 export async function updateNote(
   ctx: MutationCtx,
   note: Doc<"notes">,
-  patch: NoteFieldPatch
+  patch: NoteFieldPatch,
+  typed?: string
 ) {
   const next = buildNoteFields(note, patch)
   const fields = {
     ...next,
     bodyRevision: (note.bodyRevision ?? 0) + (note.body === next.body ? 0 : 1),
   }
+  if (note.projectId !== fields.projectId) await cancel(ctx, note._id)
+  else if (note.body !== fields.body)
+    await noteEvidence(ctx, note, fields.body, typed)
   await ctx.db.replace("notes", note._id, fields)
   const changed = hasNoteContentChanged(note, fields)
   if (changed || note.projectId !== fields.projectId)

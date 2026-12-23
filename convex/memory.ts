@@ -1,3 +1,4 @@
+import { block } from "./lib/learning"
 import { v } from "convex/values"
 import { internal } from "./_generated/api"
 import type { Doc, Id } from "./_generated/dataModel"
@@ -24,7 +25,11 @@ const result = v.union(
   })
 )
 
-function find(ctx: QueryCtx, userId: Id<"users">, projectId?: Id<"projects">) {
+export function find(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  projectId?: Id<"projects">
+) {
   return ctx.db
     .query("memoryDocuments")
     .withIndex("by_scope", (q) =>
@@ -58,6 +63,7 @@ export const setEnabled = mutation({
     if ((user.useMemory !== false) === enabled) return null
     await ctx.db.patch(user._id, {
       useMemory: enabled,
+      learningGeneration: (user.learningGeneration ?? 0) + 1,
       memoryGeneration: (user.memoryGeneration ?? 0) + 1,
     })
     if (enabled)
@@ -97,13 +103,14 @@ export const context = query({
 
 const lines = (body: string) => (body ? body.split("\n") : [])
 
-async function write(
+export async function write(
   ctx: MutationCtx,
   userId: Id<"users">,
   projectId: Id<"projects"> | undefined,
   doc: Doc<"memoryDocuments"> | null,
   body: string,
-  origin: { chatId?: Id<"chats">; undoOf?: Id<"memoryChanges"> }
+  origin: { chatId?: Id<"chats">; undoOf?: Id<"memoryChanges"> },
+  automatic = false
 ) {
   if (!body.trim()) body = ""
   const previous = current(doc)
@@ -134,6 +141,22 @@ async function write(
         generation: user.memoryGeneration ?? 0,
       }
     )
+  if (!automatic) {
+    await block(ctx, userId, projectId)
+    if (doc) {
+      const next = lines(body)
+      for await (const fact of ctx.db
+        .query("learnedFacts")
+        .withIndex("by_document_line", (q) => q.eq("documentId", doc._id))) {
+        if (
+          fact.line &&
+          (!next.includes(fact.line) ||
+            next.indexOf(fact.line) !== next.lastIndexOf(fact.line))
+        )
+          await ctx.db.patch(fact._id, { protected: true, line: "" })
+      }
+    }
+  }
   // Store only the changed lines. Later changes can shift their position.
   const before = lines(previous.body),
     after = lines(body)

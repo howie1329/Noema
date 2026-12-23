@@ -2,6 +2,7 @@ import {
   paginationOptsValidator,
   paginationResultValidator,
 } from "convex/server"
+import { chatEvidence } from "./lib/learning"
 import { stripMentionUrls } from "./lib/mentions"
 import { refreshExchange } from "./embeddings"
 import { v } from "convex/values"
@@ -134,6 +135,7 @@ export const upsert = mutation({
       })
       await ctx.db.patch(args.chatId, { updatedAt: now })
       await refreshExchange(ctx, existing._id, existing)
+      if (args.role === "assistant") await chatEvidence(ctx, existing._id)
       return existing._id
     }
 
@@ -165,6 +167,7 @@ export const upsert = mutation({
     })
     await ctx.db.patch(args.chatId, { updatedAt: now })
     await refreshExchange(ctx, messageId)
+    await chatEvidence(ctx, messageId)
     return messageId
   },
 })
@@ -224,6 +227,8 @@ export const updateByUiId = mutation({
       searchText: visibleText({ ...existing, ...patch }),
     })
     await refreshExchange(ctx, existing._id, existing)
+    if (existing.role === "assistant" && args.status === "done")
+      await chatEvidence(ctx, existing._id)
     await ctx.db.patch(args.chatId, { updatedAt: now })
     return null
   },

@@ -1,3 +1,5 @@
+import { unlink } from "./learning"
+import { cancel } from "./lib/learning"
 import { invalidateSearch } from "./lib/search_revision"
 import { join, clearMemberships } from "./lib/workspace"
 import {
@@ -267,6 +269,11 @@ export const update = mutation({
     const existing = await requireOwnedChat(ctx, args.chatId, user._id)
     const now = Date.now()
 
+    if (
+      args.projectId !== undefined &&
+      (args.projectId ?? undefined) !== existing.projectId
+    )
+      await cancel(ctx, existing._id)
     if (args.projectId !== undefined && existing.noteId !== undefined) {
       throw new Error("This chat stays with its note")
     }
@@ -325,11 +332,12 @@ export const touch = mutation({
 })
 
 export const remove = mutation({
-  args: { chatId: v.id("chats") },
+  args: { memoryToken: v.optional(v.string()), chatId: v.id("chats") },
   returns: v.null(),
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
     await requireOwnedChat(ctx, args.chatId, user._id)
+    await unlink(ctx, user._id, args.chatId, args.memoryToken)
     await deleteMessagesForChat(ctx, args.chatId)
     await clearMemberships(ctx, args.chatId)
     await ctx.db.delete(args.chatId)

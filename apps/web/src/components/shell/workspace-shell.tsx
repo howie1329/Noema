@@ -488,7 +488,10 @@ function WorkspaceShellBody({
   const expanded = !!expandedChatId && expandedChatId === focusedId
   const composerId = expanded ? expandedChatId : effectivePanelChatId
   const convex = useConvex()
-  const drafts = useMemo(() => new Map<string, ComposerDraft>(), [userId, workspaceId])
+  const drafts = useMemo(
+    () => new Map<string, ComposerDraft>(),
+    [userId, workspaceId]
+  )
   function draft(id: string, initial = "") {
     let value = drafts.get(id)
     if (!value) {
@@ -980,7 +983,7 @@ function WorkspaceShellBody({
   }, [createChat, focusedNoteId])
 
   const deleteNote = useCallback(
-    async (noteId: Id<"notes">) => {
+    async (noteId: Id<"notes">, memoryToken?: string) => {
       if (isDeletingNote) return
       if (!isAuthenticated) {
         toastConvexError(
@@ -1006,7 +1009,7 @@ function WorkspaceShellBody({
           flushSync(() => setFocusedId(nextFocusId))
         }
 
-        await removeNoteMutation({ noteId })
+        await removeNoteMutation({ noteId, memoryToken })
 
         setOpenTabs((tabs) => tabs.filter((tab) => tab.itemId !== noteId))
       } catch (error) {
@@ -1026,7 +1029,7 @@ function WorkspaceShellBody({
   )
 
   const deleteChat = useCallback(
-    async (chatId: Id<"chats">) => {
+    async (chatId: Id<"chats">, memoryToken?: string) => {
       if (isDeletingChat) return
       if (!isAuthenticated) {
         toastConvexError(
@@ -1057,7 +1060,7 @@ function WorkspaceShellBody({
           flushSync(() => setFocusedId(nextFocusId))
         }
 
-        await removeChatMutation({ chatId })
+        await removeChatMutation({ chatId, memoryToken })
 
         setOpenTabs((tabs) => tabs.filter((tab) => tab.itemId !== chatId))
       } catch (error) {
@@ -1110,7 +1113,11 @@ function WorkspaceShellBody({
   )
 
   useEffect(() => {
-    if (jump && focusedId !== jump.chatId && effectivePanelChatId !== jump.chatId)
+    if (
+      jump &&
+      focusedId !== jump.chatId &&
+      effectivePanelChatId !== jump.chatId
+    )
       setJump(null)
   }, [jump, focusedId, effectivePanelChatId])
 
@@ -1363,8 +1370,11 @@ function WorkspaceShellBody({
       }
       if (chat) {
         selectChat(id)
-        setJump(target.messageId ? { chatId: id, messageId: target.messageId } : null)
-      } else toastConvexError("Couldn't open chat", new Error("Chat unavailable"))
+        setJump(
+          target.messageId ? { chatId: id, messageId: target.messageId } : null
+        )
+      } else
+        toastConvexError("Couldn't open chat", new Error("Chat unavailable"))
     }
     setTarget(null)
   }, [
@@ -1812,6 +1822,7 @@ function WorkspaceShellBody({
           </section>
           {panelOpen && !home && (
             <WorkspaceInspector
+              source={focusedNoteId ?? focusedChatId}
               key={focusedId}
               previewing={!!preview}
               history={
@@ -1840,9 +1851,9 @@ function WorkspaceShellBody({
               }
               remove={
                 focusedNoteId && !isDeletingNote
-                  ? () => void deleteNote(focusedNoteId)
+                  ? (token) => void deleteNote(focusedNoteId, token)
                   : focusedChatId && !isDeletingChat
-                    ? () => void deleteChat(focusedChatId)
+                    ? (token) => void deleteChat(focusedChatId, token)
                     : undefined
               }
               details={

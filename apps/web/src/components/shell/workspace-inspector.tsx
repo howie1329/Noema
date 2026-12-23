@@ -1,3 +1,13 @@
+import { api } from "@convex/_generated/api"
+import type { Id } from "@convex/_generated/dataModel"
+import { useQuery } from "convex/react"
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@workspace/ui/components/dialog"
 import { useState, type ReactNode } from "react"
 import { Pin, Sparkles, Trash2, X } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
@@ -26,6 +36,7 @@ export function WorkspaceInspector({
   previewing,
   pin,
   remove,
+  source,
   kind,
 }: {
   mode: PanelMode
@@ -37,9 +48,16 @@ export function WorkspaceInspector({
   history: ReactNode
   previewing: boolean
   pin: { pinned: boolean; toggle: () => void } | null
-  remove?: () => void
+  source?: Id<"notes"> | Id<"chats"> | null
+  remove?: (token?: string) => void
   kind: string
 }) {
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const [selection, setSelection] = useState<string | null>(null)
+  const preview = useQuery(
+    api.learning.deletionPreview,
+    source && source === deleting ? { source } : "skip",
+  )
   const [width, setWidth] = useState(readWidth)
   function resize(value: number) {
     const next = clamp(value)
@@ -167,14 +185,8 @@ export function WorkspaceInspector({
               size="sm"
               className="mt-3 justify-start text-destructive"
               onClick={() => {
-                if (
-                  window.confirm(
-                    "Permanently delete this " +
-                      kind +
-                      "? This cannot be undone.",
-                  )
-                )
-                  remove()
+                setSelection(null)
+                setDeleting(source ?? null)
               }}
             >
               <Trash2 />
@@ -183,6 +195,71 @@ export function WorkspaceInspector({
           )}
         </div>
       </div>
+      <Dialog
+        open={!!source && deleting === source}
+        onOpenChange={(value) => {
+          if (!value) setDeleting(null)
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>Delete this {kind}?</DialogTitle>
+          <DialogDescription>
+            This permanently deletes the {kind}. Saved memories stay unless you
+            choose to remove them.
+          </DialogDescription>
+          {!preview ? (
+            <p role="status">Checking linked memories…</p>
+          ) : (
+            <>
+              {preview.remove > 0 && (
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={selection === preview.token}
+                    onChange={(event) =>
+                      setSelection(event.target.checked ? preview.token : null)
+                    }
+                  />
+                  Remove associated memories ({preview.remove} unedited, only
+                  from this {kind})
+                </label>
+              )}
+              {(preview.edited > 0 || preview.shared > 0) && (
+                <details className="text-sm text-muted-foreground">
+                  <summary className="cursor-pointer">
+                    Keeping {preview.edited + preview.shared} linked memories
+                  </summary>
+                  <ul className="mt-2 max-h-36 space-y-2 overflow-auto">
+                    {preview.kept.map((item) => (
+                      <li key={item.id} className="wrap-anywhere">
+                        {item.line || "Original wording changed or removed"} ·{" "}
+                        {item.reason === "edited"
+                          ? "Edited or protected"
+                          : "Other sources or previously retained"}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleting(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={!preview || !remove}
+              onClick={() => {
+                setDeleting(null)
+                remove?.(selection === preview?.token ? selection : undefined)
+              }}
+            >
+              Delete {kind}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </aside>
   )
 }

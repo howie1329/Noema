@@ -1,3 +1,4 @@
+import { LearningControl, MemoryActivity } from "./memory-activity"
 import { api } from "@convex/_generated/api"
 import type { Id } from "@convex/_generated/dataModel"
 import { useMutation, useQuery } from "convex/react"
@@ -201,6 +202,13 @@ export function MemoryPage({
           </label>
         )}
       </div>
+      {!projectId && user && (
+        <LearningControl
+          enabled={user.useMemory !== false}
+          learning={user.learnAutomatically !== false}
+        />
+      )}
+      <MemoryActivity projectId={projectId} busy={!!draft || conflict} />
       {user?.useMemory === false && (
         <p className="mb-4 text-sm text-muted-foreground">
           Memory is off for chats and inline Ask. You can still edit it.

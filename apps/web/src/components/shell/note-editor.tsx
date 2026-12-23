@@ -21,10 +21,7 @@ import {
 } from "@workspace/ui/components/empty"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { serverBodySync } from "@/lib/note-body-sync"
-import {
-  rangesForMarkdown,
-  type AiEditSpan,
-} from "@/lib/ai-edit-splice"
+import { rangesForMarkdown, type AiEditSpan } from "@/lib/ai-edit-splice"
 import {
   registerOpenNoteEditor,
   trackClosingSave,
@@ -228,6 +225,7 @@ function NoteEditorContent({
 
   titleRef.current = title
 
+  const typed = useRef<string | null>("")
   const scheduleSaveRef = useRef<(() => void) | null>(null)
   const mentionExtension = useMentionExtension({
     projectId: note.projectId,
@@ -258,6 +256,29 @@ function NoteEditorContent({
       content: note.body,
       contentType: "markdown",
       editorProps: {
+        handleDOMEvents: {
+          beforeinput: (_, event) => {
+            if (
+              event.inputType === "insertText" &&
+              event.data &&
+              typed.current !== null
+            )
+              typed.current += event.data
+            else if (
+              !["insertParagraph", "insertLineBreak"].includes(event.inputType)
+            )
+              typed.current = null
+            return false
+          },
+          paste: () => {
+            typed.current = null
+            return false
+          },
+          drop: () => {
+            typed.current = null
+            return false
+          },
+        },
         attributes: {
           class: cn("note-tiptap-editor note-body w-full"),
           "aria-label": "Note body",
@@ -304,7 +325,10 @@ function NoteEditorContent({
       savedSnapshot.current = { title: nextTitle, body: nextBody }
 
       try {
+        const input = typed.current
+        typed.current = ""
         await updateNote({
+          typed: input || undefined,
           noteId: targetNoteId,
           title: nextTitle,
           body: nextBody,
