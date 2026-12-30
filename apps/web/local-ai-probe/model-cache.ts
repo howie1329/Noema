@@ -1,4 +1,4 @@
-export const cacheName = "noema-local-probe-weights-v1"
+import { bucket, weightKey, type Size } from "./models"
 
 export async function digest(bytes: ArrayBuffer) {
   const hash = await crypto.subtle.digest("SHA-256", bytes)
@@ -39,11 +39,12 @@ export async function readIndex(files: File[]) {
 // methods. Unknown paths fail closed, including when upgrading the runtime.
 export async function installModelCache(
   files: File[],
+  size: Size,
   progress: (bytes: number) => void,
 ) {
   if (typeof document !== "undefined") throw new Error("Worker required")
   const { model, assets } = await readIndex(files)
-  const disk = await caches.open(cacheName)
+  const disk = await caches.open(bucket(size))
   const base = new URL("/resolve/local/", location.origin).href
   const memory = new Map<string, ArrayBuffer>()
   const weights = new Map<string, string>()
@@ -79,7 +80,7 @@ export async function installModelCache(
       weights.has(base + dataPath)
     )
       throw new Error("Invalid shard")
-    const key = location.origin + "/weights/" + asset.sha256
+    const key = weightKey(asset.sha256)
     const cached = await disk.match(key)
     if (cached && (await digest(await cached.arrayBuffer())) === asset.sha256) {
       reused += nbytes

@@ -23,6 +23,7 @@ def weights(page):
 
 
 def check(page, folder):
+    page.on("dialog", lambda dialog: dialog.accept())
     requests = []
     page.on("request", lambda req: requests.append(req.url))
     page.goto("http://127.0.0.1:4173/")
@@ -35,9 +36,10 @@ def check(page, folder):
     (folder / "tensor-cache.json").write_text(json.dumps({"records": records}))
     prepare(folder, "1.5")
     index = json.loads((folder / "probe.json").read_text())
-    expected = [["noema-local-probe-weights-v1", "/weights/" + index["assets"][-1]["sha256"], "weights"]]
+    expected = [["noema-local-probe-weights-v1-1.5", "/weights/" + index["assets"][-1]["sha256"], "weights"]]
 
     def inspect():
+        page.locator("summary").click()
         page.locator("input").set_input_files(folder)
         page.locator("#inspect").click()
 
@@ -58,14 +60,14 @@ def check(page, folder):
     # Interrupt the worker as soon as the first verified shard is visible.
     shard.write_bytes(b"weights")
     page.evaluate("""() => {
-      const status = document.querySelector("pre")
+      const status = document.querySelector("output")
       const observer = new MutationObserver(() => {
         if (status.textContent.startsWith("Verified ")) {
           observer.disconnect()
           document.querySelector("#cancel").click()
         }
       })
-      observer.observe(status, {childList: true})
+      observer.observe(status, {childList: true, characterData:true, subtree:true})
     }""")
     inspect()
     expect(status).to_contain_text("Cancelled")

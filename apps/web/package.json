@@ -4,6 +4,8 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "local-ai:build": "vite build --config local-ai-probe/vite.config.ts",
+    "local-ai:preview": "vite preview --config local-ai-probe/vite.config.ts --strictPort",
     "dev": "vite dev --port 3000",
     "generate-routes": "tsr generate",
     "build": "vite build",
@@ -44,6 +46,7 @@
     "ai": "^7.0.184",
     "convex": "^1.51.0",
     "lucide-react": "^1.76.0",
+    "marked": "17.0.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "shiki": "^4.6.0",

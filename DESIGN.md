@@ -92,6 +92,10 @@ Keep the multiline composer anchored below the conversation with attachment, mod
 
 In both chat composers, typing `@` opens the source picker. Arrow keys move through results, Enter or Tab selects, and Escape closes the picker. A selected source occupies one removable inline chip. Show clickable references in sent questions and a Sources row for successful reads. Source access lasts for the current message only.
 
+### Standalone Private Chat pilot
+
+The [local pilot](apps/web/local-ai-probe/README.md) uses the chat column, neutral actions and violet selection accent. Show download consent before opening the composer. Keep the private session notice visible and tuck local diagnostics below the composer. This isolated surface has no mentions, source picker, cloud actions or saved preferences. Enter sends and Shift+Enter adds a line break.
+
 ## Right inspector
 
 Use one [inspector](apps/web/src/components/shell/workspace-inspector.tsx) with an underlined active view. Default to 340px, allow 300–520px and remember the width. Overlay below 800px of workspace width and fill the workspace below 500px. These thresholds use the space remaining after navigation.

@@ -1,29 +1,26 @@
-# Local AI feasibility probe
+# Noema Private Chat · standalone pilot
 
-Milestone 1 only. This standalone production build has no workspace route, conversation input, auth, or external asset requests. Run on loopback in a fresh Chrome or Edge profile. Do not host this build. See the [pilot gates](../../../docs/prd/local-ai-mode.md).
+Use desktop Chrome or Edge with WebGPU and shader-f16. This is a separate local production build with no Clerk, workspace, cloud inference or note access. Do not publish it. See the [pilot goals](../../../docs/prd/local-ai-mode.md).
 
-## Start from the repo root
+## Start from the repository root
 
 ```sh
 pnpm install --frozen-lockfile
-cd apps/web
-pnpm exec vite build --config local-ai-probe/vite.config.ts
-pnpm exec vite preview --config local-ai-probe/vite.config.ts --strictPort
+pnpm --filter web local-ai:build
+pnpm --filter web local-ai:preview
 ```
 
-Open http://127.0.0.1:4173/. Use the production preview to apply the no-store and Content Security Policy headers. Use the numeric loopback address because WebLLM special-cases library URLs containing localhost.
+Open http://127.0.0.1:4173/. Use this numeric address because WebLLM special-cases localhost. Use the preview command to apply the document and worker security headers. Do not serve the output as ordinary static files.
 
-## Verify without a GPU
+1. Choose Qwen2.5 Instruct 1.5B or 0.5B. **Check download size** contacts Hugging Face for artifact metadata. Check the revision, remaining download and available disk space.
+2. **Download & start** retrieves only the chosen model from Hugging Face and the compiled model library from GitHub. Verified weights stay in Cache Storage, including completed shards if you cancel. Config, tokenizer and WASM are loaded again each visit. The model registry resolves the current commit at consent time, so a future session may offer a different revision. File verification uses upstream metadata for the selected revision and independently pinned WASM digests.
+3. Wait for the composer. Enter sends, Shift+Enter inserts a line break, and Stop returns the interrupted prompt to the composer. Replies are capped at 256 tokens. Shorten the prompt or start a new chat when the 2,048-token budget is full.
+4. Expand the diagnostics under the composer to see load time, cache reuse, bytes downloaded, first-token latency and approximate decode speed. Use **Delete model** to unload and remove the selected weights. Deletion also cleans up the original probe's shared cache, which had no per-model ownership.
+5. **New chat** clears the conversation and resets model context. Changing models, reloading, navigating away or closing the tab clears chat. Switching tabs keeps the conversation. Only one loaded session can hold the browser lock.
 
-With the preview running, in a second shell from apps/web, use Python 3.11+ with Playwright and Chromium.
+The dedicated download worker has no access to chat input and terminates before inference starts. The document and inference worker use connect-src 'none'. Messages and drafts live in React memory with temporary copies for inference. No transcript is saved by the app. Browser extensions, external keyboards, OS memory management and privileged debugging tools are outside this guarantee.
 
-```sh
-python -B local-ai-probe/check.py
-```
-
-Set CHROMIUM to a system browser executable if needed. The test uses a temporary profile and synthetic files. It exercises the real WebLLM hasModelInCache path, inspects Cache Storage keys and bodies, checks IndexedDB, OPFS and web storage, and verifies reuse, rejection of damaged files, cancellation and deletion. It does not prove real inference or chat privacy.
-
-## Run the real gate
+## Manual fallback
 
 Use a trusted model snapshot on the test machine, outside this repo. Record its exact upstream commit, license and file sizes. Use [1.5B](https://huggingface.co/mlc-ai/Qwen2.5-1.5B-Instruct-q4f16_1-MLC) first and [0.5B](https://huggingface.co/mlc-ai/Qwen2.5-0.5B-Instruct-q4f16_1-MLC) separately. The folder must contain tensor-cache.json, all referenced params_shard binaries, tokenizer.json and mlc-chat-config.json. WebLLM 0.2.89 requests tensor-cache.json. Confirm the export matches that format before running.
 
@@ -37,9 +34,19 @@ curl --fail --location --output "$folder/model.wasm" \
 python3 local-ai-probe/prepare.py "$folder" "$size"
 ```
 
-1. Select that directory. Click Delete cached weights for a cold start, then Run inference. Expect a title about planting tomatoes. Record startup time, first token and approximate decode speed. This measures local file reads and initialization, not internet download time.
-2. In DevTools check that only hash-addressed weight bytes exist under noema-local-probe-weights-v1. Confirm no unexpected network requests, persisted metadata or generation journals. Repeat after closing the tab during loading.
-3. Reload, select the same folder and run again. Reused bytes should equal total weight bytes. Auxiliary files are read anew from the source folder each time. Delete and confirm the next load reuses zero bytes.
-4. Repeat for the other model. Do not advance to Private Chat until real inference, interruption and deletion pass. Stop if the worker adapter requires a runtime fork.
 
-The source folder is a local test fixture. The probe never copies auxiliary files into browser storage or removes source files. The worker supplies a narrow Cache API view before importing WebLLM. This depends on version-specific behavior. Recheck the adapter when updating the runtime. A hosted implementation still needs consent, immutable asset hosting, verified manifests, Clerk gating and the full privacy suite.
+Choose the matching size, expand **Local model files** and select the prepared directory. **Check cache only** exercises the weight adapter without a GPU. **Load folder** opens the same chat UI. Deletion does not remove your source folder.
+
+## Verify
+
+With the preview running, use a second shell from apps/web. Browser checks require Python 3.11+, Playwright and Chromium. Set CHROMIUM to a system executable if needed.
+
+```sh
+node --test local-ai-probe/session.test.ts
+python -B local-ai-probe/check.py
+python -B local-ai-probe/check_chat.py
+```
+
+The cache test uses real WebLLM cache lookup with synthetic files. The chat test intercepts requests in an isolated browser profile and substitutes fixture metadata, executable digests and a fake engine. The production application has no mock mode. The test exercises the actual UI, downloader, storage and inference worker protocol. It simulates back/forward lifecycle events and launches Chromium twice with the same profile.
+
+Before relying on the pilot, test both real models. Check follow-up recall, warm restart, offline turns, tab restore, browser session restore and deletion. Inspect Network, Cache Storage, IndexedDB and OPFS throughout. Record real performance against the PRD. Simulated tests do not validate live upstream access, GPU compatibility or real generation quality.

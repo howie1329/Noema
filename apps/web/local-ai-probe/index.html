@@ -1,26 +1,13 @@
 <!doctype html>
-<html lang="en">
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Noema · Local inference probe</title>
-  <link rel="stylesheet" href="./style.css" />
-  <main>
-    <h1>Local inference probe</h1>
-    <p>
-      Runs one fixed prompt in a worker. No chat input or network downloads.
-      Select a trusted, unpacked Qwen2.5 MLC folder including its compiled
-      WebGPU library.
-    </p>
-    <label>Model folder <input type="file" webkitdirectory multiple /></label>
-    <p id="size">
-      Only verified weight shards enter browser storage. Deletion leaves your
-      source folder untouched.
-    </p>
-    <button id="inspect">Check cache only</button>
-    <button id="run">Run inference</button>
-    <button id="cancel" disabled>Cancel</button>
-    <button id="delete">Delete cached weights</button>
-    <pre role="status">Choose a model folder to begin.</pre>
-  </main>
-  <script type="module" src="./main.ts"></script>
+<html lang="en" translate="no">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Private chat · Noema</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
 </html>
